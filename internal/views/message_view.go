@@ -2,7 +2,9 @@ package views
 
 import (
 	"fmt"
+	"math"
 	"strings"
+	"time"
 
 	"github.com/larkite/larkite/internal/assets/fluentemoji"
 	"github.com/larkite/larkite/internal/models"
@@ -568,5 +570,359 @@ func messageFileCard(
 				},
 			},
 		},
+	}
+}
+
+type bubbleClusterPosition uint8
+
+const (
+	bubbleSingle bubbleClusterPosition = iota
+	bubbleFirst
+	bubbleMiddle
+	bubbleLast
+)
+
+func (p bubbleClusterPosition) hasTail() bool {
+	return p == bubbleSingle || p == bubbleLast
+}
+
+func (p bubbleClusterPosition) isFirstInGroup() bool {
+	return p == bubbleSingle || p == bubbleFirst
+}
+
+const consecutiveMessageWindow = 10 * time.Minute
+
+func sameMessageCluster(a, b models.MessageItem) bool {
+	if a.Sender == nil || b.Sender == nil {
+		return false
+	}
+	if a.Sender.ID == "" || a.Sender.ID != b.Sender.ID {
+		return false
+	}
+	diff := a.CreatedAt().Sub(b.CreatedAt())
+	if diff < 0 {
+		diff = -diff
+	}
+	return diff < consecutiveMessageWindow
+}
+
+func computeBubbleClusterPosition(messages []models.MessageItem, index int) bubbleClusterPosition {
+	if index < 0 || index >= len(messages) {
+		return bubbleSingle
+	}
+	curr := messages[index]
+	prevConsec := index > 0 && sameMessageCluster(messages[index-1], curr)
+	nextConsec := index+1 < len(messages) && sameMessageCluster(curr, messages[index+1])
+	switch {
+	case prevConsec && nextConsec:
+		return bubbleMiddle
+	case prevConsec && !nextConsec:
+		return bubbleLast
+	case !prevConsec && nextConsec:
+		return bubbleFirst
+	default:
+		return bubbleSingle
+	}
+}
+
+const (
+	bubbleTailWidth   float32 = 6
+	bubbleTailHeight  float32 = 6
+	bubbleLargeRadius float32 = 14
+	bubbleSmallRadius float32 = 5
+)
+
+func drawChatBubble(
+	d *core.Drawing,
+	size core.Size,
+	isSelf bool,
+	pos bubbleClusterPosition,
+	fill core.Color,
+	border core.Color,
+	hasBorder bool,
+) {
+	w := float32(size.Width)
+	h := float32(size.Height)
+	if w <= bubbleTailWidth+4 || h <= 4 {
+		return
+	}
+
+	inset := float32(0)
+	if hasBorder {
+		inset = 0.5
+	}
+	minX := inset
+	maxX := w - inset
+	minY := inset
+	maxY := h - inset
+
+	maxR := min((maxX-minX-bubbleTailWidth)/2, (maxY-minY)/2)
+	rLarge := min(bubbleLargeRadius, maxR)
+	rSmall := min(bubbleSmallRadius, maxR)
+	hasTail := pos.hasTail()
+
+	d.BeginPath()
+	if isSelf {
+		bMinX := minX
+		bMaxX := maxX - bubbleTailWidth
+		rTL := rLarge
+		rBL := rLarge
+		rTR := rLarge
+		if pos == bubbleMiddle || pos == bubbleLast {
+			rTR = rSmall
+		}
+		rBR := rLarge
+		if pos == bubbleFirst || pos == bubbleMiddle {
+			rBR = rSmall
+		}
+
+		d.MoveTo(bMinX+rTL, minY)
+		d.LineTo(bMaxX-rTR, minY)
+		d.Arc(bMaxX-rTR, minY+rTR, rTR, -math.Pi/2, 0, false)
+
+		if hasTail {
+			tailStartY := max(minY+rTR, maxY-bubbleTailHeight-4)
+			tailBaseX := max(bMinX+rBL, bMaxX-12)
+			d.LineTo(bMaxX, tailStartY)
+			d.CubicTo(bMaxX, maxY-2.5, maxX-2.5, maxY-0.5, maxX, maxY)
+			d.CubicTo(maxX-2.5, maxY, bMaxX-5, maxY, tailBaseX, maxY)
+		} else {
+			d.LineTo(bMaxX, maxY-rBR)
+			d.Arc(bMaxX-rBR, maxY-rBR, rBR, 0, math.Pi/2, false)
+		}
+
+		d.LineTo(bMinX+rBL, maxY)
+		d.Arc(bMinX+rBL, maxY-rBL, rBL, math.Pi/2, math.Pi, false)
+		d.LineTo(bMinX, minY+rTL)
+		d.Arc(bMinX+rTL, minY+rTL, rTL, math.Pi, 3*math.Pi/2, false)
+	} else {
+		bMinX := minX + bubbleTailWidth
+		bMaxX := maxX
+		rTR := rLarge
+		rBR := rLarge
+		rTL := rLarge
+		if pos == bubbleMiddle || pos == bubbleLast {
+			rTL = rSmall
+		}
+		rBL := rLarge
+		if pos == bubbleFirst || pos == bubbleMiddle {
+			rBL = rSmall
+		}
+
+		d.MoveTo(bMinX+rTL, minY)
+		d.LineTo(bMaxX-rTR, minY)
+		d.Arc(bMaxX-rTR, minY+rTR, rTR, -math.Pi/2, 0, false)
+		d.LineTo(bMaxX, maxY-rBR)
+		d.Arc(bMaxX-rBR, maxY-rBR, rBR, 0, math.Pi/2, false)
+
+		if hasTail {
+			tailBaseX := min(bMaxX-rBR, bMinX+12)
+			tailEndY := max(minY+rTL, maxY-bubbleTailHeight-4)
+			d.LineTo(tailBaseX, maxY)
+			d.CubicTo(bMinX+5, maxY, minX+2.5, maxY, minX, maxY)
+			d.CubicTo(minX+2.5, maxY-0.5, bMinX, maxY-2.5, bMinX, tailEndY)
+		} else {
+			d.LineTo(bMinX+rBL, maxY)
+			d.Arc(bMinX+rBL, maxY-rBL, rBL, math.Pi/2, math.Pi, false)
+		}
+
+		d.LineTo(bMinX, minY+rTL)
+		d.Arc(bMinX+rTL, minY+rTL, rTL, math.Pi, 3*math.Pi/2, false)
+	}
+	d.ClosePath()
+
+	d.SetFillColor(fill)
+	d.Fill()
+	if hasBorder {
+		d.SetStrokeColor(border)
+		d.SetLineWidth(1)
+		d.Stroke()
+	}
+}
+
+func messageBubble(
+	cx *core.Scope,
+	app *state.AppState,
+	item func() models.MessageItem,
+	index func() int,
+	currentUserID func() string,
+) core.Node {
+	m := item()
+	senderID := ""
+	if m.Sender != nil {
+		senderID = m.Sender.ID
+	}
+	isSelf := currentUserID() != "" && senderID == currentUserID()
+	senderName := app.ResolveSenderName(senderID)
+
+	posMemo := core.NewMemo(cx, func() bubbleClusterPosition {
+		return computeBubbleClusterPosition(app.Messages.Get(), index())
+	})
+	hasTail := func() bool { return posMemo.Get().hasTail() }
+	isGroupChat := func() bool {
+		c := app.SelectedChat.Get()
+		return c != nil && !c.IsP2P()
+	}
+	showSenderHeader := func() bool { return !isSelf && isGroupChat() && posMemo.Get().isFirstInGroup() }
+
+	textCol := app.Theme.Text()
+	timeCol := app.Theme.Faint()
+	if isSelf {
+		textCol = app.Theme.OnAccent()
+		timeCol = ui.Alpha(textCol, 0.7)
+	}
+
+	bubblePadding := core.Edges{Top: 8, Bottom: 8, Left: 12 + core.Points(bubbleTailWidth), Right: 12}
+	if isSelf {
+		bubblePadding = core.Edges{Top: 8, Bottom: 8, Left: 12, Right: 12 + core.Points(bubbleTailWidth)}
+	}
+
+	bubbleNode := core.View{
+		TestID: "msg-bubble-" + m.MessageID,
+		Style:  core.Style{Position: core.Relative},
+		Children: []core.Node{
+			core.Canvas{
+				TestID: "msg-bubble-shape-" + m.MessageID,
+				LabelFunc: func() string {
+					if hasTail() {
+						return "tail"
+					}
+					return "no-tail"
+				},
+				Style: core.Style{
+					Position:      core.Absolute,
+					Top:           core.Pt(0),
+					Right:         core.Pt(0),
+					Bottom:        core.Pt(0),
+					Left:          core.Pt(0),
+					PointerEvents: core.PointerEventsNone,
+				},
+				Draw: func(d *core.Drawing, size core.Size) {
+					pos := posMemo.Get()
+					if isSelf {
+						drawChatBubble(d, size, true, pos, app.Theme.AccentFill(), 0, false)
+					} else {
+						drawChatBubble(d, size, false, pos, app.Theme.Surface(), app.Theme.Border(), true)
+					}
+				},
+			},
+			core.View{
+				Style: core.Style{Padding: bubblePadding, Gap: 4},
+				Children: []core.Node{
+					core.Show{
+						When: showSenderHeader,
+						Then: func(cx *core.Scope) core.Node {
+							return core.Text{
+								TestID:  "msg-sender-" + m.MessageID,
+								Content: senderName,
+								Style:   core.Style{FontSize: 12, FontWeight: core.FontWeightSemibold},
+								StyleFunc: func() core.Style {
+									return core.Style{Color: app.Theme.Accent()}
+								},
+							}
+						},
+					},
+					messageBubbleContent(cx, app, item, isSelf, textCol),
+					core.View{
+						Style: core.Style{Direction: core.Row, JustifyContent: core.JustifyEnd},
+						Children: []core.Node{
+							core.Text{
+								Content: m.FormattedTime(),
+								Style:   core.Style{FontSize: 10, Color: timeCol},
+							},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	actionsNode := core.Show{
+		When: func() bool { return !item().Deleted },
+		Then: func(cx *core.Scope) core.Node {
+			return core.View{
+				Style: core.Style{Direction: core.Row, Gap: 6},
+				Children: []core.Node{
+					ui.Button{
+						Text:    "回复",
+						Variant: ui.ButtonGhost,
+						Size:    ui.SizeSmall,
+						OnPress: func() {
+							v := item()
+							app.ReplyingTo.Set(&v)
+						},
+					},
+					core.Show{
+						When: func() bool { return isSelf },
+						Then: func(cx *core.Scope) core.Node {
+							return ui.Button{
+								Text:    "撤回",
+								Variant: ui.ButtonGhost,
+								Size:    ui.SizeSmall,
+								OnPress: func() { app.RecallMessage(item().MessageID) },
+							}
+						},
+					},
+				},
+			}
+		},
+	}
+
+	rowAlign := core.AlignStart
+	justify := core.JustifyStart
+	if isSelf {
+		rowAlign = core.AlignEnd
+		justify = core.JustifyEnd
+	}
+
+	var rowChildren []core.Node
+	if !isSelf {
+		rowChildren = append(rowChildren, core.Show{
+			When: app.ShowChatAvatar,
+			Then: func(cx *core.Scope) core.Node {
+				return core.View{
+					Style: core.Style{Width: core.Pt(32), FlexShrink: 0, AlignItems: core.AlignCenter, JustifyContent: core.JustifyEnd},
+					Children: []core.Node{
+						core.Show{
+							When: hasTail,
+							Then: func(cx *core.Scope) core.Node {
+								return ui.Avatar{
+									TestID: "msg-avatar-" + m.MessageID,
+									Name:   senderName,
+									Size:   32,
+								}
+							},
+							Else: func(cx *core.Scope) core.Node {
+								return core.View{Style: core.Style{Width: core.Pt(32), Height: core.Pt(32)}}
+							},
+						},
+					},
+				}
+			},
+		})
+	}
+	rowChildren = append(rowChildren, core.View{
+		Style: core.Style{AlignItems: rowAlign, MaxWidth: core.Pct(78), FlexShrink: 1, Gap: 3},
+		Children: []core.Node{
+			bubbleNode,
+			actionsNode,
+		},
+	})
+
+	return core.View{
+		TestID: "msg-row-" + m.MessageID,
+		Style: core.Style{
+			Direction:      core.Row,
+			AlignItems:     core.AlignEnd,
+			JustifyContent: justify,
+			Gap:            8,
+		},
+		StyleFunc: func() core.Style {
+			if index() > 0 && posMemo.Get().isFirstInGroup() {
+				return core.Style{Margin: core.Edges{Top: 8}}
+			}
+			return core.Style{}
+		},
+		Children: rowChildren,
 	}
 }

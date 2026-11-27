@@ -842,7 +842,7 @@ func chatDetailContent(
 							ui.ScrollView{
 								Ref:          &msgScrollRef,
 								Style:        core.Style{FlexGrow: 1, FlexShrink: 1},
-								ContentStyle: core.Style{Padding: core.All(16), Gap: 10},
+								ContentStyle: core.Style{Padding: core.All(16), Gap: 4},
 								OnScroll: func(ev core.ScrollEvent) {
 									if !ev.Stale {
 										distFromBottom := ev.ContentSize.Height - ev.Size.Height - ev.Offset.Y
@@ -878,8 +878,8 @@ func chatDetailContent(
 										},
 									},
 									core.Each(app.Messages.Get, func(m models.MessageItem) string { return m.MessageID },
-										func(cx *core.Scope, item func() models.MessageItem, _ func() int) core.Node {
-											return messageBubble(cx, app, item, currentUserID)
+										func(cx *core.Scope, item func() models.MessageItem, index func() int) core.Node {
+											return messageBubble(cx, app, item, index, currentUserID)
 										},
 									),
 								},
@@ -901,91 +901,6 @@ func chatDetailContent(
 
 			// Telegram-style Rich Composer Bar
 			telegramComposer(cx, app, setEmojiInserter),
-		},
-	}
-}
-
-func messageBubble(cx *core.Scope, app *state.AppState, item func() models.MessageItem, currentUserID func() string) core.Node {
-	m := item()
-	senderID := ""
-	if m.Sender != nil {
-		senderID = m.Sender.ID
-	}
-	isSelf := currentUserID() != "" && senderID == currentUserID()
-	senderName := app.ResolveSenderName(senderID)
-
-	align := core.AlignStart
-	borderWidth := core.Points(1)
-	textCol := app.Theme.Text()
-	if isSelf {
-		align = core.AlignEnd
-		borderWidth = 0
-		textCol = app.Theme.OnAccent()
-	}
-
-	return core.View{
-		Style: core.Style{AlignItems: align, Gap: 3},
-		Children: []core.Node{
-			core.View{
-				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8},
-				Children: []core.Node{
-					core.Text{
-						Content:   senderName,
-						Style:     core.Style{FontSize: 11, FontWeight: core.FontWeightMedium},
-						StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
-					},
-					core.Text{
-						Content:   m.FormattedTime(),
-						Style:     core.Style{FontSize: 10},
-						StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Faint()} },
-					},
-				},
-			},
-			core.View{
-				Style: core.Style{
-					MaxWidth: core.Pct(78), Padding: core.Symmetric(9, 12),
-					CornerRadius: 12, BorderWidth: borderWidth,
-				},
-				StyleFunc: func() core.Style {
-					if isSelf {
-						return core.Style{Background: app.Theme.AccentFill(), BorderColor: app.Theme.Border()}
-					}
-					return core.Style{Background: app.Theme.Surface(), BorderColor: app.Theme.Border()}
-				},
-				Children: []core.Node{
-					messageBubbleContent(cx, app, item, isSelf, textCol),
-				},
-			},
-			core.Show{
-				When: func() bool { return !item().Deleted },
-				Then: func(cx *core.Scope) core.Node {
-					return core.View{
-						Style: core.Style{Direction: core.Row, Gap: 6},
-						Children: []core.Node{
-							ui.Button{
-								Text:    "回复",
-								Variant: ui.ButtonGhost,
-								Size:    ui.SizeSmall,
-								OnPress: func() {
-									v := item()
-									app.ReplyingTo.Set(&v)
-								},
-							},
-							core.Show{
-								When: func() bool { return isSelf },
-								Then: func(cx *core.Scope) core.Node {
-									return ui.Button{
-										Text:    "撤回",
-										Variant: ui.ButtonGhost,
-										Size:    ui.SizeSmall,
-										OnPress: func() { app.RecallMessage(item().MessageID) },
-									}
-								},
-							},
-						},
-					}
-				},
-			},
 		},
 	}
 }

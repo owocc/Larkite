@@ -38,6 +38,7 @@ type AppState struct {
 	CustomWallpapers     *core.Signal[[]models.WallpaperItem]
 	WallpaperConfig      *core.Signal[models.WallpaperConfig]
 	PowerSavingConfig    *core.Signal[models.PowerSavingConfig]
+	ChatStyleConfig      *core.Signal[models.ChatStyleConfig]
 	IsAddingAccount      *core.Signal[bool]
 	IsAuthenticating     *core.Signal[bool]
 	IsLocalServerRunning *core.Signal[bool]
@@ -114,6 +115,7 @@ func NewAppState(cx *core.Scope) *AppState {
 	customWallpapers := store.LoadCustomWallpapers()
 	wallpaperConfig := store.LoadWallpaperConfig()
 	powerSavingConfig := store.LoadPowerSavingConfig()
+	chatStyleConfig := store.LoadChatStyleConfig()
 
 	// Backfill immutable CredentialID bindings for legacy accounts that only stored Config.AppID.
 	credsChanged := false
@@ -210,6 +212,7 @@ func NewAppState(cx *core.Scope) *AppState {
 		CustomWallpapers:     core.NewSignalFunc(cx, customWallpapers, nil),
 		WallpaperConfig:      core.NewSignal(cx, wallpaperConfig),
 		PowerSavingConfig:    core.NewSignal(cx, powerSavingConfig),
+		ChatStyleConfig:      core.NewSignal(cx, chatStyleConfig),
 		IsAddingAccount:      core.NewSignal(cx, false),
 		IsAuthenticating:     core.NewSignal(cx, false),
 		IsLocalServerRunning: core.NewSignal(cx, false),
@@ -291,6 +294,19 @@ func (s *AppState) InterfaceAnimationsEnabled() bool {
 // ChatAnimationsEnabled reports whether in-chat animations are enabled.
 func (s *AppState) ChatAnimationsEnabled() bool {
 	return s.PowerSavingConfig.Get().ChatAnimations
+}
+
+// SetShowChatAvatar updates and persists whether avatars are shown in chat messages.
+func (s *AppState) SetShowChatAvatar(show bool) {
+	cfg := s.ChatStyleConfig.Get()
+	cfg.ShowAvatar = show
+	s.ChatStyleConfig.Set(cfg)
+	s.Store.SaveChatStyleConfig(cfg)
+}
+
+// ShowChatAvatar reports whether avatars are shown in chat messages.
+func (s *AppState) ShowChatAvatar() bool {
+	return s.ChatStyleConfig.Get().ShowAvatar
 }
 
 func (s *AppState) ApplyTheme(mode services.ThemeMode) {

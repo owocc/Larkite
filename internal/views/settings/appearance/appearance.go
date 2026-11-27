@@ -123,6 +123,68 @@ func Page(cx *core.Scope, app *state.AppState, onOpenGallery func()) core.Node {
 				},
 			},
 
+			// Chat Style Section
+			core.View{
+				Style: core.Style{Gap: 10},
+				Children: []core.Node{
+					core.Text{
+						Content:   "对话样式",
+						Style:     core.Style{FontSize: 12, FontWeight: core.FontWeightMedium},
+						StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
+					},
+					core.View{
+						Style: core.Style{
+							Padding:      core.All(14),
+							CornerRadius: 10,
+							Gap:          14,
+							Borders:      core.All(1),
+						},
+						StyleFunc: func() core.Style {
+							return core.Style{
+								Background:  app.Theme.Inset(),
+								BorderColor: app.Theme.Line(),
+							}
+						},
+						Children: []core.Node{
+							core.View{
+								Style: core.Style{
+									Direction:      core.Row,
+									AlignItems:     core.AlignCenter,
+									JustifyContent: core.JustifySpaceBetween,
+									Gap:            12,
+								},
+								Children: []core.Node{
+									core.View{
+										Style: core.Style{Gap: 2, FlexShrink: 1},
+										Children: []core.Node{
+											core.Text{
+												Content:   "显示头像",
+												Style:     core.Style{FontSize: 13, FontWeight: core.FontWeightMedium},
+												StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Text()} },
+											},
+											core.Text{
+												Content:   "在对话消息旁显示发送者头像",
+												Style:     core.Style{FontSize: 11},
+												StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
+											},
+										},
+									},
+									ui.Switch{
+										Checked: app.ShowChatAvatar,
+										Size:    ui.SizeSmall,
+										Label:   "显示头像",
+										TestID:  "switch-chat-show-avatar",
+										OnChange: func(on bool) {
+											app.SetShowChatAvatar(on)
+										},
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+
 			// Chat Wallpaper Section
 			core.View{
 				Style: core.Style{Gap: 10},
