@@ -1,0 +1,24 @@
+package assets
+
+import (
+	"embed"
+	"sync"
+
+	"github.com/nsgo-dev/nsgo/core"
+)
+
+//go:embed icons/*.svg
+var iconsFS embed.FS
+
+func loadSVG(name string) func() *core.SVG {
+	return sync.OnceValue(func() *core.SVG {
+		data, err := iconsFS.ReadFile("icons/" + name)
+		if err != nil {
+			panic(err)
+		}
+		return core.MustParseSVG(data)
+	})
+}
+
+// EmojiCircleOutline returns the custom emoji picker icon from assets/icons/emoji-circle-outline.svg.
+var EmojiCircleOutline = loadSVG("emoji-circle-outline.svg")

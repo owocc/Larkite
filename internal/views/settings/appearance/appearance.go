@@ -159,7 +159,7 @@ func Page(cx *core.Scope, app *state.AppState, onOpenGallery func()) core.Node {
 										StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Text()} },
 									},
 									core.Text{
-										Content:   "将侧边栏显示为带圆角与边距的悬浮玻璃卡片",
+										Content:   "将侧边栏显示为带圆角与边距的悬浮卡片",
 										Style:     core.Style{FontSize: 11},
 										StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
 									},

@@ -520,17 +520,15 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 							Then: func(cx *core.Scope) core.Node {
 								return core.View{
 									Style: core.Style{
-										Width:           core.Pt(300),
-										Margin:          core.Edges{Top: insetMargin, Right: insetMargin, Bottom: insetMargin},
-										CornerRadius:    14,
-										Borders:         core.All(1),
-										Overflow:        core.Hidden,
-										BackdropFilters: []core.Filter{core.Blur(24)},
-										GlassEffect:     core.GlassRegular,
+										Width:        core.Pt(300),
+										Margin:       core.Edges{Top: insetMargin, Right: insetMargin, Bottom: insetMargin},
+										CornerRadius: 14,
+										Borders:      core.All(1),
+										Overflow:     core.Hidden,
 									},
 									StyleFunc: func() core.Style {
 										return core.Style{
-											Background:  ui.Alpha(app.Theme.Surface(), 0.78),
+											Background:  app.Theme.Surface(),
 											BorderColor: app.Theme.Border(),
 										}
 									},
@@ -561,16 +559,14 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 				core.View{
 					TestID: "inset-sidebar-card",
 					Style: core.Style{
-						Position:        core.Absolute,
-						Top:             core.Pt(insetMargin),
-						Left:            core.Pt(insetMargin),
-						Bottom:          core.Pt(insetMargin),
-						Width:           core.Pt(sidebarWidth),
-						CornerRadius:    14,
-						Borders:         core.All(1),
-						Overflow:        core.Hidden,
-						BackdropFilters: []core.Filter{core.Blur(24)},
-						GlassEffect:     core.GlassRegular,
+						Position:     core.Absolute,
+						Top:          core.Pt(insetMargin),
+						Left:         core.Pt(insetMargin),
+						Bottom:       core.Pt(insetMargin),
+						Width:        core.Pt(sidebarWidth),
+						CornerRadius: 14,
+						Borders:      core.All(1),
+						Overflow:     core.Hidden,
 						Shadows: []core.BoxShadow{
 							{Offset: core.Point{Y: 2}, Blur: 8, Color: core.RGBA(0x000000, 0.08)},
 							{Offset: core.Point{Y: 8}, Blur: 24, Color: core.RGBA(0x000000, 0.12)},
@@ -578,7 +574,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 					},
 					StyleFunc: func() core.Style {
 						return core.Style{
-							Background:  ui.Alpha(app.Theme.Surface(), 0.78),
+							Background:  app.Theme.Surface(),
 							BorderColor: app.Theme.Border(),
 						}
 					},

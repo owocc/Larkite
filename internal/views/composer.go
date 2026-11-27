@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync/atomic"
 
+	"github.com/larkite/larkite/assets"
 	"github.com/larkite/larkite/internal/state"
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/base/richeditor"
@@ -548,7 +549,7 @@ func telegramComposer(
 						},
 					},
 					ui.IconButton{
-						Icon:     lucide.Sticker,
+						Icon:     assets.EmojiCircleOutline,
 						Label:    "打开表情面板",
 						Variant:  ui.IconButtonGhost,
 						Selected: func() bool { return app.ShowInspector.Get() && app.RightPanelMode.Get() == "emoji" },
