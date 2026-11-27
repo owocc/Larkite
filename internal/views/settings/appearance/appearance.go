@@ -87,7 +87,7 @@ func Page(cx *core.Scope, app *state.AppState, onOpenGallery func()) core.Node {
 							switchSettingRow(
 								app,
 								"气泡模式 (Bubble Mode)",
-								"开启时自己发送的消息靠右显示，关闭后所有消息统一靠左对齐",
+								"开启时以气泡框显示且自己消息靠右，关闭后以简洁行式靠左渲染",
 								app.BubbleMode,
 								"switch-chat-bubble-mode",
 								app.SetBubbleMode,
@@ -388,173 +388,74 @@ func themePreviewBanner(cx *core.Scope, app *state.AppState) core.Node {
 					}),
 				},
 			},
-			// Sample bubbles
-			previewMessageBubble(app, true, "", "", "早上好！👋", "1:18 PM", "preview-bubble-out-1"),
-			previewMessageBubble(app, false, "owocc", "早上好！👋", "现在东京几点了？", "1:20 PM", "preview-bubble-in-1"),
-			previewMessageBubble(app, true, "", "", "东京现在也是早上 😎", "1:22 PM", "preview-bubble-out-2"),
+			// Sample messages
+			previewMessageRow(cx, app, true, "我", "", "", "早上好！👋", "1:18 PM", "preview-bubble-out-1"),
+			previewMessageRow(cx, app, false, "owocc", "我", "早上好！👋", "现在东京几点了？", "1:20 PM", "preview-bubble-in-1"),
+			previewMessageRow(cx, app, true, "我", "", "", "东京现在也是早上 😎", "1:22 PM", "preview-bubble-out-2"),
 		},
 	}
 }
 
-func previewMessageBubble(
+func previewMessageRow(
+	cx *core.Scope,
 	app *state.AppState,
 	isSelf bool,
+	senderName string,
 	replySender string,
 	replyText string,
 	bodyText string,
 	timeText string,
 	testID string,
 ) core.Node {
-	showAvatar := func() bool {
-		return app.ShowChatAvatar() && (!isSelf || !app.BubbleMode())
+	initials := "O"
+	if isSelf {
+		initials = "我"
 	}
-
-	bubbleChildren := make([]core.Node, 0, 2)
-	if replySender != "" {
-		bubbleChildren = append(bubbleChildren, core.View{
-			Style: core.Style{
-				Padding:      core.Symmetric(4, 8),
-				CornerRadius: 6,
-				Borders:      core.Edges{Left: 3},
-				Gap:          1,
-			},
-			StyleFunc: func() core.Style {
-				return core.Style{
-					Background:   app.Theme.AccentTint(),
-					BorderColors: core.EdgeColors{Left: app.Theme.Accent()},
-				}
-			},
-			Children: []core.Node{
-				core.Text{
-					Content:   replySender,
-					Style:     core.Style{FontSize: 11, FontWeight: core.FontWeightSemibold},
-					StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Accent()} },
+	return components.MessageRow(cx, components.MessageRowProps{
+		Theme:         app.Theme,
+		BubbleMode:    app.BubbleMode,
+		ShowAvatar:    app.ShowChatAvatar,
+		IsSelf:        isSelf,
+		SenderName:    senderName,
+		TimeText:      timeText,
+		ReplySender:   replySender,
+		ReplyText:     replyText,
+		ContentTestID: testID,
+		AvatarSize:    22,
+		BubbleMaxPct:  84,
+		BubblePadV:    7,
+		BubblePadH:    11,
+		RowGap:        6,
+		RenderAvatar: func(cx *core.Scope) core.Node {
+			return core.View{
+				Style: core.Style{
+					Width:          core.Pt(22),
+					Height:         core.Pt(22),
+					CornerRadius:   11,
+					AlignItems:     core.AlignCenter,
+					JustifyContent: core.JustifyCenter,
+					FlexShrink:     0,
 				},
-				core.Text{
-					Content:   replyText,
-					MaxLines:  1,
-					Style:     core.Style{FontSize: 11},
-					StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Text()} },
+				StyleFunc: func() core.Style {
+					return core.Style{Background: ui.Alpha(app.Theme.Accent(), 0.22)}
 				},
-			},
-		})
-	}
-
-	bubbleChildren = append(bubbleChildren, core.View{
-		Style: core.Style{
-			Direction:  core.Row,
-			AlignItems: core.AlignEnd,
-			Gap:        8,
-			Wrap:       core.Wrap,
+				Children: []core.Node{
+					core.Text{
+						Content:   initials,
+						Style:     core.Style{FontSize: 10, FontWeight: core.FontWeightSemibold},
+						StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Accent()} },
+					},
+				},
+			}
 		},
-		Children: []core.Node{
-			core.Text{
-				Content: bodyText,
-				Style:   core.Style{FontSize: 12.5},
-				StyleFunc: func() core.Style {
-					if isSelf {
-						return core.Style{Color: app.Theme.OnAccent()}
-					}
-					return core.Style{Color: app.Theme.Text()}
-				},
-			},
-			core.Text{
-				Content: timeText,
-				Style:   core.Style{FontSize: 10},
-				StyleFunc: func() core.Style {
-					if isSelf {
-						return core.Style{Color: ui.Alpha(app.Theme.OnAccent(), 0.72)}
-					}
-					return core.Style{Color: app.Theme.Faint()}
-				},
-			},
+		RenderBody: func(cx *core.Scope, textCol func() core.Color, _ func() bool) core.Node {
+			return core.Text{
+				Content:   bodyText,
+				Style:     core.Style{FontSize: 12.5},
+				StyleFunc: func() core.Style { return core.Style{Color: textCol()} },
+			}
 		},
 	})
-
-	tailOnRight := func() bool {
-		return isSelf && app.BubbleMode()
-	}
-
-	bubble := core.View{
-		TestID: testID,
-		Style: core.Style{
-			Position: core.Relative,
-			MaxWidth: core.Pct(84),
-			MinWidth: core.Pt(0),
-		},
-		Children: []core.Node{
-			core.Canvas{
-				Style: core.Style{
-					Position:      core.Absolute,
-					Top:           core.Pt(0),
-					Right:         core.Pt(0),
-					Bottom:        core.Pt(0),
-					Left:          core.Pt(0),
-					PointerEvents: core.PointerEventsNone,
-				},
-				Draw: func(d *core.Drawing, size core.Size) {
-					if isSelf {
-						components.DrawChatBubble(d, size, tailOnRight(), components.BubbleSingle, app.Theme.AccentFill(), 0, false)
-					} else {
-						components.DrawChatBubble(d, size, false, components.BubbleSingle, app.Theme.Surface(), 0, false)
-					}
-				},
-			},
-			core.View{
-				Style: core.Style{Gap: 5},
-				StyleFunc: func() core.Style {
-					return core.Style{Padding: components.BubbleContentPadding(tailOnRight(), 7, 11)}
-				},
-				Children: bubbleChildren,
-			},
-		},
-	}
-
-	return core.View{
-		Style: core.Style{
-			Direction:  core.Row,
-			AlignItems: core.AlignEnd,
-			Gap:        6,
-		},
-		StyleFunc: func() core.Style {
-			if isSelf && app.BubbleMode() {
-				return core.Style{JustifyContent: core.JustifyEnd}
-			}
-			return core.Style{JustifyContent: core.JustifyStart}
-		},
-		Children: []core.Node{
-			core.Show{
-				When: showAvatar,
-				Then: func(cx *core.Scope) core.Node {
-					initials := "O"
-					if isSelf {
-						initials = "我"
-					}
-					return core.View{
-						Style: core.Style{
-							Width:          core.Pt(22),
-							Height:         core.Pt(22),
-							CornerRadius:   11,
-							AlignItems:     core.AlignCenter,
-							JustifyContent: core.JustifyCenter,
-							FlexShrink:     0,
-						},
-						StyleFunc: func() core.Style {
-							return core.Style{Background: ui.Alpha(app.Theme.Accent(), 0.22)}
-						},
-						Children: []core.Node{
-							core.Text{
-								Content:   initials,
-								Style:     core.Style{FontSize: 10, FontWeight: core.FontWeightSemibold},
-								StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Accent()} },
-							},
-						},
-					}
-				},
-			},
-			bubble,
-		},
-	}
 }
 
 func themePresetStrip(cx *core.Scope, app *state.AppState) core.Node {

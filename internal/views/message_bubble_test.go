@@ -180,17 +180,47 @@ func TestMessageBubbleTailAndGroupingUI(t *testing.T) {
 			selfBubbleDefault.Bounds().Origin.X, otherBubbleDefault.Bounds().Origin.X)
 	}
 
-	// Switching to MessageAlignmentLeftOnly aligns self bubbles to the left with incoming bubbles
+	// Switching to MessageAlignmentLeftOnly renders flat Discord-style rows without bubble boxes.
+	// In P2P (private) chat, sender nicknames remain hidden just like in Bubble Mode.
 	appState.SetChatMessageAlignment(models.MessageAlignmentLeftOnly)
 	app.Settle()
+	if app.Exists("msg-bubble-shape-m1") || app.Exists("msg-bubble-shape-m7") {
+		t.Fatalf("expected no bubble shape canvas when Bubble Mode is off")
+	}
+	if app.Exists("msg-sender-m1") || app.Exists("msg-sender-m4") || app.Exists("msg-sender-m5") {
+		t.Fatalf("expected no sender header in P2P private chat when Bubble Mode is off")
+	}
+	if !app.Exists("msg-avatar-m1") || !app.Exists("msg-avatar-m4") || !app.Exists("msg-avatar-m5") {
+		t.Fatalf("expected avatars on first-in-group messages (including self) in flat mode")
+	}
+	if app.Exists("msg-avatar-m2") || app.Exists("msg-avatar-m3") || app.Exists("msg-avatar-m6") || app.Exists("msg-avatar-m7") {
+		t.Fatalf("expected consecutive messages in flat mode to omit repeated avatars")
+	}
+
+	// Switching back to a group chat in flat mode shows sender headers on first-in-group messages (including self)
+	appState.SelectedChat.Set(&models.ChatItem{
+		ChatID:   "oc_group",
+		ChatMode: "group",
+		Name:     "Test Group",
+	})
+	app.Settle()
+	if !app.Exists("msg-sender-m1") || !app.Exists("msg-sender-m4") || !app.Exists("msg-sender-m5") {
+		t.Fatalf("expected sender headers on first-in-group messages (including self) in flat group mode")
+	}
+	if app.Exists("msg-sender-m2") || app.Exists("msg-sender-m3") || app.Exists("msg-sender-m6") || app.Exists("msg-sender-m7") {
+		t.Fatalf("expected consecutive messages in flat group mode to omit repeated sender headers")
+	}
 	selfBubbleLeft := app.Find("msg-bubble-m7")
 	otherBubbleLeft := app.Find("msg-bubble-m1")
 	if selfBubbleLeft == nil || otherBubbleLeft == nil {
-		t.Fatalf("missing bubbles after switching to left-only alignment")
+		t.Fatalf("missing message rows after switching to flat mode")
 	}
 	if selfBubbleLeft.Bounds().Origin.X != otherBubbleLeft.Bounds().Origin.X {
-		t.Fatalf("expected self bubble (%v) and incoming bubble (%v) to align on the left",
+		t.Fatalf("expected self (%v) and incoming (%v) content to align on the left",
 			selfBubbleLeft.Bounds().Origin.X, otherBubbleLeft.Bounds().Origin.X)
+	}
+	if otherBubbleLeft.Bounds().Size.Width < 300 {
+		t.Fatalf("expected flat message content to span full row width, got %v", otherBubbleLeft.Bounds().Size.Width)
 	}
 }
 

@@ -21,7 +21,7 @@ func messageBubbleContent(
 	cx *core.Scope,
 	app *state.AppState,
 	item func() models.MessageItem,
-	isSelf bool,
+	onAccent func() bool,
 	textCol func() core.Color,
 ) core.Node {
 	colors := ui.ColorsOf(cx)
@@ -45,7 +45,7 @@ func messageBubbleContent(
 					StyleFunc: func() core.Style { return core.Style{Color: textCol()} },
 				}
 			}
-			return messageImageNode(cx, app, m.MessageID, imgKey, isSelf, textCol)
+			return messageImageNode(cx, app, m.MessageID, imgKey, onAccent(), textCol)
 
 		case "file", "media", "audio":
 			fileKey, fileName := m.FileInfo()
@@ -67,7 +67,7 @@ func messageBubbleContent(
 					fileName = "附件文件"
 				}
 			}
-			return messageFileCard(cx, app, m.MessageID, fileKey, fileName, false, isSelf, textCol)
+			return messageFileCard(cx, app, m.MessageID, fileKey, fileName, false, onAccent, textCol)
 
 		case "post":
 			parsed := m.ParsePostContent()
@@ -79,7 +79,7 @@ func messageBubbleContent(
 					StyleFunc:  func() core.Style { return core.Style{Color: textCol()} },
 				}
 			}
-			return messagePostNode(cx, app, m.MessageID, parsed, isSelf, textCol, colors)
+			return messagePostNode(cx, app, m.MessageID, parsed, onAccent, textCol, colors)
 
 		default:
 			txt := m.ParseContent()
@@ -96,7 +96,7 @@ func messageBubbleContent(
 					Selectable: true,
 					OpenLinks:  true,
 					CustomSpan: fluentEmojiCustomSpan,
-					StyleOf:    bubbleTextViewStyleOf(cx, isSelf),
+					StyleOf:    bubbleTextViewStyleOf(cx, onAccent),
 				}
 			} else {
 				textNode = core.Text{
@@ -114,7 +114,7 @@ func messageBubbleContent(
 				Style: core.Style{Gap: 6, MaxWidth: core.Pct(100), MinWidth: core.Pt(0), Overflow: core.Hidden},
 				Children: []core.Node{
 					textNode,
-					linkPreviewCard(cx, app, m.MessageID, firstURL, isSelf, textCol),
+					linkPreviewCard(cx, app, m.MessageID, firstURL, onAccent, textCol),
 				},
 			}
 		}
@@ -126,7 +126,7 @@ func messagePostNode(
 	app *state.AppState,
 	messageID string,
 	post *models.ParsedPost,
-	isSelf bool,
+	onAccent func() bool,
 	textCol func() core.Color,
 	colors ui.Colors,
 ) core.Node {
@@ -151,7 +151,7 @@ func messagePostNode(
 			Selectable: true,
 			OpenLinks:  true,
 			CustomSpan: fluentEmojiCustomSpan,
-			StyleOf:    bubbleTextViewStyleOf(cx, isSelf),
+			StyleOf:    bubbleTextViewStyleOf(cx, onAccent),
 		})
 		pendingBlocks = nil
 	}
@@ -165,7 +165,7 @@ func messagePostNode(
 				Selectable: true,
 				OpenLinks:  true,
 				CustomSpan: fluentEmojiCustomSpan,
-				StyleOf:    bubbleTextViewStyleOf(cx, isSelf),
+				StyleOf:    bubbleTextViewStyleOf(cx, onAccent),
 			})
 			continue
 		}
@@ -191,7 +191,7 @@ func messagePostNode(
 				}
 				flushBlocks()
 				if elem.ImageKey != "" {
-					children = append(children, messageImageNode(cx, app, messageID, elem.ImageKey, isSelf, textCol))
+					children = append(children, messageImageNode(cx, app, messageID, elem.ImageKey, onAccent(), textCol))
 				}
 			case "media":
 				if len(inlines) > 0 {
@@ -200,7 +200,7 @@ func messagePostNode(
 				}
 				flushBlocks()
 				if elem.FileKey != "" {
-					children = append(children, messageFileCard(cx, app, messageID, elem.FileKey, "视频文件", false, isSelf, textCol))
+					children = append(children, messageFileCard(cx, app, messageID, elem.FileKey, "视频文件", false, onAccent, textCol))
 				}
 			default:
 				inlines = append(inlines, postElemToInlines(elem)...)
@@ -221,7 +221,7 @@ func messagePostNode(
 				name = "附件文件"
 			}
 		}
-		children = append(children, messageFileCard(cx, app, messageID, att.FileKey, name, att.IsFolder, isSelf, textCol))
+		children = append(children, messageFileCard(cx, app, messageID, att.FileKey, name, att.IsFolder, onAccent, textCol))
 	}
 
 	if len(children) == 0 {
@@ -333,7 +333,7 @@ func linkPreviewCard(
 	cx *core.Scope,
 	app *state.AppState,
 	messageID, rawURL string,
-	isSelf bool,
+	onAccent func() bool,
 	textCol func() core.Color,
 ) core.Node {
 	app.LoadLinkPreview(rawURL)
@@ -346,19 +346,19 @@ func linkPreviewCard(
 		}
 
 		siteCol := func() core.Color {
-			if isSelf {
+			if onAccent() {
 				return textCol()
 			}
 			return app.Theme.Accent()
 		}
 		titleCol := func() core.Color {
-			if isSelf {
+			if onAccent() {
 				return textCol()
 			}
 			return app.Theme.Text()
 		}
 		descCol := func() core.Color {
-			if isSelf {
+			if onAccent() {
 				return ui.Alpha(textCol(), 0.82)
 			}
 			return app.Theme.Muted()
@@ -426,7 +426,7 @@ func linkPreviewCard(
 				Borders:      core.Edges{Left: 3},
 			},
 			StyleFunc: func() core.Style {
-				if isSelf {
+				if onAccent() {
 					tc := textCol()
 					return core.Style{
 						BorderColors: core.EdgeColors{Left: ui.Alpha(tc, 0.85)},
@@ -476,7 +476,7 @@ func wrapPostStyles(node textview.Inline, styles []string) textview.Inline {
 	return out
 }
 
-func bubbleTextViewStyleOf(cx *core.Scope, isSelf bool) func(textview.Part) core.Style {
+func bubbleTextViewStyleOf(cx *core.Scope, onAccent func() bool) func(textview.Part) core.Style {
 	styles := ui.Themed(cx, func() textview.Styles {
 		c := ui.ColorsOf(cx).Now()
 		txtCol := c.Text
@@ -485,7 +485,7 @@ func bubbleTextViewStyleOf(cx *core.Scope, isSelf bool) func(textview.Part) core
 		codeCol := c.Code
 		ruleCol := c.Line
 		quoteCol := c.Muted
-		if isSelf {
+		if onAccent() {
 			txtCol = c.OnAccent
 			linkCol = txtCol
 			codeBg = ui.Alpha(txtCol, 0.16)
@@ -664,20 +664,20 @@ func messageFileCard(
 	app *state.AppState,
 	messageID, fileKey, fileName string,
 	isFolder bool,
-	isSelf bool,
+	onAccent func() bool,
 	textCol func() core.Color,
 ) core.Node {
 	colors := ui.ColorsOf(cx)
 	downloading := core.NewSignal(cx, false)
 
 	iconCol := func() core.Color {
-		if isSelf {
+		if onAccent() {
 			return textCol()
 		}
 		return colors.Accent()
 	}
 	subCol := func() core.Color {
-		if isSelf {
+		if onAccent() {
 			return ui.Alpha(textCol(), 0.8)
 		}
 		return colors.Muted()
@@ -723,7 +723,7 @@ func messageFileCard(
 			MaxWidth:     core.Pt(300),
 		},
 		StyleFunc: func() core.Style {
-			if isSelf {
+			if onAccent() {
 				tc := textCol()
 				return core.Style{
 					Background:  ui.Alpha(tc, 0.14),
@@ -924,90 +924,9 @@ func messageBubble(
 	posMemo := core.NewMemo(cx, func() bubbleClusterPosition {
 		return computeBubbleClusterPosition(app.Messages.Get(), index())
 	})
-	hasTail := func() bool { return posMemo.Get().HasTail() }
-	isLeft := func() bool { return !isSelf || app.ChatMessageAlignment() == models.MessageAlignmentLeftOnly }
-	tailOnRight := func() bool { return isSelf && app.ChatMessageAlignment() != models.MessageAlignmentLeftOnly }
 	isGroupChat := func() bool {
 		c := app.SelectedChat.Get()
 		return c != nil && !c.IsP2P()
-	}
-	showSenderHeader := func() bool { return !isSelf && isGroupChat() && posMemo.Get().IsFirstInGroup() }
-
-	textCol := func() core.Color {
-		if isSelf {
-			return app.Theme.OnAccent()
-		}
-		return app.Theme.Text()
-	}
-	timeCol := func() core.Color {
-		if isSelf {
-			return ui.Alpha(app.Theme.OnAccent(), 0.7)
-		}
-		return app.Theme.Faint()
-	}
-
-	bubbleNode := core.View{
-		TestID: "msg-bubble-" + m.MessageID,
-		Style:  core.Style{Position: core.Relative, MaxWidth: core.Pct(100), MinWidth: core.Pt(0)},
-		Children: []core.Node{
-			core.Canvas{
-				TestID: "msg-bubble-shape-" + m.MessageID,
-				LabelFunc: func() string {
-					if hasTail() {
-						return "tail"
-					}
-					return "no-tail"
-				},
-				Style: core.Style{
-					Position:      core.Absolute,
-					Top:           core.Pt(0),
-					Right:         core.Pt(0),
-					Bottom:        core.Pt(0),
-					Left:          core.Pt(0),
-					PointerEvents: core.PointerEventsNone,
-				},
-				Draw: func(d *core.Drawing, size core.Size) {
-					pos := posMemo.Get()
-					if isSelf {
-						components.DrawChatBubble(d, size, tailOnRight(), pos, app.Theme.AccentFill(), 0, false)
-					} else {
-						components.DrawChatBubble(d, size, false, pos, app.Theme.Surface(), 0, false)
-					}
-				},
-			},
-			core.View{
-				Style: core.Style{Gap: 4, MaxWidth: core.Pct(100), MinWidth: core.Pt(0)},
-				StyleFunc: func() core.Style {
-					return core.Style{Padding: components.BubbleContentPadding(tailOnRight(), 8, 12)}
-				},
-				Children: []core.Node{
-					core.Show{
-						When: showSenderHeader,
-						Then: func(cx *core.Scope) core.Node {
-							return core.Text{
-								TestID:  "msg-sender-" + m.MessageID,
-								Content: senderName,
-								Style:   core.Style{FontSize: 12, FontWeight: core.FontWeightSemibold},
-								StyleFunc: func() core.Style {
-									return core.Style{Color: app.Theme.Accent()}
-								},
-							}
-						},
-					},
-					messageBubbleContent(cx, app, item, isSelf, textCol),
-					core.View{
-						Style: core.Style{Direction: core.Row, JustifyContent: core.JustifyEnd},
-						Children: []core.Node{
-							core.Text{
-								Content:   m.FormattedTime(),
-								Style:     core.Style{FontSize: 10},
-								StyleFunc: func() core.Style { return core.Style{Color: timeCol()} },
-							},
-						},
-					},
-				},
-			},
-		},
 	}
 
 	hovered := core.NewSignal(cx, false)
@@ -1091,126 +1010,112 @@ func messageBubble(
 		)
 	}
 
-	bubbleWithReply := core.View{
-		TestID: "msg-hover-area-" + m.MessageID,
-		Style:  core.Style{Position: core.Relative, MaxWidth: core.Pct(100), MinWidth: core.Pt(0)},
-		OnMouseEnter: func(core.MouseEvent) {
-			hovered.Set(true)
-		},
-		OnMouseLeave: func(core.MouseEvent) {
-			hovered.Set(false)
-		},
-		Children: []core.Node{
-			bubbleNode,
-			core.Show{
-				When: func() bool { return !isSelf && !item().Deleted && hovered.Get() },
-				Then: func(cx *core.Scope) core.Node {
-					return core.View{
-						TestID:  "msg-hover-reply-" + m.MessageID,
-						NoFocus: true,
-						Style: core.Style{
-							Position:     core.Absolute,
-							Top:          core.Pt(-10),
-							Right:        core.Pt(-8),
-							CornerRadius: 12,
-							Padding:      core.Edges{Top: 3, Bottom: 3, Left: 8, Right: 8},
-							BorderWidth:  1,
-						},
-						StyleFunc: func() core.Style {
-							return core.Style{
-								Background:  app.Theme.Surface(),
-								BorderColor: app.Theme.Border(),
-							}
-						},
-						OnPress: func(core.PressEvent) {
-							v := item()
-							app.ReplyingTo.Set(&v)
-						},
-						Children: []core.Node{
-							core.Text{
-								Content: "回复",
-								Style:   core.Style{FontSize: 11, FontWeight: core.FontWeightMedium},
-								StyleFunc: func() core.Style {
-									return core.Style{Color: app.Theme.Text()}
-								},
-							},
-						},
-					}
-				},
-			},
-		},
-	}
-
-	bubbleWithMenu := core.Show{
-		When: func() bool { return !item().Deleted || app.CopyRawMessageEnabled() },
-		Then: func(cx *core.Scope) core.Node {
-			return ui.ContextMenu{
-				TestID:   "msg-context-menu-" + m.MessageID,
-				Style:    core.Style{MaxWidth: core.Pct(100), MinWidth: core.Pt(0)},
-				Trigger:  bubbleWithReply,
-				Children: menuItems,
-			}
-		},
-		Else: func(cx *core.Scope) core.Node {
-			return bubbleNode
-		},
-	}
-
-	rowChildren := []core.Node{
-		core.Show{
-			When: func() bool { return isLeft() && app.ShowChatAvatar() },
-			Then: func(cx *core.Scope) core.Node {
-				return core.View{
-					Style: core.Style{Width: core.Pt(32), FlexShrink: 0, AlignItems: core.AlignCenter, JustifyContent: core.JustifyEnd},
-					Children: []core.Node{
-						core.Show{
-							When: hasTail,
-							Then: func(cx *core.Scope) core.Node {
-								return ui.Avatar{
-									TestID: "msg-avatar-" + m.MessageID,
-									Name:   senderName,
-									Size:   32,
-								}
-							},
-							Else: func(cx *core.Scope) core.Node {
-								return core.View{Style: core.Style{Width: core.Pt(32), Height: core.Pt(32)}}
-							},
-						},
-					},
-				}
-			},
-		},
-		core.View{
-			Style: core.Style{MaxWidth: core.Pct(80), MinWidth: core.Pt(0), FlexShrink: 1, Gap: 3},
+	wrapContent := func(cx *core.Scope, contentNode core.Node) core.Node {
+		contentWithReply := core.View{
+			TestID: "msg-hover-area-" + m.MessageID,
+			Style:  core.Style{Position: core.Relative, MaxWidth: core.Pct(100), MinWidth: core.Pt(0)},
 			StyleFunc: func() core.Style {
-				if tailOnRight() {
-					return core.Style{AlignItems: core.AlignEnd}
+				if !app.BubbleMode() {
+					return core.Style{FlexGrow: 1, FlexShrink: 1}
 				}
-				return core.Style{AlignItems: core.AlignStart}
+				return core.Style{}
+			},
+			OnMouseEnter: func(core.MouseEvent) {
+				hovered.Set(true)
+			},
+			OnMouseLeave: func(core.MouseEvent) {
+				hovered.Set(false)
 			},
 			Children: []core.Node{
-				bubbleWithMenu,
+				contentNode,
+				core.Show{
+					When: func() bool { return !isSelf && !item().Deleted && hovered.Get() },
+					Then: func(cx *core.Scope) core.Node {
+						return core.View{
+							TestID:  "msg-hover-reply-" + m.MessageID,
+							NoFocus: true,
+							Style: core.Style{
+								Position:     core.Absolute,
+								Top:          core.Pt(-10),
+								CornerRadius: 12,
+								Padding:      core.Edges{Top: 3, Bottom: 3, Left: 8, Right: 8},
+								BorderWidth:  1,
+							},
+							StyleFunc: func() core.Style {
+								right := core.Pt(-8)
+								if !app.BubbleMode() {
+									right = core.Pt(0)
+								}
+								return core.Style{
+									Right:       right,
+									Background:  app.Theme.Surface(),
+									BorderColor: app.Theme.Border(),
+								}
+							},
+							OnPress: func(core.PressEvent) {
+								v := item()
+								app.ReplyingTo.Set(&v)
+							},
+							Children: []core.Node{
+								core.Text{
+									Content: "回复",
+									Style:   core.Style{FontSize: 11, FontWeight: core.FontWeightMedium},
+									StyleFunc: func() core.Style {
+										return core.Style{Color: app.Theme.Text()}
+									},
+								},
+							},
+						}
+					},
+				},
 			},
-		},
+		}
+
+		return core.Show{
+			When: func() bool { return !item().Deleted || app.CopyRawMessageEnabled() },
+			Then: func(cx *core.Scope) core.Node {
+				return ui.ContextMenu{
+					TestID:   "msg-context-menu-" + m.MessageID,
+					Style:    core.Style{MaxWidth: core.Pct(100), MinWidth: core.Pt(0)},
+					Trigger:  contentWithReply,
+					Children: menuItems,
+				}
+			},
+			Else: func(cx *core.Scope) core.Node {
+				return contentNode
+			},
+		}
 	}
 
-	return core.View{
-		TestID: "msg-row-" + m.MessageID,
-		Style: core.Style{
-			Direction:  core.Row,
-			AlignItems: core.AlignEnd,
-			Gap:        8,
-		},
-		StyleFunc: func() core.Style {
-			st := core.Style{JustifyContent: core.JustifyStart}
-			if tailOnRight() {
-				st.JustifyContent = core.JustifyEnd
+	return components.MessageRow(cx, components.MessageRowProps{
+		Theme:            app.Theme,
+		BubbleMode:       app.BubbleMode,
+		ShowAvatar:       app.ShowChatAvatar,
+		IsSelf:           isSelf,
+		IsGroupChat:      isGroupChat,
+		ClusterPos:       posMemo.Get,
+		HasTopGroupSpace: func() bool { return index() > 0 && posMemo.Get().IsFirstInGroup() },
+		SenderName:       senderName,
+		TimeText:         m.FormattedTime(),
+		RowTestID:        "msg-row-" + m.MessageID,
+		ContentTestID:    "msg-bubble-" + m.MessageID,
+		ShapeTestID:      "msg-bubble-shape-" + m.MessageID,
+		SenderTestID:     "msg-sender-" + m.MessageID,
+		AvatarSize:       32,
+		BubbleMaxPct:     80,
+		BubblePadV:       8,
+		BubblePadH:       12,
+		RowGap:           8,
+		RenderAvatar: func(cx *core.Scope) core.Node {
+			return ui.Avatar{
+				TestID: "msg-avatar-" + m.MessageID,
+				Name:   senderName,
+				Size:   32,
 			}
-			if index() > 0 && posMemo.Get().IsFirstInGroup() {
-				st.Margin = core.Edges{Top: 8}
-			}
-			return st
 		},
-		Children: rowChildren,
-	}
+		RenderBody: func(cx *core.Scope, textCol func() core.Color, onAccent func() bool) core.Node {
+			return messageBubbleContent(cx, app, item, onAccent, textCol)
+		},
+		WrapContent: wrapContent,
+	})
 }
