@@ -283,8 +283,19 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 			When: func() bool { return app.SelectedChat.Get() != nil },
 			Then: func(cx *core.Scope) core.Node {
 				return core.View{
-					Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10},
+					Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8},
 					Children: []core.Node{
+						core.Dynamic(func(cx *core.Scope) core.Node {
+							c := app.SelectedChat.Get()
+							if c == nil {
+								return nil
+							}
+							return ui.Avatar{
+								Name:  c.DisplayName(currentUserName(), currentUserID()),
+								Image: avatarSource(c.Avatar),
+								Size:  28,
+							}
+						}),
 						core.View{
 							Style: core.Style{Gap: 1},
 							Children: []core.Node{
@@ -296,7 +307,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 										return "Larkite"
 									},
 									MaxLines: 1,
-									Style:    core.Style{FontSize: 14, FontWeight: core.FontWeightSemibold},
+									Style:    core.Style{FontSize: 12, FontWeight: core.FontWeightSemibold},
 								},
 								core.Text{
 									ContentFunc: func() string {
@@ -310,7 +321,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 										return c.ModeDescription()
 									},
 									MaxLines:  1,
-									Style:     core.Style{FontSize: 11},
+									Style:     core.Style{FontSize: 10},
 									StyleFunc: func() core.Style { return core.Style{Color: colors.Muted()} },
 								},
 							},
@@ -328,7 +339,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 				}
 			},
 			Else: func(cx *core.Scope) core.Node {
-				return core.Text{Content: "Larkite", Style: core.Style{FontSize: 15, FontWeight: core.FontWeightSemibold}}
+				return core.Text{Content: "Larkite", Style: core.Style{FontSize: 13, FontWeight: core.FontWeightSemibold}}
 			},
 		},
 	}
@@ -712,7 +723,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 									TestID:    "chat-header-title",
 									Desktop:   core.DesktopViewProps{WindowDrag: core.WindowDragOn},
 									Style:     core.Style{MinWidth: core.Pt(0), MinHeight: core.Pt(40), Gap: 8},
-									StyleFunc: floatingHeaderPillStyle(core.Symmetric(4, 14), 1),
+									StyleFunc: floatingHeaderPillStyle(core.Edges{Top: 4, Bottom: 4, Left: 4, Right: 14}, 1),
 									Children:  headerNodes,
 								},
 								core.View{
