@@ -23,6 +23,7 @@ type AppState struct {
 	OAuthSrv  *services.OAuthCallbackServer
 	Store     *services.ConfigStore
 	Toaster   *ui.Toaster
+	Theme     ui.Colors
 
 	// Auth & Config
 	Config               *core.Signal[models.AppConfig]
@@ -112,6 +113,7 @@ func NewAppState(cx *core.Scope) *AppState {
 		OAuthSrv:             services.NewOAuthCallbackServer(),
 		Store:                store,
 		Toaster:              ui.NewToaster(cx),
+		Theme:                ui.ColorsOf(cx),
 		Config:               core.NewSignal(cx, cfg),
 		NetworkConfig:        core.NewSignal(cx, netCfg),
 		Session:              core.NewSignal(cx, initialSession),
@@ -169,6 +171,17 @@ func NewAppState(cx *core.Scope) *AppState {
 func (s *AppState) IsLoggedIn() bool {
 	sess := s.Session.Get()
 	return sess != nil && sess.AccessToken != ""
+}
+
+func (s *AppState) IsDark() bool {
+	switch s.ThemeMode.Get() {
+	case services.ThemeDark:
+		return true
+	case services.ThemeLight:
+		return false
+	default:
+		return s.RootScope.Env().Dark()
+	}
 }
 
 func (s *AppState) ApplyTheme(mode services.ThemeMode) {

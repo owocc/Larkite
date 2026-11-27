@@ -302,10 +302,9 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 			// Telegram-style Left Menu Drawer
 			telegramMenuDrawer(cx, app, menuOpen, addChatError, currentUserName, currentUserAvatar),
 
-			// Modals & Toasts
+			// Modals
 			DebugDialog(cx, app),
 			addChatDialog(cx, app, addChatInput, addChatError, isOpeningChat),
-			ui.Toasts{Toaster: app.Toaster, Placement: ui.ToastTop},
 		},
 	}
 }
@@ -318,17 +317,6 @@ func telegramMenuDrawer(
 	currentUserName func() string,
 	currentUserAvatar func() string,
 ) core.Node {
-	colors := ui.ColorsOf(cx)
-	isDark := func() bool {
-		if app.ThemeMode.Get() == services.ThemeDark {
-			return true
-		}
-		if app.ThemeMode.Get() == services.ThemeLight {
-			return false
-		}
-		return cx.Env().Dark()
-	}
-
 	return core.Show{
 		When: menuOpen.Get,
 		Then: func(cx *core.Scope) core.Node {
@@ -360,27 +348,33 @@ func telegramMenuDrawer(
 					// Left drawer panel
 					core.View{
 						Style: core.Style{
-							Position:    core.Absolute,
-							Top:         core.Pt(0),
-							Left:        core.Pt(0),
-							Bottom:      core.Pt(0),
-							Width:       core.Pt(272),
-							Background:  colors.Surface(),
-							Borders:     core.Edges{Right: 1},
-							BorderColor: colors.Line(),
-							PaddingEnv:  core.EnvEdges{Top: core.EnvSafeArea, Left: core.EnvSafeArea, Bottom: core.EnvSafeArea},
+							Position:   core.Absolute,
+							Top:        core.Pt(0),
+							Left:       core.Pt(0),
+							Bottom:     core.Pt(0),
+							Width:      core.Pt(272),
+							Borders:    core.Edges{Right: 1},
+							PaddingEnv: core.EnvEdges{Top: core.EnvSafeArea, Left: core.EnvSafeArea, Bottom: core.EnvSafeArea},
 							Shadows: []core.BoxShadow{
 								{Offset: core.Point{X: 4, Y: 0}, Blur: 20, Color: core.RGBA(0x000000, 0.25)},
 							},
+						},
+						StyleFunc: func() core.Style {
+							return core.Style{
+								Background:  app.Theme.Surface(),
+								BorderColor: app.Theme.Line(),
+							}
 						},
 						Children: []core.Node{
 							// User Profile Header
 							core.View{
 								Style: core.Style{
-									Padding:     core.Edges{Top: 22, Left: 18, Right: 18, Bottom: 16},
-									Gap:         12,
-									Borders:     core.Edges{Bottom: 1},
-									BorderColor: colors.Line(),
+									Padding: core.Edges{Top: 22, Left: 18, Right: 18, Bottom: 16},
+									Gap:     12,
+									Borders: core.Edges{Bottom: 1},
+								},
+								StyleFunc: func() core.Style {
+									return core.Style{BorderColor: app.Theme.Line()}
 								},
 								Children: []core.Node{
 									ui.Avatar{
@@ -394,7 +388,8 @@ func telegramMenuDrawer(
 											core.Text{
 												ContentFunc: currentUserName,
 												MaxLines:    1,
-												Style:       core.Style{FontSize: 15, FontWeight: core.FontWeightSemibold, Color: colors.Text()},
+												Style:       core.Style{FontSize: 15, FontWeight: core.FontWeightSemibold},
+												StyleFunc:   func() core.Style { return core.Style{Color: app.Theme.Text()} },
 											},
 											core.Text{
 												ContentFunc: func() string {
@@ -403,8 +398,9 @@ func telegramMenuDrawer(
 													}
 													return ""
 												},
-												MaxLines: 1,
-												Style:    core.Style{FontSize: 12, Color: colors.Muted()},
+												MaxLines:  1,
+												Style:     core.Style{FontSize: 12},
+												StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
 											},
 										},
 									},
@@ -415,27 +411,27 @@ func telegramMenuDrawer(
 								Style:        core.Style{FlexGrow: 1, FlexShrink: 1},
 								ContentStyle: core.Style{Padding: core.Symmetric(8, 8), Gap: 2},
 								Children: []core.Node{
-									menuDrawerItem(cx, lucide.Plus, "发起私聊 / 打开会话", func() {
+									menuDrawerItem(cx, app, lucide.Plus, "发起私聊 / 打开会话", func() {
 										menuOpen.Set(false)
 										addChatError.Set("")
 										app.ShowAddChatDialog.Set(true)
 									}),
-									menuDrawerItem(cx, lucide.RefreshCw, "刷新会话列表", func() {
+									menuDrawerItem(cx, app, lucide.RefreshCw, "刷新会话列表", func() {
 										menuOpen.Set(false)
 										app.LoadChats(true)
 									}),
-									menuDrawerItem(cx, lucide.UserPlus, "添加 / 切换账号", func() {
+									menuDrawerItem(cx, app, lucide.UserPlus, "添加 / 切换账号", func() {
 										menuOpen.Set(false)
 										app.IsAddingAccount.Set(true)
 									}),
-									menuDrawerItem(cx, lucide.Terminal, "OpenAPI 调试台", func() {
+									menuDrawerItem(cx, app, lucide.Terminal, "OpenAPI 调试台", func() {
 										menuOpen.Set(false)
 										app.ShowDebug.Set(true)
 									}),
-									menuDrawerItem(cx, lucide.Settings, "设置", func() {
+									menuDrawerItem(cx, app, lucide.Settings, "设置", func() {
 										menuOpen.Set(false)
 										log.Printf("[Larkite] MainView menu settings pressed")
-										OpenSettingsWindow(app)
+										app.ShowSettings.Set(true)
 									}),
 									// Night mode toggle row
 									core.View{
@@ -450,12 +446,20 @@ func telegramMenuDrawer(
 											core.View{
 												Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 14},
 												Children: []core.Node{
-													core.Icon{SVG: lucide.Moon(), Style: core.Style{FontSize: 18, Color: colors.Muted()}},
-													core.Text{Content: "深色模式", Style: core.Style{FontSize: 13, FontWeight: core.FontWeightMedium, Color: colors.Text()}},
+													core.Icon{
+														SVG:       lucide.Moon(),
+														Style:     core.Style{FontSize: 18},
+														StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
+													},
+													core.Text{
+														Content:   "深色模式",
+														Style:     core.Style{FontSize: 13, FontWeight: core.FontWeightMedium},
+														StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Text()} },
+													},
 												},
 											},
 											ui.Switch{
-												Checked: isDark,
+												Checked: app.IsDark,
 												Size:    ui.SizeSmall,
 												Label:   "深色模式",
 												OnChange: func(on bool) {
@@ -469,9 +473,10 @@ func telegramMenuDrawer(
 										},
 									},
 									core.View{
-										Style: core.Style{Height: core.Pt(1), Background: colors.Line(), Margin: core.Symmetric(4, 8)},
+										Style:     core.Style{Height: core.Pt(1), Margin: core.Symmetric(4, 8)},
+										StyleFunc: func() core.Style { return core.Style{Background: app.Theme.Line()} },
 									},
-									menuDrawerItem(cx, lucide.LogOut, "退出当前账号", func() {
+									menuDrawerItem(cx, app, lucide.LogOut, "退出当前账号", func() {
 										menuOpen.Set(false)
 										app.LogoutCurrentAccount()
 									}),
@@ -480,14 +485,22 @@ func telegramMenuDrawer(
 							// Bottom Footer
 							core.View{
 								Style: core.Style{
-									Padding:     core.Symmetric(12, 18),
-									Borders:     core.Edges{Top: 1},
-									BorderColor: colors.Line(),
-									Gap:         2,
+									Padding: core.Symmetric(12, 18),
+									Borders: core.Edges{Top: 1},
+									Gap:     2,
 								},
+								StyleFunc: func() core.Style { return core.Style{BorderColor: app.Theme.Line()} },
 								Children: []core.Node{
-									core.Text{Content: "Larkite", Style: core.Style{FontSize: 12, FontWeight: core.FontWeightSemibold, Color: colors.Muted()}},
-									core.Text{Content: "v0.1.0 · 跨平台飞书客户端", Style: core.Style{FontSize: 11, Color: colors.Faint()}},
+									core.Text{
+										Content:   "Larkite",
+										Style:     core.Style{FontSize: 12, FontWeight: core.FontWeightSemibold},
+										StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
+									},
+									core.Text{
+										Content:   "v0.1.0 · 跨平台飞书客户端",
+										Style:     core.Style{FontSize: 11},
+										StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Faint()} },
+									},
 								},
 							},
 						},
@@ -498,8 +511,7 @@ func telegramMenuDrawer(
 	}
 }
 
-func menuDrawerItem(cx *core.Scope, icon func() *core.SVG, label string, onPress func()) core.Node {
-	colors := ui.ColorsOf(cx)
+func menuDrawerItem(cx *core.Scope, app *state.AppState, icon func() *core.SVG, label string, onPress func()) core.Node {
 	hovered := core.NewSignal(cx, false)
 
 	return core.View{
@@ -516,7 +528,7 @@ func menuDrawerItem(cx *core.Scope, icon func() *core.SVG, label string, onPress
 		StyleFunc: func() core.Style {
 			bg := core.Transparent
 			if hovered.Get() {
-				bg = colors.Hover()
+				bg = app.Theme.Hover()
 			}
 			return core.Style{
 				Direction:    core.Row,
@@ -528,8 +540,16 @@ func menuDrawerItem(cx *core.Scope, icon func() *core.SVG, label string, onPress
 			}
 		},
 		Children: []core.Node{
-			core.Icon{SVG: icon(), Style: core.Style{FontSize: 18, Color: colors.Muted()}},
-			core.Text{Content: label, Style: core.Style{FontSize: 13, FontWeight: core.FontWeightMedium, Color: colors.Text()}},
+			core.Icon{
+				SVG:       icon(),
+				Style:     core.Style{FontSize: 18},
+				StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
+			},
+			core.Text{
+				Content:   label,
+				Style:     core.Style{FontSize: 13, FontWeight: core.FontWeightMedium},
+				StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Text()} },
+			},
 		},
 	}
 }
@@ -743,7 +763,6 @@ func chatDetailContent(
 }
 
 func messageBubble(cx *core.Scope, app *state.AppState, item func() models.MessageItem, currentUserID func() string) core.Node {
-	colors := ui.ColorsOf(cx)
 	m := item()
 	senderID := ""
 	if m.Sender != nil {
@@ -753,14 +772,12 @@ func messageBubble(cx *core.Scope, app *state.AppState, item func() models.Messa
 	senderName := app.ResolveSenderName(senderID)
 
 	align := core.AlignStart
-	bubbleBg := colors.Surface()
-	textCol := colors.Text()
 	borderWidth := core.Points(1)
+	textCol := app.Theme.Text()
 	if isSelf {
 		align = core.AlignEnd
-		bubbleBg = colors.AccentFill()
-		textCol = colors.OnAccent()
 		borderWidth = 0
+		textCol = app.Theme.OnAccent()
 	}
 
 	return core.View{
@@ -769,15 +786,28 @@ func messageBubble(cx *core.Scope, app *state.AppState, item func() models.Messa
 			core.View{
 				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8},
 				Children: []core.Node{
-					core.Text{Content: senderName, Style: core.Style{FontSize: 11, FontWeight: core.FontWeightMedium, Color: colors.Muted()}},
-					core.Text{Content: m.FormattedTime(), Style: core.Style{FontSize: 10, Color: colors.Faint()}},
+					core.Text{
+						Content:   senderName,
+						Style:     core.Style{FontSize: 11, FontWeight: core.FontWeightMedium},
+						StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
+					},
+					core.Text{
+						Content:   m.FormattedTime(),
+						Style:     core.Style{FontSize: 10},
+						StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Faint()} },
+					},
 				},
 			},
 			core.View{
 				Style: core.Style{
 					MaxWidth: core.Pct(78), Padding: core.Symmetric(9, 12),
-					CornerRadius: 12, Background: bubbleBg,
-					BorderColor: colors.Border(), BorderWidth: borderWidth,
+					CornerRadius: 12, BorderWidth: borderWidth,
+				},
+				StyleFunc: func() core.Style {
+					if isSelf {
+						return core.Style{Background: app.Theme.AccentFill(), BorderColor: app.Theme.Border()}
+					}
+					return core.Style{Background: app.Theme.Surface(), BorderColor: app.Theme.Border()}
 				},
 				Children: []core.Node{
 					messageBubbleContent(cx, app, item, isSelf, textCol),

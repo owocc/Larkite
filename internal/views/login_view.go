@@ -47,8 +47,12 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 		}
 	}
 
-	return ui.ScrollView{
-		Style: core.Style{FlexGrow: 1, FlexShrink: 1, Background: colors.Background()},
+	return core.View{
+		Style:     core.Style{FlexGrow: 1, FlexShrink: 1},
+		StyleFunc: func() core.Style { return core.Style{Background: app.Theme.Background()} },
+		Children: []core.Node{
+			ui.ScrollView{
+				Style: core.Style{FlexGrow: 1, FlexShrink: 1},
 		ContentStyle: core.Style{
 			Padding:    core.Symmetric(32, 24),
 			PaddingEnv: core.EnvAll(core.EnvSafeArea),
@@ -71,7 +75,7 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 								TestID:  "btn-open-settings",
 								OnPress: func() {
 									log.Printf("[Larkite] LoginView settings button pressed")
-									OpenSettingsWindow(app)
+									app.ShowSettings.Set(true)
 								},
 							},
 						},
@@ -98,8 +102,10 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 			core.View{
 				Style: core.Style{
 					MaxWidth: core.Pt(460), Width: core.Pct(100),
-					Background: colors.Surface(), BorderColor: colors.Border(), BorderWidth: 1,
-					CornerRadius: 14, Padding: core.All(20), Gap: 16,
+					BorderWidth: 1, CornerRadius: 14, Padding: core.All(20), Gap: 16,
+				},
+				StyleFunc: func() core.Style {
+					return core.Style{Background: app.Theme.Surface(), BorderColor: app.Theme.Border()}
 				},
 				Children: []core.Node{
 					ui.Tabs[loginMode]{
@@ -335,6 +341,8 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 						},
 					}
 				},
+			},
+		},
 			},
 		},
 	}

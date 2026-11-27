@@ -4,8 +4,10 @@ package main
 import (
 	"github.com/larkite/larkite/internal/state"
 	"github.com/larkite/larkite/internal/views"
+	"github.com/larkite/larkite/internal/views/settings"
 	"github.com/nsgo-dev/nsgo"
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/ui"
 )
 
 // Root is the main window's root component.
@@ -13,15 +15,22 @@ func Root(cx *core.Scope) core.Node {
 	cx.SetTitle("Larkite")
 	app := state.NewAppState(cx)
 
-	return core.Show{
-		When: func() bool {
-			return !app.IsLoggedIn() || app.IsAddingAccount.Get()
-		},
-		Then: func(cx *core.Scope) core.Node {
-			return views.LoginView(cx, app)
-		},
-		Else: func(cx *core.Scope) core.Node {
-			return views.MainView(cx, app)
+	return core.View{
+		Style: core.Style{FlexGrow: 1, FlexShrink: 1},
+		Children: []core.Node{
+			core.Show{
+				When: func() bool {
+					return !app.IsLoggedIn() || app.IsAddingAccount.Get()
+				},
+				Then: func(cx *core.Scope) core.Node {
+					return views.LoginView(cx, app)
+				},
+				Else: func(cx *core.Scope) core.Node {
+					return views.MainView(cx, app)
+				},
+			},
+			settings.Dialog(cx, app),
+			ui.Toasts{Toaster: app.Toaster, Placement: ui.ToastTop},
 		},
 	}
 }
