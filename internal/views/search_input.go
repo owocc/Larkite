@@ -1,6 +1,7 @@
 package views
 
 import (
+	"github.com/larkite/larkite/internal/theme"
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
@@ -20,7 +21,7 @@ type searchInput struct {
 
 // Render implements core.Node.
 func (s searchInput) Render(cx *core.Scope) core.Node {
-	colors := ui.ColorsOf(cx)
+	colors := theme.Of(cx)
 	inputRef := &core.Ref{}
 	clearTestID := ""
 	if s.TestID != "" {
@@ -78,7 +79,7 @@ func (s searchInput) Render(cx *core.Scope) core.Node {
 				Background:  bg,
 				BorderColor: core.Transparent,
 				Hover:       &core.Style{Background: ui.Mix(bg, colors.Text(), 0.04)},
-				FocusWithin: &core.Style{BorderColor: ui.Alpha(colors.Accent(), 0.5)},
+				FocusWithin: &core.Style{BorderColor: colors.FocusRing()},
 			}
 		},
 		OnPress: func(core.PressEvent) {

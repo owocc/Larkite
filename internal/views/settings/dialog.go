@@ -50,7 +50,7 @@ func Dialog(cx *core.Scope, app *state.AppState) core.Node {
 		},
 		StyleFunc: func() core.Style {
 			return core.Style{
-				Background:  ui.Alpha(app.Theme.Surface(), 0.78),
+				Background:  app.Theme.GlassSurface(),
 				BorderColor: app.Theme.Border(),
 			}
 		},
@@ -66,7 +66,7 @@ func Dialog(cx *core.Scope, app *state.AppState) core.Node {
 				},
 				StyleFunc: func() core.Style {
 					return core.Style{
-						Background:  ui.Alpha(app.Theme.Surface(), 0.65),
+						Background:  app.Theme.GlassHeader(),
 						BorderColor: app.Theme.Line(),
 					}
 				},

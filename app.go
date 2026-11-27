@@ -3,6 +3,7 @@ package main
 
 import (
 	"github.com/larkite/larkite/internal/state"
+	"github.com/larkite/larkite/internal/theme"
 	"github.com/larkite/larkite/internal/views"
 	"github.com/larkite/larkite/internal/views/settings"
 	"github.com/nsgo-dev/nsgo"
@@ -13,6 +14,7 @@ import (
 // Root is the main window's root component.
 func Root(cx *core.Scope) core.Node {
 	cx.SetTitle("Larkite")
+	cx.SetTheme(theme.New())
 	app := state.NewAppState(cx)
 
 	return core.View{

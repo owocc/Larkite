@@ -173,11 +173,11 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 					core.View{
 						Style: core.Style{
 							Width: core.Pt(52), Height: core.Pt(52), CornerRadius: 14,
-							Background: core.RGB(0x3370FF),
+							Background: app.Theme.Brand(),
 							AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
 						},
 						Children: []core.Node{
-							core.Icon{SVG: lucide.MessageSquare(), Style: core.Style{FontSize: 26, Color: core.RGB(0xFFFFFF)}},
+							core.Icon{SVG: lucide.MessageSquare(), Style: core.Style{FontSize: 26, Color: app.Theme.OnBrand()}},
 						},
 					},
 					core.Text{Content: "Larkite", Style: core.Style{FontSize: 26, FontWeight: core.FontWeightBold}},

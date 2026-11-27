@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"sync"
 	"time"
+
+	"github.com/larkite/larkite/internal/theme"
 )
 
 // OAuthCallbackServer is a lightweight on-demand local HTTP server
@@ -110,17 +112,21 @@ func (s *OAuthCallbackServer) Stop() {
 }
 
 func htmlSuccess() string {
-	return `<!doctype html><html><head><meta charset="utf-8"><title>Larkite 授权成功</title>
-<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;background:#f5f7fb;color:#1f2329}
-.card{background:#fff;padding:32px 40px;border-radius:16px;box-shadow:0 8px 30px rgba(0,0,0,.08);text-align:center;max-width:420px}
-h1{font-size:20px;margin:0 0 8px;color:#3370ff}p{font-size:14px;color:#646a73;margin:0}</style></head>
-<body><div class="card"><h1>✓ 飞书授权成功</h1><p>请返回 Larkite 客户端，正在为您加载会话...</p></div></body></html>`
+	c := theme.DefaultConfig().OAuthHTML
+	return fmt.Sprintf(`<!doctype html><html><head><meta charset="utf-8"><title>Larkite 授权成功</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;background:%s;color:%s}
+.card{background:%s;padding:32px 40px;border-radius:16px;box-shadow:0 8px 30px %s;text-align:center;max-width:420px}
+h1{font-size:20px;margin:0 0 8px;color:%s}p{font-size:14px;color:%s;margin:0}</style></head>
+<body><div class="card"><h1>✓ 飞书授权成功</h1><p>请返回 Larkite 客户端，正在为您加载会话...</p></div></body></html>`,
+		c.Background, c.Text, c.Card, c.Shadow, c.Brand, c.Muted)
 }
 
 func htmlFailure(msg string) string {
+	c := theme.DefaultConfig().OAuthHTML
 	return fmt.Sprintf(`<!doctype html><html><head><meta charset="utf-8"><title>Larkite 授权失败</title>
-<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;background:#f5f7fb;color:#1f2329}
-.card{background:#fff;padding:32px 40px;border-radius:16px;box-shadow:0 8px 30px rgba(0,0,0,.08);text-align:center;max-width:420px}
-h1{font-size:20px;margin:0 0 8px;color:#f54a45}p{font-size:14px;color:#646a73;margin:0}</style></head>
-<body><div class="card"><h1>授权失败</h1><p>%s</p></div></body></html>`, msg)
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;background:%s;color:%s}
+.card{background:%s;padding:32px 40px;border-radius:16px;box-shadow:0 8px 30px %s;text-align:center;max-width:420px}
+h1{font-size:20px;margin:0 0 8px;color:%s}p{font-size:14px;color:%s;margin:0}</style></head>
+<body><div class="card"><h1>授权失败</h1><p>%s</p></div></body></html>`,
+		c.Background, c.Text, c.Card, c.Shadow, c.Danger, c.Muted, msg)
 }

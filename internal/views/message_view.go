@@ -22,15 +22,16 @@ func messageBubbleContent(
 	app *state.AppState,
 	item func() models.MessageItem,
 	isSelf bool,
-	textCol core.Color,
+	textCol func() core.Color,
 ) core.Node {
 	colors := ui.ColorsOf(cx)
 	return core.Dynamic(func(cx *core.Scope) core.Node {
 		m := item()
 		if m.Deleted {
 			return core.Text{
-				Content: "此消息已撤回",
-				Style:   core.Style{FontSize: 13, FontStyle: core.FontStyleItalic, Color: ui.Alpha(textCol, 0.7)},
+				Content:   "此消息已撤回",
+				Style:     core.Style{FontSize: 13, FontStyle: core.FontStyleItalic},
+				StyleFunc: func() core.Style { return core.Style{Color: ui.Alpha(textCol(), 0.7)} },
 			}
 		}
 
@@ -38,14 +39,23 @@ func messageBubbleContent(
 		case "image":
 			imgKey := m.ImageKey()
 			if imgKey == "" {
-				return core.Text{Content: "[图片]", Style: core.Style{FontSize: 13, Color: textCol}}
+				return core.Text{
+					Content:   "[图片]",
+					Style:     core.Style{FontSize: 13},
+					StyleFunc: func() core.Style { return core.Style{Color: textCol()} },
+				}
 			}
 			return messageImageNode(cx, app, m.MessageID, imgKey, isSelf, textCol)
 
 		case "file", "media", "audio":
 			fileKey, fileName := m.FileInfo()
 			if fileKey == "" {
-				return core.Text{Content: m.ParseContent(), Selectable: core.SelectableOn, Style: core.Style{FontSize: 13, Color: textCol}}
+				return core.Text{
+					Content:    m.ParseContent(),
+					Selectable: core.SelectableOn,
+					Style:      core.Style{FontSize: 13},
+					StyleFunc:  func() core.Style { return core.Style{Color: textCol()} },
+				}
 			}
 			if fileName == "" {
 				switch m.MsgType {
@@ -62,7 +72,12 @@ func messageBubbleContent(
 		case "post":
 			parsed := m.ParsePostContent()
 			if parsed == nil {
-				return core.Text{Content: m.ParseContent(), Selectable: core.SelectableOn, Style: core.Style{FontSize: 13, Color: textCol}}
+				return core.Text{
+					Content:    m.ParseContent(),
+					Selectable: core.SelectableOn,
+					Style:      core.Style{FontSize: 13},
+					StyleFunc:  func() core.Style { return core.Style{Color: textCol()} },
+				}
 			}
 			return messagePostNode(cx, app, m.MessageID, parsed, isSelf, textCol, colors)
 
@@ -81,13 +96,14 @@ func messageBubbleContent(
 					Selectable: true,
 					OpenLinks:  true,
 					CustomSpan: fluentEmojiCustomSpan,
-					StyleOf:    bubbleTextViewStyleOf(cx, isSelf, textCol),
+					StyleOf:    bubbleTextViewStyleOf(cx, isSelf),
 				}
 			} else {
 				textNode = core.Text{
 					Content:    txt,
 					Selectable: core.SelectableOn,
-					Style:      core.Style{FontSize: 13, LineHeight: 19, Color: textCol},
+					Style:      core.Style{FontSize: 13, LineHeight: 19},
+					StyleFunc:  func() core.Style { return core.Style{Color: textCol()} },
 				}
 			}
 
@@ -111,7 +127,7 @@ func messagePostNode(
 	messageID string,
 	post *models.ParsedPost,
 	isSelf bool,
-	textCol core.Color,
+	textCol func() core.Color,
 	colors ui.Colors,
 ) core.Node {
 	var children []core.Node
@@ -119,7 +135,8 @@ func messagePostNode(
 		children = append(children, core.Text{
 			Content:    post.Title,
 			Selectable: core.SelectableOn,
-			Style:      core.Style{FontSize: 14, FontWeight: core.FontWeightSemibold, Color: textCol},
+			Style:      core.Style{FontSize: 14, FontWeight: core.FontWeightSemibold},
+			StyleFunc:  func() core.Style { return core.Style{Color: textCol()} },
 		})
 	}
 
@@ -134,7 +151,7 @@ func messagePostNode(
 			Selectable: true,
 			OpenLinks:  true,
 			CustomSpan: fluentEmojiCustomSpan,
-			StyleOf:    bubbleTextViewStyleOf(cx, isSelf, textCol),
+			StyleOf:    bubbleTextViewStyleOf(cx, isSelf),
 		})
 		pendingBlocks = nil
 	}
@@ -148,7 +165,7 @@ func messagePostNode(
 				Selectable: true,
 				OpenLinks:  true,
 				CustomSpan: fluentEmojiCustomSpan,
-				StyleOf:    bubbleTextViewStyleOf(cx, isSelf, textCol),
+				StyleOf:    bubbleTextViewStyleOf(cx, isSelf),
 			})
 			continue
 		}
@@ -208,7 +225,11 @@ func messagePostNode(
 	}
 
 	if len(children) == 0 {
-		return core.Text{Content: "[富文本消息]", Style: core.Style{FontSize: 13, Color: textCol}}
+		return core.Text{
+			Content:   "[富文本消息]",
+			Style:     core.Style{FontSize: 13},
+			StyleFunc: func() core.Style { return core.Style{Color: textCol()} },
+		}
 	}
 	return core.View{
 		Style:    core.Style{Gap: 6},
@@ -313,7 +334,7 @@ func linkPreviewCard(
 	app *state.AppState,
 	messageID, rawURL string,
 	isSelf bool,
-	textCol core.Color,
+	textCol func() core.Color,
 ) core.Node {
 	app.LoadLinkPreview(rawURL)
 
@@ -324,42 +345,51 @@ func linkPreviewCard(
 			return nil
 		}
 
-		barCol := app.Theme.Accent()
-		bgCol := ui.Alpha(app.Theme.Accent(), 0.12)
-		siteCol := app.Theme.Accent()
-		titleCol := app.Theme.Text()
-		descCol := app.Theme.Muted()
-		if isSelf {
-			barCol = ui.Alpha(textCol, 0.85)
-			bgCol = ui.Alpha(textCol, 0.14)
-			siteCol = textCol
-			titleCol = textCol
-			descCol = ui.Alpha(textCol, 0.82)
+		siteCol := func() core.Color {
+			if isSelf {
+				return textCol()
+			}
+			return app.Theme.Accent()
+		}
+		titleCol := func() core.Color {
+			if isSelf {
+				return textCol()
+			}
+			return app.Theme.Text()
+		}
+		descCol := func() core.Color {
+			if isSelf {
+				return ui.Alpha(textCol(), 0.82)
+			}
+			return app.Theme.Muted()
 		}
 
 		var textNodes []core.Node
 		if p.SiteName != "" {
 			textNodes = append(textNodes, core.Text{
-				TestID:   "msg-link-preview-site-" + messageID,
-				Content:  p.SiteName,
-				MaxLines: 1,
-				Style:    core.Style{FontSize: 12, FontWeight: core.FontWeightSemibold, Color: siteCol},
+				TestID:    "msg-link-preview-site-" + messageID,
+				Content:   p.SiteName,
+				MaxLines:  1,
+				Style:     core.Style{FontSize: 12, FontWeight: core.FontWeightSemibold},
+				StyleFunc: func() core.Style { return core.Style{Color: siteCol()} },
 			})
 		}
 		if p.Title != "" {
 			textNodes = append(textNodes, core.Text{
-				TestID:   "msg-link-preview-title-" + messageID,
-				Content:  p.Title,
-				MaxLines: 2,
-				Style:    core.Style{FontSize: 13, FontWeight: core.FontWeightSemibold, LineHeight: 18, Color: titleCol},
+				TestID:    "msg-link-preview-title-" + messageID,
+				Content:   p.Title,
+				MaxLines:  2,
+				Style:     core.Style{FontSize: 13, FontWeight: core.FontWeightSemibold, LineHeight: 18},
+				StyleFunc: func() core.Style { return core.Style{Color: titleCol()} },
 			})
 		}
 		if p.Description != "" {
 			textNodes = append(textNodes, core.Text{
-				TestID:   "msg-link-preview-desc-" + messageID,
-				Content:  p.Description,
-				MaxLines: 2,
-				Style:    core.Style{FontSize: 12, LineHeight: 16, Color: descCol},
+				TestID:    "msg-link-preview-desc-" + messageID,
+				Content:   p.Description,
+				MaxLines:  2,
+				Style:     core.Style{FontSize: 12, LineHeight: 16},
+				StyleFunc: func() core.Style { return core.Style{Color: descCol()} },
 			})
 		}
 
@@ -394,8 +424,19 @@ func linkPreviewCard(
 				Padding:      core.Edges{Top: 6, Bottom: 6, Left: 10, Right: 8},
 				CornerRadius: 6,
 				Borders:      core.Edges{Left: 3},
-				BorderColors: core.EdgeColors{Left: barCol},
-				Background:   bgCol,
+			},
+			StyleFunc: func() core.Style {
+				if isSelf {
+					tc := textCol()
+					return core.Style{
+						BorderColors: core.EdgeColors{Left: ui.Alpha(tc, 0.85)},
+						Background:   ui.Alpha(tc, 0.14),
+					}
+				}
+				return core.Style{
+					BorderColors: core.EdgeColors{Left: app.Theme.Accent()},
+					Background:   app.Theme.AccentTint(),
+				}
 			},
 			Children: rowChildren,
 		}
@@ -435,25 +476,27 @@ func wrapPostStyles(node textview.Inline, styles []string) textview.Inline {
 	return out
 }
 
-func bubbleTextViewStyleOf(cx *core.Scope, isSelf bool, textCol core.Color) func(textview.Part) core.Style {
+func bubbleTextViewStyleOf(cx *core.Scope, isSelf bool) func(textview.Part) core.Style {
 	styles := ui.Themed(cx, func() textview.Styles {
 		c := ui.ColorsOf(cx).Now()
+		txtCol := c.Text
 		linkCol := c.Accent
 		codeBg := c.Raised
 		codeCol := c.Code
 		ruleCol := c.Line
 		quoteCol := c.Muted
 		if isSelf {
-			linkCol = textCol
-			codeBg = ui.Alpha(textCol, 0.16)
-			codeCol = textCol
-			ruleCol = ui.Alpha(textCol, 0.3)
-			quoteCol = ui.Alpha(textCol, 0.85)
+			txtCol = c.OnAccent
+			linkCol = txtCol
+			codeBg = ui.Alpha(txtCol, 0.16)
+			codeCol = txtCol
+			ruleCol = ui.Alpha(txtCol, 0.3)
+			quoteCol = ui.Alpha(txtCol, 0.85)
 		}
 		codeFont := core.Style{FontFamily: ui.Mono, FontSize: 12}
 		return textview.Styles{
-			textview.PartRoot:            {Gap: 4, Color: textCol, FontSize: 13, LineHeight: 19},
-			textview.PartHeading:         {FontWeight: ui.Semibold, Color: textCol},
+			textview.PartRoot:            {Gap: 4, Color: txtCol, FontSize: 13, LineHeight: 19},
+			textview.PartHeading:         {FontWeight: ui.Semibold, Color: txtCol},
 			textview.PartHeading1:        {FontSize: 16, LineHeight: 22},
 			textview.PartHeading2:        {FontSize: 15, LineHeight: 21},
 			textview.PartHeading3:        {FontSize: 14, LineHeight: 20},
@@ -482,7 +525,7 @@ func messageImageNode(
 	app *state.AppState,
 	messageID, imageKey string,
 	isSelf bool,
-	textCol core.Color,
+	textCol func() core.Color,
 ) core.Node {
 	colors := ui.ColorsOf(cx)
 	previewOpen := core.NewSignal(cx, false)
@@ -512,16 +555,26 @@ func messageImageNode(
 				if errMsg != "" {
 					return core.View{
 						Style: core.Style{
-							Direction:  core.Row,
-							AlignItems: core.AlignCenter,
-							Gap:        6,
-							Padding:    core.Symmetric(6, 10),
+							Direction:    core.Row,
+							AlignItems:   core.AlignCenter,
+							Gap:          6,
+							Padding:      core.Symmetric(6, 10),
 							CornerRadius: 8,
-							Background: ui.Alpha(textCol, 0.1),
+						},
+						StyleFunc: func() core.Style {
+							return core.Style{Background: ui.Alpha(textCol(), 0.1)}
 						},
 						Children: []core.Node{
-							core.Icon{SVG: lucide.Image(), Style: core.Style{FontSize: 16, Color: textCol}},
-							core.Text{Content: "图片加载失败", Style: core.Style{FontSize: 12, Color: textCol}},
+							core.Icon{
+								SVG:       lucide.Image(),
+								Style:     core.Style{FontSize: 16},
+								StyleFunc: func() core.Style { return core.Style{Color: textCol()} },
+							},
+							core.Text{
+								Content:   "图片加载失败",
+								Style:     core.Style{FontSize: 12},
+								StyleFunc: func() core.Style { return core.Style{Color: textCol()} },
+							},
 							ui.Button{
 								Text:    "重试",
 								Variant: ui.ButtonGhost,
@@ -537,14 +590,20 @@ func messageImageNode(
 							Width:          core.Pt(180),
 							Height:         core.Pt(110),
 							CornerRadius:   8,
-							Background:     ui.Alpha(textCol, 0.08),
 							AlignItems:     core.AlignCenter,
 							JustifyContent: core.JustifyCenter,
 							Gap:            6,
 						},
+						StyleFunc: func() core.Style {
+							return core.Style{Background: ui.Alpha(textCol(), 0.08)}
+						},
 						Children: []core.Node{
 							ui.Spinner{Label: "加载图片"},
-							core.Text{Content: "正在加载图片...", Style: core.Style{FontSize: 11, Color: ui.Alpha(textCol, 0.75)}},
+							core.Text{
+								Content:   "正在加载图片...",
+								Style:     core.Style{FontSize: 11},
+								StyleFunc: func() core.Style { return core.Style{Color: ui.Alpha(textCol(), 0.75)} },
+							},
 						},
 					}
 				}
@@ -606,20 +665,22 @@ func messageFileCard(
 	messageID, fileKey, fileName string,
 	isFolder bool,
 	isSelf bool,
-	textCol core.Color,
+	textCol func() core.Color,
 ) core.Node {
 	colors := ui.ColorsOf(cx)
 	downloading := core.NewSignal(cx, false)
 
-	cardBg := colors.Inset()
-	borderCol := colors.Border()
-	iconCol := colors.Accent()
-	subCol := colors.Muted()
-	if isSelf {
-		cardBg = ui.Alpha(textCol, 0.14)
-		borderCol = ui.Alpha(textCol, 0.25)
-		iconCol = textCol
-		subCol = ui.Alpha(textCol, 0.8)
+	iconCol := func() core.Color {
+		if isSelf {
+			return textCol()
+		}
+		return colors.Accent()
+	}
+	subCol := func() core.Color {
+		if isSelf {
+			return ui.Alpha(textCol(), 0.8)
+		}
+		return colors.Muted()
 	}
 
 	icon := lucide.FileText()
@@ -657,11 +718,22 @@ func messageFileCard(
 			Gap:          10,
 			Padding:      core.Symmetric(8, 10),
 			CornerRadius: 10,
-			Background:   cardBg,
 			BorderWidth:  1,
-			BorderColor:  borderCol,
 			MinWidth:     core.Pt(200),
 			MaxWidth:     core.Pt(300),
+		},
+		StyleFunc: func() core.Style {
+			if isSelf {
+				tc := textCol()
+				return core.Style{
+					Background:  ui.Alpha(tc, 0.14),
+					BorderColor: ui.Alpha(tc, 0.25),
+				}
+			}
+			return core.Style{
+				Background:  colors.Inset(),
+				BorderColor: colors.Border(),
+			}
 		},
 		Children: []core.Node{
 			core.View{
@@ -669,13 +741,19 @@ func messageFileCard(
 					Width:          core.Pt(34),
 					Height:         core.Pt(34),
 					CornerRadius:   8,
-					Background:     ui.Alpha(iconCol, 0.14),
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifyCenter,
 					FlexShrink:     0,
 				},
+				StyleFunc: func() core.Style {
+					return core.Style{Background: ui.Alpha(iconCol(), 0.14)}
+				},
 				Children: []core.Node{
-					core.Icon{SVG: icon, Style: core.Style{FontSize: 18, Color: iconCol}},
+					core.Icon{
+						SVG:       icon,
+						Style:     core.Style{FontSize: 18},
+						StyleFunc: func() core.Style { return core.Style{Color: iconCol()} },
+					},
 				},
 			},
 			core.View{
@@ -685,11 +763,13 @@ func messageFileCard(
 						Content:       fileName,
 						MaxLines:      1,
 						EllipsizeMode: core.EllipsizeTail,
-						Style:         core.Style{FontSize: 13, FontWeight: core.FontWeightMedium, Color: textCol},
+						Style:         core.Style{FontSize: 13, FontWeight: core.FontWeightMedium},
+						StyleFunc:     func() core.Style { return core.Style{Color: textCol()} },
 					},
 					core.Text{
-						Content: subText,
-						Style:   core.Style{FontSize: 11, Color: subCol},
+						Content:   subText,
+						Style:     core.Style{FontSize: 11},
+						StyleFunc: func() core.Style { return core.Style{Color: subCol()} },
 					},
 				},
 			},
@@ -892,7 +972,7 @@ func systemMessageRow(
 		},
 		StyleFunc: func() core.Style {
 			return core.Style{
-				Background: ui.Alpha(app.Theme.Muted(), 0.14),
+				Background: app.Theme.TrackMuted(),
 			}
 		},
 		Children: []core.Node{
@@ -976,11 +1056,17 @@ func messageBubble(
 	}
 	showSenderHeader := func() bool { return !isSelf && isGroupChat() && posMemo.Get().isFirstInGroup() }
 
-	textCol := app.Theme.Text()
-	timeCol := app.Theme.Faint()
-	if isSelf {
-		textCol = app.Theme.OnAccent()
-		timeCol = ui.Alpha(textCol, 0.7)
+	textCol := func() core.Color {
+		if isSelf {
+			return app.Theme.OnAccent()
+		}
+		return app.Theme.Text()
+	}
+	timeCol := func() core.Color {
+		if isSelf {
+			return ui.Alpha(app.Theme.OnAccent(), 0.7)
+		}
+		return app.Theme.Faint()
 	}
 
 	bubbleNode := core.View{
@@ -1039,8 +1125,9 @@ func messageBubble(
 						Style: core.Style{Direction: core.Row, JustifyContent: core.JustifyEnd},
 						Children: []core.Node{
 							core.Text{
-								Content: m.FormattedTime(),
-								Style:   core.Style{FontSize: 10, Color: timeCol},
+								Content:   m.FormattedTime(),
+								Style:     core.Style{FontSize: 10},
+								StyleFunc: func() core.Style { return core.Style{Color: timeCol()} },
 							},
 						},
 					},

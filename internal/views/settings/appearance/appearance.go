@@ -7,6 +7,7 @@ import (
 	"github.com/larkite/larkite/internal/models"
 	"github.com/larkite/larkite/internal/services"
 	"github.com/larkite/larkite/internal/state"
+	"github.com/larkite/larkite/internal/theme"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/ui"
@@ -106,6 +107,76 @@ func Page(cx *core.Scope, app *state.AppState, onOpenGallery func()) core.Node {
 		})
 	}
 
+	presets := theme.BuiltinPresets()
+	presetRows := make([]core.Node, 0, len(presets))
+	for _, preset := range presets {
+		p := preset
+		hovered := core.NewSignal(cx, false)
+		presetRows = append(presetRows, core.View{
+			Role:   core.RoleButton,
+			TestID: "btn-theme-preset-" + p.ID,
+			OnMouseEnter: func(core.MouseEvent) {
+				hovered.Set(true)
+			},
+			OnMouseLeave: func(core.MouseEvent) {
+				hovered.Set(false)
+			},
+			OnPress: func(core.PressEvent) {
+				app.ApplyThemePreset(p.ID)
+			},
+			Style: core.Style{
+				Direction:      core.Row,
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifySpaceBetween,
+				Padding:        core.Symmetric(10, 14),
+				CornerRadius:   10,
+				Gap:            12,
+			},
+			StyleFunc: func() core.Style {
+				bg := app.Theme.Inset()
+				if hovered.Get() {
+					bg = app.Theme.Hover()
+				}
+				border := app.Theme.Line()
+				if app.ThemePreset.Get() == p.ID {
+					border = app.Theme.Accent()
+				}
+				return core.Style{
+					Background:  bg,
+					Borders:     core.All(1),
+					BorderColor: border,
+				}
+			},
+			Children: []core.Node{
+				core.View{
+					Style: core.Style{Gap: 2, FlexShrink: 1},
+					Children: []core.Node{
+						core.Text{
+							Content:   p.Name,
+							Style:     core.Style{FontSize: 13, FontWeight: core.FontWeightSemibold},
+							StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Text()} },
+						},
+						core.Text{
+							Content:   p.Description,
+							Style:     core.Style{FontSize: 11},
+							StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
+						},
+					},
+				},
+				core.Show{
+					When: func() bool { return app.ThemePreset.Get() == p.ID },
+					Then: func(cx *core.Scope) core.Node {
+						return core.Icon{
+							SVG:       lucide.Check(),
+							Style:     core.Style{FontSize: 18},
+							StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Accent()} },
+						}
+					},
+				},
+			},
+		})
+	}
+
 	return core.View{
 		Style: core.Style{Padding: core.All(18), Gap: 18},
 		Children: []core.Node{
@@ -120,6 +191,22 @@ func Page(cx *core.Scope, app *state.AppState, onOpenGallery func()) core.Node {
 					core.View{
 						Style:    core.Style{Gap: 8},
 						Children: rows,
+					},
+				},
+			},
+
+			// Built-in & Official Telegram Theme Presets
+			core.View{
+				Style: core.Style{Gap: 10},
+				Children: []core.Node{
+					core.Text{
+						Content:   "主题配色（兼容 Telegram 官方主题）",
+						Style:     core.Style{FontSize: 12, FontWeight: core.FontWeightMedium},
+						StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
+					},
+					core.View{
+						Style:    core.Style{Gap: 8},
+						Children: presetRows,
 					},
 				},
 			},

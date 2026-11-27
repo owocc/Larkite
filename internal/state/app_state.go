@@ -13,6 +13,7 @@ import (
 
 	"github.com/larkite/larkite/internal/models"
 	"github.com/larkite/larkite/internal/services"
+	"github.com/larkite/larkite/internal/theme"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
 )
@@ -25,7 +26,7 @@ type AppState struct {
 	Store     *services.ConfigStore
 	LinkCache *services.LinkPreviewStore
 	Toaster   *ui.Toaster
-	Theme     ui.Colors
+	Theme     theme.Colors
 
 	// Auth & Config
 	Config               *core.Signal[models.AppConfig]
@@ -35,6 +36,7 @@ type AppState struct {
 	Accounts             *core.Signal[[]models.AccountSession]
 	ActiveAccountID      *core.Signal[string]
 	ThemeMode            *core.Signal[services.ThemeMode]
+	ThemePreset          *core.Signal[string]
 	ActiveWallpaperID    *core.Signal[string]
 	CustomWallpapers     *core.Signal[[]models.WallpaperItem]
 	WallpaperConfig      *core.Signal[models.WallpaperConfig]
@@ -120,6 +122,7 @@ func NewAppState(cx *core.Scope) *AppState {
 	netCfg := store.LoadNetworkConfig()
 	accounts, activeID := store.LoadAccounts()
 	themeMode := store.LoadThemeMode()
+	themePreset := store.LoadThemePreset()
 	activeWallpaperID := store.LoadActiveWallpaperID()
 	customWallpapers := store.LoadCustomWallpapers()
 	wallpaperConfig := store.LoadWallpaperConfig()
@@ -213,7 +216,7 @@ func NewAppState(cx *core.Scope) *AppState {
 		Store:                store,
 		LinkCache:            linkCache,
 		Toaster:              ui.NewToaster(cx),
-		Theme:                ui.ColorsOf(cx),
+		Theme:                theme.Of(cx),
 		Config:               core.NewSignal(cx, cfg),
 		Credentials:          core.NewSignalFunc(cx, creds, nil),
 		NetworkConfig:        core.NewSignal(cx, netCfg),
@@ -221,6 +224,7 @@ func NewAppState(cx *core.Scope) *AppState {
 		Accounts:             core.NewSignalFunc(cx, accounts, nil),
 		ActiveAccountID:      core.NewSignal(cx, activeID),
 		ThemeMode:            core.NewSignal(cx, themeMode),
+		ThemePreset:          core.NewSignal(cx, themePreset),
 		ActiveWallpaperID:    core.NewSignal(cx, activeWallpaperID),
 		CustomWallpapers:     core.NewSignalFunc(cx, customWallpapers, nil),
 		WallpaperConfig:      core.NewSignal(cx, wallpaperConfig),
@@ -274,6 +278,9 @@ func NewAppState(cx *core.Scope) *AppState {
 	}
 
 	s.ApplyTheme(themeMode)
+	if themePreset != "" && themePreset != theme.PresetDefault {
+		s.RootScope.SetTheme(theme.PresetByID(themePreset).Theme)
+	}
 
 	if initialSession != nil && initialSession.AccessToken != "" {
 		s.restoreChatsOrLoad()
@@ -375,6 +382,22 @@ func (s *AppState) ApplyTheme(mode services.ThemeMode) {
 		s.RootScope.SetAppearance(core.AppearanceDark)
 	default:
 		s.RootScope.SetAppearance(core.AppearanceSystem)
+	}
+}
+
+// ApplyThemePreset applies a built-in theme preset (such as Larkite default or
+// an official Telegram Desktop theme) and persists the selection.
+func (s *AppState) ApplyThemePreset(id string) {
+	preset := theme.PresetByID(id)
+	s.ThemePreset.Set(preset.ID)
+	s.Store.SaveThemePreset(preset.ID)
+	s.RootScope.SetTheme(preset.Theme)
+	if preset.ID != theme.PresetDefault {
+		if preset.IsDark {
+			s.ApplyTheme(services.ThemeDark)
+		} else {
+			s.ApplyTheme(services.ThemeLight)
+		}
 	}
 }
 

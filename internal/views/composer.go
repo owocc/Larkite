@@ -10,6 +10,7 @@ import (
 
 	"github.com/larkite/larkite/assets"
 	"github.com/larkite/larkite/internal/state"
+	"github.com/larkite/larkite/internal/theme"
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/base/richeditor"
 	"github.com/nsgo-dev/nsgo/core"
@@ -596,7 +597,7 @@ func telegramComposer(
 }
 
 func attachmentChip(cx *core.Scope, att state.PendingAttachment, onRemove func()) core.Node {
-	colors := ui.ColorsOf(cx)
+	colors := theme.Of(cx)
 	var leading core.Node
 	if att.IsImage && len(att.Data) > 0 {
 		leading = core.Image{
@@ -610,7 +611,7 @@ func attachmentChip(cx *core.Scope, att state.PendingAttachment, onRemove func()
 				Width:          core.Pt(36),
 				Height:         core.Pt(36),
 				CornerRadius:   6,
-				Background:     ui.Alpha(colors.Accent(), 0.12),
+				Background:     colors.AccentTint(),
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyCenter,
 				FlexShrink:     0,

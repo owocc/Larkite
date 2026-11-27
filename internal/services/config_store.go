@@ -9,8 +9,9 @@ import (
 )
 
 const (
-	keyThemeMode        = "Larkite_ThemeMode"
-	keyAppConfig        = "Larkite_AppConfig"
+	keyThemeMode         = "Larkite_ThemeMode"
+	keyThemePreset       = "Larkite_ThemePreset"
+	keyAppConfig         = "Larkite_AppConfig"
 	keyCredentials      = "Larkite_AppCredentials"
 	keyNetworkConfig    = "Larkite_NetworkConfig"
 	keyAccounts         = "Larkite_Accounts"
@@ -79,6 +80,17 @@ func (s *ConfigStore) LoadThemeMode() ThemeMode {
 
 func (s *ConfigStore) SaveThemeMode(mode ThemeMode) {
 	_ = s.storage.SetItem(keyThemeMode, string(mode))
+}
+
+func (s *ConfigStore) LoadThemePreset() string {
+	if v, ok := s.storage.GetItem(keyThemePreset); ok && v != "" {
+		return v
+	}
+	return "default"
+}
+
+func (s *ConfigStore) SaveThemePreset(id string) {
+	_ = s.storage.SetItem(keyThemePreset, id)
 }
 
 func (s *ConfigStore) LoadActiveWallpaperID() string {

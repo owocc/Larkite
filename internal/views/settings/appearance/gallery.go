@@ -194,13 +194,13 @@ func wallpaperCard(cx *core.Scope, app *state.AppState, item models.WallpaperIte
 						Right:      core.Pt(0),
 						Bottom:     core.Pt(0),
 						Padding:    core.Symmetric(4, 6),
-						Background: core.RGBA(0x000000, 0.45),
+						Background: app.Theme.Overlay(),
 					},
 					Children: []core.Node{
 						core.Text{
 							Content:  item.Name,
 							MaxLines: 1,
-							Style:    core.Style{FontSize: 10, Color: core.RGB(0xFFFFFF), TextAlign: core.TextAlignCenter},
+							Style:    core.Style{FontSize: 10, Color: app.Theme.OnOverlay(), TextAlign: core.TextAlignCenter},
 						},
 					},
 				},
@@ -254,14 +254,14 @@ func wallpaperCard(cx *core.Scope, app *state.AppState, item models.WallpaperIte
 				Width:          core.Pt(20),
 				Height:         core.Pt(20),
 				CornerRadius:   10,
-				Background:     core.RGBA(0x000000, 0.55),
+				Background:     app.Theme.OverlayStrong(),
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyCenter,
 			},
 			Children: []core.Node{
 				core.Icon{
 					SVG:   lucide.X(),
-					Style: core.Style{FontSize: 12, Color: core.RGB(0xFFFFFF)},
+					Style: core.Style{FontSize: 12, Color: app.Theme.OnOverlay()},
 				},
 			},
 		})

@@ -214,7 +214,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 											ui.ScrollView{
 												Ref:          &chatScrollRef,
 												Style:        core.Style{FlexGrow: 1, FlexShrink: 1},
-												ContentStyle: core.Style{Gap: 0},
+												ContentStyle: core.Style{Gap: 2, Padding: core.Symmetric(4, 8)},
 												OnScroll: func(ev core.ScrollEvent) {
 													if !ev.Stale {
 														showChatScrollTop.Set(ev.Offset.Y > scrollButtonThreshold)
@@ -301,8 +301,9 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 										}
 										return c.ModeDescription()
 									},
-									MaxLines: 1,
-									Style:    core.Style{FontSize: 11, Color: colors.Muted()},
+									MaxLines:  1,
+									Style:     core.Style{FontSize: 11},
+									StyleFunc: func() core.Style { return core.Style{Color: colors.Muted()} },
 								},
 							},
 						},
@@ -372,9 +373,21 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 					return core.View{
 						Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 10, Padding: core.All(32)},
 						Children: []core.Node{
-							core.Icon{SVG: lucide.MessageSquare(), Style: core.Style{FontSize: 40, Color: colors.Muted()}},
-							core.Text{Content: "选择一个会话开始浏览与沟通", Style: core.Style{FontSize: 15, FontWeight: core.FontWeightMedium, Color: colors.Muted()}},
-							core.Text{Content: "支持群聊、私聊消息查看、发送、回复与撤回", Style: core.Style{FontSize: 12, Color: colors.Faint()}},
+							core.Icon{
+								SVG:       lucide.MessageSquare(),
+								Style:     core.Style{FontSize: 40},
+								StyleFunc: func() core.Style { return core.Style{Color: colors.Muted()} },
+							},
+							core.Text{
+								Content:   "选择一个会话开始浏览与沟通",
+								Style:     core.Style{FontSize: 15, FontWeight: core.FontWeightMedium},
+								StyleFunc: func() core.Style { return core.Style{Color: colors.Muted()} },
+							},
+							core.Text{
+								Content:   "支持群聊、私聊消息查看、发送、回复与撤回",
+								Style:     core.Style{FontSize: 12},
+								StyleFunc: func() core.Style { return core.Style{Color: colors.Faint()} },
+							},
 						},
 					}
 				},
@@ -568,8 +581,8 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 						Borders:      core.All(1),
 						Overflow:     core.Hidden,
 						Shadows: []core.BoxShadow{
-							{Offset: core.Point{Y: 2}, Blur: 8, Color: core.RGBA(0x000000, 0.08)},
-							{Offset: core.Point{Y: 8}, Blur: 24, Color: core.RGBA(0x000000, 0.12)},
+							{Offset: core.Point{Y: 2}, Blur: 8, Color: app.Theme.ShadowSubtle()},
+							{Offset: core.Point{Y: 8}, Blur: 24, Color: app.Theme.ShadowMedium()},
 						},
 					},
 					StyleFunc: func() core.Style {
@@ -650,7 +663,7 @@ func telegramMenuDrawer(
 							Left:       core.Pt(0),
 							Right:      core.Pt(0),
 							Bottom:     core.Pt(0),
-							Background: core.RGBA(0x000000, 0.45),
+							Background: app.Theme.Scrim(),
 						},
 					},
 					// Left drawer panel
@@ -664,7 +677,7 @@ func telegramMenuDrawer(
 							Borders:    core.Edges{Right: 1},
 							PaddingEnv: core.EnvEdges{Top: core.EnvSafeArea, Left: core.EnvSafeArea, Bottom: core.EnvSafeArea},
 							Shadows: []core.BoxShadow{
-								{Offset: core.Point{X: 4, Y: 0}, Blur: 20, Color: core.RGBA(0x000000, 0.25)},
+								{Offset: core.Point{X: 4, Y: 0}, Blur: 20, Color: app.Theme.ShadowStrong()},
 							},
 						},
 						StyleFunc: func() core.Style {
@@ -921,13 +934,14 @@ func chatRow(
 		},
 		StyleFunc: func() core.Style {
 			bg := core.Transparent
-			if isSelected() || hovered.Get() {
-				// Use a brighter neutral surface than the sidebar background, unified for hover and selection.
-				bg = colors.Raised()
+			if isSelected() {
+				bg = app.Theme.SidebarSelected()
+			} else if hovered.Get() {
+				bg = app.Theme.SidebarHover()
 			}
 			return core.Style{
 				Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10,
-				Width: core.Pct(100), Padding: core.Symmetric(9, 12), Background: bg,
+				Width: core.Pct(100), Padding: core.Symmetric(8, 10), CornerRadius: 10, Background: bg,
 			}
 		},
 		Children: []core.Node{
@@ -946,10 +960,12 @@ func chatRow(
 								EllipsizeMode: core.EllipsizeTail,
 								StyleFunc: func() core.Style {
 									weight := core.FontWeightMedium
+									col := colors.Text()
 									if isSelected() {
 										weight = core.FontWeightSemibold
+										col = app.Theme.SidebarSelectedText()
 									}
-									return core.Style{FontSize: 13, FontWeight: weight, Color: colors.Text(), FlexShrink: 1, MinWidth: core.Pt(0)}
+									return core.Style{FontSize: 13, FontWeight: weight, Color: col, FlexShrink: 1, MinWidth: core.Pt(0)}
 								},
 							},
 							core.Show{
@@ -957,7 +973,13 @@ func chatRow(
 								Then: func(cx *core.Scope) core.Node {
 									return core.Text{
 										ContentFunc: lastMsgTime,
-										Style:       core.Style{FontSize: 11, Color: colors.Faint(), FlexShrink: 0},
+										Style:       core.Style{FontSize: 11, FlexShrink: 0},
+										StyleFunc: func() core.Style {
+											if isSelected() {
+												return core.Style{Color: app.Theme.SidebarSelectedMuted()}
+											}
+											return core.Style{Color: colors.Faint()}
+										},
 									}
 								},
 							},
@@ -967,7 +989,13 @@ func chatRow(
 						ContentFunc:   preview,
 						MaxLines:      1,
 						EllipsizeMode: core.EllipsizeTail,
-						Style:         core.Style{FontSize: 12, Color: colors.Muted()},
+						Style:         core.Style{FontSize: 12},
+						StyleFunc: func() core.Style {
+							if isSelected() {
+								return core.Style{Color: app.Theme.SidebarSelectedMuted()}
+							}
+							return core.Style{Color: colors.Muted()}
+						},
 					},
 				},
 			},
