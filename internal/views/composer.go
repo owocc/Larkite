@@ -318,18 +318,18 @@ func telegramComposer(
 				Content: core.Style{
 					FontSize:   13.5,
 					LineHeight: 20,
-					Padding:    core.Symmetric(8, 4),
+					Padding:    core.Symmetric(6, 4),
 					Gap:        4,
 				},
 				Placeholder: core.Style{Color: colors.Faint()},
 			}
 		},
 		Style: core.Style{
-			FlexGrow:  1,
+			FlexGrow:   1,
 			FlexShrink: 1,
-			MinWidth:  core.Pt(0),
-			MinHeight: core.Pt(36),
-			MaxHeight: core.Pt(160),
+			MinWidth:   core.Pt(0),
+			MinHeight:  core.Pt(32),
+			MaxHeight:  core.Pt(160),
 		},
 	}
 
@@ -391,9 +391,9 @@ func telegramComposer(
 			iconsSlideX.Set(0)
 			return
 		}
-		startX := 54.0
+		startX := 48.0
 		if !visible {
-			startX = -54.0
+			startX = -48.0
 		}
 		iconsSlideX.Set(startX)
 		slideRun = cx.StartAnimation(
@@ -463,7 +463,7 @@ func telegramComposer(
 						}
 					},
 					Children: []core.Node{
-						ui.IconOf(icon, 24, ui.Inherited),
+						ui.IconOf(icon, 20, ui.Inherited),
 					},
 				},
 			},
@@ -474,8 +474,8 @@ func telegramComposer(
 	attachPill := core.View{
 		StyleFunc: func() core.Style {
 			s := composerPillStyle(999)
-			s.Width = core.Pt(48)
-			s.Height = core.Pt(48)
+			s.Width = core.Pt(40)
+			s.Height = core.Pt(40)
 			s.FlexShrink = 0
 			s.AlignItems = core.AlignCenter
 			s.JustifyContent = core.JustifyCenter
@@ -492,8 +492,8 @@ func telegramComposer(
 				Trigger: ui.Button{
 					Variant:  ui.ButtonGhost,
 					Icon:     assets.Paperclip,
-					IconSize: 24,
-					Style:    core.Style{Width: core.Pt(48), Height: core.Pt(48), Padding: core.All(0), CornerRadius: 999},
+					IconSize: 20,
+					Style:    core.Style{Width: core.Pt(40), Height: core.Pt(40), Padding: core.All(0), CornerRadius: 999},
 				},
 				Children: []core.Node{
 					core.View{
@@ -674,7 +674,7 @@ func telegramComposer(
 				Style: core.Style{
 					Direction:  core.Row,
 					AlignItems: core.AlignEnd,
-					Padding:    core.Edges{Top: 6, Bottom: 6, Left: 14, Right: 8},
+					Padding:    core.Edges{Top: 4, Bottom: 4, Left: 12, Right: 6},
 					Gap:        6,
 				},
 				Children: []core.Node{
@@ -706,7 +706,7 @@ func telegramComposer(
 										lucide.ALargeSmall,
 										"富文本格式",
 										"btn-toggle-format",
-										36,
+										32,
 										toolbarOpen.Get,
 										func() {
 											toolbarOpen.Set(!toolbarOpen.Get())
@@ -717,7 +717,7 @@ func telegramComposer(
 										assets.EmojiCircleOutline,
 										"打开表情面板",
 										"btn-emoji-picker",
-										36,
+										32,
 										func() bool { return app.ShowInspector.Get() && app.RightPanelMode.Get() == "emoji" },
 										func() {
 											if app.ShowInspector.Get() && app.RightPanelMode.Get() == "emoji" {
@@ -732,7 +732,7 @@ func telegramComposer(
 							},
 							core.View{
 								Style: core.Style{
-									Height:         core.Pt(36),
+									Height:         core.Pt(32),
 									FlexShrink:     0,
 									AlignItems:     core.AlignCenter,
 									JustifyContent: core.JustifyCenter,
@@ -743,7 +743,7 @@ func telegramComposer(
 									w := core.Points(0)
 									ml := core.Points(0)
 									if visible {
-										w = 48
+										w = 42
 										ml = 6
 									}
 									return core.Style{
@@ -756,7 +756,7 @@ func telegramComposer(
 										When: app.IsSendingMessage.Get,
 										Then: func(cx *core.Scope) core.Node {
 											return core.View{
-												Style: core.Style{Width: core.Pt(48), Height: core.Pt(36), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
+												Style: core.Style{Width: core.Pt(42), Height: core.Pt(32), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
 												Children: []core.Node{
 													ui.Spinner{Label: "正在发送"},
 												},
@@ -767,9 +767,9 @@ func telegramComposer(
 										When: func() bool { return !app.IsSendingMessage.Get() && hasContent() },
 										Then: func(cx *core.Scope) core.Node {
 											btnStyle := core.Style{
-												Width:          core.Pt(48),
-												Height:         core.Pt(36),
-												CornerRadius:   18,
+												Width:          core.Pt(42),
+												Height:         core.Pt(32),
+												CornerRadius:   16,
 												Overflow:       core.Hidden,
 												AlignItems:     core.AlignCenter,
 												JustifyContent: core.JustifyCenter,
@@ -851,7 +851,7 @@ func telegramComposer(
 													core.View{
 														Style: iconStyle,
 														Children: []core.Node{
-															ui.IconOf(assets.SendFilled, 24, colors.OnAccent),
+															ui.IconOf(assets.SendFilled, 20, colors.OnAccent),
 														},
 													},
 												},

@@ -28,3 +28,9 @@ var Paperclip = loadSVG("paperclip.svg")
 
 // SendFilled returns the custom filled send icon from assets/icons/send-filled.svg.
 var SendFilled = loadSVG("send-filled.svg")
+
+// Search returns the custom search icon from assets/icons/search.svg.
+var Search = loadSVG("search.svg")
+
+// MoreHFilled returns the custom horizontal more icon from assets/icons/more-h-filled.svg.
+var MoreHFilled = loadSVG("more-h-filled.svg")
