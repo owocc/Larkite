@@ -49,3 +49,12 @@ var Plus = loadSVG("plus.svg")
 
 // Gear returns the custom gear icon from assets/icons/gear.svg.
 var Gear = loadSVG("gear.svg")
+
+// Paintbrush returns the custom paintbrush icon from assets/icons/paintbrush.svg.
+var Paintbrush = loadSVG("paintbrush.svg")
+
+// Code returns the custom code icon from assets/icons/code.svg.
+var Code = loadSVG("code.svg")
+
+// UsersFilled returns the custom filled users icon from assets/icons/users-filled.svg.
+var UsersFilled = loadSVG("users-filled.svg")

@@ -111,8 +111,6 @@ func TestSidebarBottomTabsAndFiltering(t *testing.T) {
 		"nav-settings-account",
 		"nav-settings-general",
 		"nav-settings-appearance",
-		"nav-settings-network",
-		"nav-settings-credentials",
 		"nav-settings-developer",
 	} {
 		if app.Find(navID) == nil {
@@ -126,11 +124,35 @@ func TestSidebarBottomTabsAndFiltering(t *testing.T) {
 		t.Fatal("expected no settings-dialog popup modal")
 	}
 
-	// Selecting General Settings shows power saving entry, and pushing it shows back button + title in right header.
+	// Default Account category shows Account Management and App Credentials entries.
+	if app.Find("settings-account-hub-page") == nil {
+		t.Fatal("expected settings-account-hub-page by default when 我的 tab is selected")
+	}
+	if app.Find("nav-settings-account-manage") == nil {
+		t.Fatal("expected nav-settings-account-manage inside settings-account-hub-page")
+	}
+	if app.Find("nav-settings-credentials") == nil {
+		t.Fatal("expected nav-settings-credentials inside settings-account-hub-page")
+	}
+	app.Press("nav-settings-account-manage")
+	app.Settle()
+	if got := app.Find("settings-dialog-title").Text; got != "账号管理" {
+		t.Fatalf("expected right panel title 账号管理, got %q", got)
+	}
+	app.Press("btn-settings-back")
+	app.Settle()
+	if app.Find("settings-account-hub-page") == nil {
+		t.Fatal("expected btn-settings-back to pop back to settings-account-hub-page")
+	}
+
+	// Selecting General Settings shows power saving and network entries, and pushing them shows back button + title in right header.
 	app.Press("nav-settings-general")
 	app.Settle()
 	if app.Find("settings-general-page") == nil {
 		t.Fatal("expected settings-general-page in right panel after selecting nav-settings-general")
+	}
+	if app.Find("nav-settings-network") == nil {
+		t.Fatal("expected nav-settings-network inside settings-general-page")
 	}
 	app.Press("nav-settings-power-saving")
 	app.Settle()
@@ -142,6 +164,20 @@ func TestSidebarBottomTabsAndFiltering(t *testing.T) {
 	}
 	if got := app.Find("settings-dialog-title").Text; got != "电池与动画" {
 		t.Fatalf("expected right panel title 电池与动画, got %q", got)
+	}
+	app.Press("btn-settings-back")
+	app.Settle()
+	if app.Find("settings-general-page") == nil {
+		t.Fatal("expected btn-settings-back to pop back to settings-general-page")
+	}
+
+	app.Press("nav-settings-network")
+	app.Settle()
+	if app.Find("btn-settings-back") == nil {
+		t.Fatal("expected btn-settings-back in right panel header on nested network page")
+	}
+	if got := app.Find("settings-dialog-title").Text; got != "网络与代理" {
+		t.Fatalf("expected right panel title 网络与代理, got %q", got)
 	}
 	app.Press("btn-settings-back")
 	app.Settle()

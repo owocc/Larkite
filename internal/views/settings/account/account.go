@@ -1,13 +1,54 @@
 package account
 
 import (
+	"fmt"
+
 	"github.com/larkite/larkite/internal/models"
 	"github.com/larkite/larkite/internal/state"
 	"github.com/larkite/larkite/internal/views/settings/components"
+	"github.com/larkite/larkite/internal/views/settings/credentials"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/ui"
 )
+
+// HubPage renders the Account category page containing Account Management and App Credentials.
+func HubPage(cx *core.Scope, app *state.AppState, onOpenAccountManage func(), onOpenCredentials func()) core.Node {
+	return core.View{
+		TestID: "settings-account-hub-page",
+		Style:  core.Style{Padding: core.All(18), Gap: 12},
+		Children: []core.Node{
+			core.Text{
+				Content:   "账号与凭证",
+				Style:     core.Style{FontSize: 12, FontWeight: core.FontWeightMedium},
+				StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
+			},
+			core.View{
+				Style: core.Style{
+					CornerRadius: 16,
+					Overflow:     core.Hidden,
+				},
+				StyleFunc: func() core.Style {
+					return core.Style{
+						Background: app.Theme.Inset(),
+					}
+				},
+				Children: []core.Node{
+					components.NavRow(cx, app, lucide.Users, "账号管理", func() string {
+						n := len(app.Accounts.Get())
+						if n == 0 {
+							return "未登录"
+						}
+						return fmt.Sprintf("%d 个账号", n)
+					}, "nav-settings-account-manage", onOpenAccountManage),
+					components.NavRow(cx, app, lucide.KeyRound, "应用凭证", func() string {
+						return credentials.Summary(app.Credentials.Get())
+					}, "nav-settings-credentials", onOpenCredentials),
+				},
+			},
+		},
+	}
+}
 
 // Page renders the Account & Multi-Account management subpage.
 func Page(cx *core.Scope, app *state.AppState, onClose func()) core.Node {

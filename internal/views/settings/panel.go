@@ -129,6 +129,16 @@ func ContentPanel(cx *core.Scope, app *state.AppState, router *Router, onClose f
 						},
 						Children: []core.Node{
 							core.Show{
+								When: func() bool { return router.Current().Page == pageAccountHub },
+								Then: func(cx *core.Scope) core.Node {
+									return account.HubPage(cx, app, func() {
+										router.Push(pageAccount, "账号管理", "")
+									}, func() {
+										router.Push(pageCredentials, "应用凭证", "")
+									})
+								},
+							},
+							core.Show{
 								When: func() bool { return router.Current().Page == pageAccount },
 								Then: func(cx *core.Scope) core.Node {
 									return account.Page(cx, app, onClose)
@@ -139,6 +149,8 @@ func ContentPanel(cx *core.Scope, app *state.AppState, router *Router, onClose f
 								Then: func(cx *core.Scope) core.Node {
 									return general.Page(cx, app, func() {
 										router.Push(pagePowerSaving, "电池与动画", "")
+									}, func() {
+										router.Push(pageNetwork, "网络与代理", "")
 									})
 								},
 							},
@@ -253,7 +265,7 @@ func Menu(cx *core.Scope, app *state.AppState, router *Router, onClose func(), q
 				profileHovered.Set(false)
 			},
 			OnPress: func(core.PressEvent) {
-				router.Select(pageAccount, "账号与多账号", "")
+				router.Select(pageAccountHub, "账号", "")
 			},
 			Style: core.Style{
 				Direction:      core.Row,
@@ -310,32 +322,22 @@ func Menu(cx *core.Scope, app *state.AppState, router *Router, onClose func(), q
 		core.View{
 			Style: core.Style{Padding: core.Symmetric(6, 0), Gap: 2},
 			Children: []core.Node{
-				components.SidebarNavRow(cx, app, lucide.Users, "账号与多账号", nil, "nav-settings-account", func() bool {
-					return router.IsCategory(pageAccount)
+				components.SidebarNavRow(cx, app, assets.UsersFilled, "账号", nil, "nav-settings-account", func() bool {
+					return router.IsCategory(pageAccountHub)
 				}, func() {
-					router.Select(pageAccount, "账号与多账号", "")
+					router.Select(pageAccountHub, "账号", "")
 				}),
 				components.SidebarNavRow(cx, app, assets.Gear, "通用设置", nil, "nav-settings-general", func() bool {
 					return router.IsCategory(pageGeneral)
 				}, func() {
 					router.Select(pageGeneral, "通用设置", "")
 				}),
-				components.SidebarNavRow(cx, app, lucide.Palette, "外观主题", nil, "nav-settings-appearance", func() bool {
+				components.SidebarNavRow(cx, app, assets.Paintbrush, "外观主题", nil, "nav-settings-appearance", func() bool {
 					return router.IsCategory(pageAppearance)
 				}, func() {
 					router.Select(pageAppearance, "外观主题", "")
 				}),
-				components.SidebarNavRow(cx, app, lucide.Globe, "网络与代理", nil, "nav-settings-network", func() bool {
-					return router.IsCategory(pageNetwork)
-				}, func() {
-					router.Select(pageNetwork, "网络与代理", "")
-				}),
-				components.SidebarNavRow(cx, app, lucide.KeyRound, "应用凭证", nil, "nav-settings-credentials", func() bool {
-					return router.IsCategory(pageCredentials)
-				}, func() {
-					router.Select(pageCredentials, "应用凭证", "")
-				}),
-				components.SidebarNavRow(cx, app, lucide.Terminal, "开发者模式", nil, "nav-settings-developer", func() bool {
+				components.SidebarNavRow(cx, app, assets.Code, "开发者模式", nil, "nav-settings-developer", func() bool {
 					return router.IsCategory(pageDeveloper)
 				}, func() {
 					router.Select(pageDeveloper, "开发者模式", "")
@@ -350,23 +352,6 @@ func Menu(cx *core.Scope, app *state.AppState, router *Router, onClose func(), q
 			Children: quickActions,
 		})
 	}
-
-	children = append(children, core.Show{
-		When: app.IsLoggedIn,
-		Then: func(cx *core.Scope) core.Node {
-			return core.View{
-				Style: core.Style{Padding: core.Symmetric(4, 0)},
-				Children: []core.Node{
-					components.ActionRow(cx, app, lucide.LogOut, "退出当前账号", app.Theme.Danger, "btn-settings-logout", func() {
-						if onClose != nil {
-							onClose()
-						}
-						app.LogoutCurrentAccount()
-					}),
-				},
-			}
-		},
-	})
 
 	return core.View{
 		Children: children,

@@ -298,7 +298,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 				}
 			},
 			Else: func(cx *core.Scope) core.Node {
-				return sidebarMeView(cx, app, settingsRouter, addChatError)
+				return sidebarMeView(cx, app, settingsRouter)
 			},
 				},
 			},
@@ -1031,7 +1031,6 @@ func sidebarMeView(
 	cx *core.Scope,
 	app *state.AppState,
 	router *settings.Router,
-	addChatError *core.Signal[string],
 ) core.Node {
 	topPad := core.Points(0)
 	if runtime.GOOS != "darwin" {
@@ -1047,57 +1046,7 @@ func sidebarMeView(
 				app,
 				router,
 				nil,
-				menuDrawerItem(cx, app, lucide.Plus, "发起私聊 / 打开会话", func() {
-					addChatError.Set("")
-					app.ShowAddChatDialog.Set(true)
-				}),
-				menuDrawerItem(cx, app, lucide.RefreshCw, "刷新会话列表", func() {
-					app.LoadChats(true)
-				}),
 			),
-		},
-	}
-}
-
-func menuDrawerItem(cx *core.Scope, app *state.AppState, icon func() *core.SVG, label string, onPress func()) core.Node {
-	hovered := core.NewSignal(cx, false)
-
-	return core.View{
-		Role: core.RoleButton,
-		OnMouseEnter: func(core.MouseEvent) {
-			hovered.Set(true)
-		},
-		OnMouseLeave: func(core.MouseEvent) {
-			hovered.Set(false)
-		},
-		OnPress: func(core.PressEvent) {
-			onPress()
-		},
-		StyleFunc: func() core.Style {
-			bg := core.Transparent
-			if hovered.Get() {
-				bg = app.Theme.Hover()
-			}
-			return core.Style{
-				Direction:    core.Row,
-				AlignItems:   core.AlignCenter,
-				Gap:          14,
-				Padding:      core.Symmetric(10, 12),
-				CornerRadius: 8,
-				Background:   bg,
-			}
-		},
-		Children: []core.Node{
-			core.Icon{
-				SVG:       icon(),
-				Style:     core.Style{FontSize: 18},
-				StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
-			},
-			core.Text{
-				Content:   label,
-				Style:     core.Style{FontSize: 13, FontWeight: core.FontWeightMedium},
-				StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Text()} },
-			},
 		},
 	}
 }

@@ -6,6 +6,7 @@ type pageID string
 
 const (
 	pageRoot             pageID = "root"
+	pageAccountHub       pageID = "account_hub"
 	pageAccount          pageID = "account"
 	pageGeneral          pageID = "general"
 	pageAppearance       pageID = "appearance"
@@ -34,7 +35,7 @@ type Router struct {
 // NewRouter initializes a Settings stack router rooted at the default Settings category.
 func NewRouter(cx *core.Scope) *Router {
 	return &Router{
-		stack: core.NewSignalFunc(cx, []Route{{Page: pageAccount, Title: "账号与多账号"}}, nil),
+		stack: core.NewSignalFunc(cx, []Route{{Page: pageAccountHub, Title: "账号"}}, nil),
 	}
 }
 
@@ -42,7 +43,7 @@ func NewRouter(cx *core.Scope) *Router {
 func (r *Router) Current() Route {
 	s := r.stack.Get()
 	if len(s) == 0 {
-		return Route{Page: pageAccount, Title: "账号与多账号"}
+		return Route{Page: pageAccountHub, Title: "账号"}
 	}
 	return s[len(s)-1]
 }
@@ -85,5 +86,5 @@ func (r *Router) Pop() {
 
 // Reset clears the navigation stack back to the default Settings category.
 func (r *Router) Reset() {
-	r.stack.Set([]Route{{Page: pageAccount, Title: "账号与多账号"}})
+	r.stack.Set([]Route{{Page: pageAccountHub, Title: "账号"}})
 }
