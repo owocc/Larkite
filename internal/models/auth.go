@@ -143,11 +143,14 @@ var RecommendedScopes = []ScopeInfo{
 	{Key: "im:message.reactions:write_only", Name: "添加表情回复", Description: "为消息添加 Emoji 点赞表情", Category: "消息与会话", Essential: false},
 	{Key: "im:resource", Name: "上传与读取图片文件", Description: "上传图片并在聊天中发送图片消息", Category: "消息与会话", Essential: true},
 	{Key: "im:chat", Name: "获取与更新群信息", Description: "获取群组属性并管理群组", Category: "群组与群成员", Essential: true},
+	{Key: "im:chat:read", Name: "读取会话与私聊列表", Description: "拉取群聊与单聊列表及基本信息", Category: "群组与群成员", Essential: true},
 	{Key: "im:chat:readonly", Name: "获取群信息 (只读)", Description: "查询群名称、头像与属性", Category: "群组与群成员", Essential: true},
 	{Key: "im:chat.members:read", Name: "查看群成员", Description: "获取群内所有成员列表", Category: "群组与群成员", Essential: true},
 	{Key: "im:chat:create", Name: "创建群组", Description: "创建群聊与单聊会话", Category: "群组与群成员", Essential: false},
 	{Key: "contact:user.base:readonly", Name: "获取用户基本信息", Description: "获取用户名、头像等基本资料", Category: "通讯录与用户", Essential: true},
-	{Key: "contact:contact:readonly", Name: "读取通讯录 (可选)", Description: "获取企业全量通讯录以展示联系人目录", Category: "通讯录与用户", Essential: false},
+	{Key: "contact:user.basic_profile:readonly", Name: "批量获取用户基础资料", Description: "用于解析私聊与消息发送者名称", Category: "通讯录与用户", Essential: true},
+	{Key: "contact:user:search", Name: "搜索企业联系人", Description: "按姓名搜索同事并获取单聊会话", Category: "通讯录与用户", Essential: false},
+	{Key: "contact:contact.base:readonly", Name: "读取通讯录基础信息", Description: "以应用身份读取通讯录用户基础信息", Category: "通讯录与用户", Essential: false},
 	{Key: "offline_access", Name: "离线访问 (Refresh Token)", Description: "允许应用在后台自动续期用户 Token", Category: "系统与凭证", Essential: true},
 }
 

@@ -3,6 +3,7 @@ package services
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +11,8 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/larkite/larkite/internal/models"
@@ -29,18 +32,66 @@ func (e *APIError) Error() string {
 
 // FeishuClient is a cross-platform HTTP client for Feishu OpenAPI and OAuth.
 type FeishuClient struct {
+	mu         sync.RWMutex
 	httpClient *http.Client
+	networkCfg models.NetworkConfig
 	baseURL    string
 	authURL    string
 }
 
-// NewFeishuClient creates a FeishuClient with sensible timeouts.
+// NewFeishuClient creates a FeishuClient with sensible defaults.
 func NewFeishuClient() *FeishuClient {
-	return &FeishuClient{
-		httpClient: &http.Client{Timeout: 25 * time.Second},
-		baseURL:    "https://open.feishu.cn",
-		authURL:    "https://accounts.feishu.cn",
+	c := &FeishuClient{
+		baseURL: "https://open.feishu.cn",
+		authURL: "https://accounts.feishu.cn",
 	}
+	_ = c.UpdateNetworkConfig(models.DefaultNetworkConfig())
+	return c
+}
+
+// UpdateNetworkConfig rebuilds the unified HTTP transport and client according to NetworkConfig.
+func (c *FeishuClient) UpdateNetworkConfig(cfg models.NetworkConfig) error {
+	timeout := time.Duration(cfg.TimeoutSeconds) * time.Second
+	if timeout <= 0 {
+		timeout = 25 * time.Second
+	}
+
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	switch cfg.ProxyMode {
+	case models.ProxyModeNone:
+		tr.Proxy = nil
+	case models.ProxyModeCustom:
+		proxyURL, err := cfg.ParseProxyURL()
+		if err != nil {
+			return err
+		}
+		tr.Proxy = http.ProxyURL(proxyURL)
+	default:
+		tr.Proxy = http.ProxyFromEnvironment
+	}
+
+	c.mu.Lock()
+	c.networkCfg = cfg
+	c.httpClient = &http.Client{
+		Timeout:   timeout,
+		Transport: tr,
+	}
+	c.mu.Unlock()
+	return nil
+}
+
+// NetworkConfig returns the active network configuration.
+func (c *FeishuClient) NetworkConfig() models.NetworkConfig {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.networkCfg
+}
+
+func (c *FeishuClient) do(req *http.Request) (*http.Response, error) {
+	c.mu.RLock()
+	client := c.httpClient
+	c.mu.RUnlock()
+	return client.Do(req)
 }
 
 // BuildAuthorizeURL constructs the Feishu OAuth 2.0 web authorization URL.
@@ -141,8 +192,9 @@ func (c *FeishuClient) FetchUserInfo(ctx context.Context, token string) (*models
 	return resp.Data, nil
 }
 
-// FetchChatList retrieves a page of chats.
-func (c *FeishuClient) FetchChatList(ctx context.Context, token, sortType, pageToken string, pageSize int) (*models.ChatListData, error) {
+// FetchChatList retrieves a page of chats. When includeP2P is true (user identity),
+// it passes types=p2p,group so private P2P chats are returned alongside group chats.
+func (c *FeishuClient) FetchChatList(ctx context.Context, token, sortType, pageToken string, pageSize int, includeP2P bool) (*models.ChatListData, error) {
 	if sortType == "" {
 		sortType = "ByActiveTimeDesc"
 	}
@@ -151,8 +203,12 @@ func (c *FeishuClient) FetchChatList(ctx context.Context, token, sortType, pageT
 	}
 	u, _ := url.Parse(c.baseURL + "/open-apis/im/v1/chats")
 	q := u.Query()
+	q.Set("user_id_type", "open_id")
 	q.Set("page_size", strconv.Itoa(pageSize))
 	q.Set("sort_type", sortType)
+	if includeP2P {
+		q.Set("types", "p2p,group")
+	}
 	if pageToken != "" {
 		q.Set("page_token", pageToken)
 	}
@@ -169,6 +225,190 @@ func (c *FeishuClient) FetchChatList(ctx context.Context, token, sortType, pageT
 		return &models.ChatListData{}, nil
 	}
 	return resp.Data, nil
+}
+
+// FetchUsersBasicBatch resolves a batch of user open_ids into display names
+// using POST /open-apis/contact/v3/users/basic_batch (user identity).
+func (c *FeishuClient) FetchUsersBasicBatch(ctx context.Context, token string, openIDs []string) (map[string]string, error) {
+	names := make(map[string]string)
+	if len(openIDs) == 0 {
+		return names, nil
+	}
+	// Deduplicate and chunk by 50
+	seen := make(map[string]bool, len(openIDs))
+	var unique []string
+	for _, id := range openIDs {
+		if id != "" && !seen[id] {
+			seen[id] = true
+			unique = append(unique, id)
+		}
+	}
+	for start := 0; start < len(unique); start += 50 {
+		end := start + 50
+		if end > len(unique) {
+			end = len(unique)
+		}
+		endpoint := c.baseURL + "/open-apis/contact/v3/users/basic_batch?user_id_type=open_id"
+		payload := map[string]any{"user_ids": unique[start:end]}
+		var resp models.BasicBatchUsersResponse
+		if err := c.doJSON(ctx, http.MethodPost, endpoint, token, payload, &resp); err != nil {
+			return names, err
+		}
+		if resp.Code != 0 {
+			return names, &APIError{Code: resp.Code, Msg: resp.Msg}
+		}
+		if resp.Data != nil {
+			for _, u := range resp.Data.Users {
+				if id := u.EffectiveID(); id != "" {
+					if dn := u.DisplayName(); dn != "" {
+						names[id] = dn
+					}
+				}
+			}
+		}
+	}
+	return names, nil
+}
+
+// SearchUsers searches users by query (or recent chatted contacts when hasChatted is true).
+func (c *FeishuClient) SearchUsers(ctx context.Context, token, query string, hasChatted bool) ([]models.SearchedUser, error) {
+	u, _ := url.Parse(c.baseURL + "/open-apis/contact/v3/users/search")
+	q := u.Query()
+	q.Set("page_size", "20")
+	u.RawQuery = q.Encode()
+
+	body := map[string]any{}
+	if strings.TrimSpace(query) != "" {
+		body["query"] = strings.TrimSpace(query)
+	}
+	if hasChatted {
+		body["filter"] = map[string]any{"has_contact": true}
+	}
+
+	var resp models.SearchUserResponse
+	if err := c.doJSON(ctx, http.MethodPost, u.String(), token, body, &resp); err != nil {
+		return nil, err
+	}
+	if resp.Code != 0 {
+		return nil, &APIError{Code: resp.Code, Msg: resp.Msg}
+	}
+	var out []models.SearchedUser
+	if resp.Data != nil {
+		for _, item := range resp.Data.Items {
+			out = append(out, item.ToSearchedUser())
+		}
+	}
+	return out, nil
+}
+
+// DeviceAuthResponse holds the response from Feishu's OAuth device authorization endpoint.
+type DeviceAuthResponse struct {
+	DeviceCode              string `json:"device_code"`
+	UserCode                string `json:"user_code"`
+	VerificationURI         string `json:"verification_uri"`
+	VerificationURIComplete string `json:"verification_uri_complete"`
+	ExpiresIn               int    `json:"expires_in"`
+	Interval                int    `json:"interval"`
+}
+
+// RequestDeviceAuthorization initiates an OAuth 2.0 Device Flow (no redirect URI required).
+func (c *FeishuClient) RequestDeviceAuthorization(ctx context.Context, appID, appSecret, scope string) (*DeviceAuthResponse, error) {
+	if !strings.Contains(scope, "offline_access") {
+		if scope != "" {
+			scope += " offline_access"
+		} else {
+			scope = "offline_access"
+		}
+	}
+	form := url.Values{}
+	form.Set("client_id", appID)
+	form.Set("scope", scope)
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.authURL+"/oauth/v1/device_authorization", strings.NewReader(form.Encode()))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(appID+":"+appSecret)))
+
+	resp, err := c.do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+	var errPayload struct {
+		Error            string `json:"error"`
+		ErrorDescription string `json:"error_description"`
+	}
+	if json.Unmarshal(raw, &errPayload) == nil && errPayload.Error != "" {
+		msg := errPayload.ErrorDescription
+		if msg == "" {
+			msg = errPayload.Error
+		}
+		return nil, errors.New(msg)
+	}
+
+	var out DeviceAuthResponse
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, err
+	}
+	if out.DeviceCode == "" {
+		return nil, errors.New("未收到有效的 device_code")
+	}
+	return &out, nil
+}
+
+// PollDeviceToken polls the token endpoint once for a device_code.
+// Returns (tokenResp, pending, slowDown, err).
+func (c *FeishuClient) PollDeviceToken(ctx context.Context, appID, appSecret, deviceCode string) (*models.TokenResponse, bool, bool, error) {
+	form := url.Values{}
+	form.Set("grant_type", "urn:ietf:params:oauth:grant-type:device_code")
+	form.Set("device_code", deviceCode)
+	form.Set("client_id", appID)
+	form.Set("client_secret", appSecret)
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.authURL+"/oauth/v3/token", strings.NewReader(form.Encode()))
+	if err != nil {
+		return nil, false, false, err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+	resp, err := c.do(req)
+	if err != nil {
+		return nil, false, false, err
+	}
+	defer resp.Body.Close()
+
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, false, false, err
+	}
+	var out models.TokenResponse
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, false, false, err
+	}
+	switch out.Error {
+	case "authorization_pending":
+		return nil, true, false, nil
+	case "slow_down":
+		return nil, true, true, nil
+	case "":
+		if out.FinalAccessToken() == "" {
+			return nil, false, false, errors.New("未获取到 access_token")
+		}
+		return &out, false, false, nil
+	default:
+		msg := out.ErrorDescription
+		if msg == "" {
+			msg = out.Error
+		}
+		return nil, false, false, errors.New(msg)
+	}
 }
 
 // FetchChatInfo retrieves detailed metadata for a single chat (including chat_mode).
@@ -336,7 +576,7 @@ func (c *FeishuClient) ExecuteRawRequest(ctx context.Context, token, method, end
 	}
 
 	start := time.Now()
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.do(req)
 	elapsed := float64(time.Since(start).Microseconds()) / 1000.0
 	if err != nil {
 		return nil, err
@@ -382,7 +622,7 @@ func (c *FeishuClient) doJSON(ctx context.Context, method, endpoint, token strin
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
 
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.do(req)
 	if err != nil {
 		return err
 	}

@@ -1,6 +1,7 @@
 package views
 
 import (
+	"log"
 	"strings"
 
 	"github.com/larkite/larkite/internal/models"
@@ -59,6 +60,22 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 			core.View{
 				Style: core.Style{AlignItems: core.AlignCenter, Gap: 8, MaxWidth: core.Pt(460), Width: core.Pct(100)},
 				Children: []core.Node{
+					core.View{
+						Style: core.Style{Direction: core.Row, Width: core.Pct(100), JustifyContent: core.JustifyEnd},
+						Children: []core.Node{
+							ui.Button{
+								Text:    "网络与设置",
+								Variant: ui.ButtonGhost,
+								Size:    ui.SizeSmall,
+								Icon:    lucide.Settings,
+								TestID:  "btn-open-settings",
+								OnPress: func() {
+									log.Printf("[Larkite] LoginView settings button pressed")
+									OpenSettingsWindow(app)
+								},
+							},
+						},
+					},
 					core.View{
 						Style: core.Style{
 							Width: core.Pt(52), Height: core.Pt(52), CornerRadius: 14,
@@ -131,7 +148,7 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 										Style: core.Style{Direction: core.Row, Gap: 8, Margin: core.Edges{Top: 4}},
 										Children: []core.Node{
 											ui.Button{
-												Text:      "启动飞书授权登录",
+												Text:      "网页授权登录",
 												Variant:   ui.ButtonPrimary,
 												Flex:      1,
 												Busy:      app.IsAuthenticating.Get,
@@ -141,12 +158,21 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 													app.StartOAuthLogin(buildCfg())
 												},
 											},
+											ui.Button{
+												Text:     "设备码登录",
+												Variant:  ui.ButtonSecondary,
+												Disabled: app.IsAuthenticating.Get,
+												TestID:   "btn-device-login",
+												OnPress: func() {
+													app.StartDeviceFlowLogin(buildCfg())
+												},
+											},
 											core.Show{
-												When: app.IsLocalServerRunning.Get,
+												When: app.IsAuthenticating.Get,
 												Then: func(cx *core.Scope) core.Node {
 													return ui.Button{
 														Text:    "取消",
-														Variant: ui.ButtonSecondary,
+														Variant: ui.ButtonGhost,
 														OnPress: app.CancelOAuthLogin,
 													}
 												},

@@ -69,8 +69,18 @@ func TestChatDisplayName(t *testing.T) {
 		t.Fatalf("group DisplayName = %q, want 研发群", got)
 	}
 
-	p2p := ChatItem{ChatID: "oc_abcdef1234", OwnerID: "ou_peer123456", ChatMode: "p2p"}
-	if got := p2p.DisplayName("Me", "ou_me"); got != "用户 (ou_pee)" {
-		t.Fatalf("p2p DisplayName = %q, want 用户 (ou_pee)", got)
+	p2p := ChatItem{ChatID: "oc_abcdef1234", OwnerID: "ou_peer123456", P2PTargetID: "ou_target999", ChatMode: "p2p"}
+	if got := p2p.DisplayName("Me", "ou_me"); got != "用户 (ou_tar)" {
+		t.Fatalf("p2p DisplayName = %q, want 用户 (ou_tar)", got)
+	}
+
+	var searchItem SearchUserAPIItem
+	searchItem.ID = "ou_123"
+	searchItem.MetaData.I18nNames = map[string]string{"zh_cn": "张三"}
+	searchItem.MetaData.EnterpriseMailAddress = "zhangsan@example.com"
+	searchItem.MetaData.ChatID = "oc_p2p_123"
+	u := searchItem.ToSearchedUser()
+	if u.Name != "张三" || u.P2PChatID != "oc_p2p_123" {
+		t.Fatalf("ToSearchedUser() = %+v", u)
 	}
 }

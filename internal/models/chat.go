@@ -50,20 +50,22 @@ type ChatDetailResponse struct {
 
 // ChatItem represents a Feishu group or P2P chat.
 type ChatItem struct {
-	ChatID      string `json:"chat_id"`
-	Avatar      string `json:"avatar"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	OwnerID     string `json:"owner_id"`
-	OwnerIDType string `json:"owner_id_type"`
-	External    bool   `json:"external"`
-	TenantKey   string `json:"tenant_key"`
-	ChatStatus  string `json:"chat_status"`
-	ChatMode    string `json:"chat_mode"`
-	ChatType    string `json:"chat_type"`
-	ChatTag     string `json:"chat_tag"`
-	UserCount   string `json:"user_count"`
-	BotCount    string `json:"bot_count"`
+	ChatID        string `json:"chat_id"`
+	Avatar        string `json:"avatar"`
+	Name          string `json:"name"`
+	Description   string `json:"description"`
+	OwnerID       string `json:"owner_id"`
+	OwnerIDType   string `json:"owner_id_type"`
+	External      bool   `json:"external"`
+	TenantKey     string `json:"tenant_key"`
+	ChatStatus    string `json:"chat_status"`
+	ChatMode      string `json:"chat_mode"`
+	ChatType      string `json:"chat_type"`
+	ChatTag       string `json:"chat_tag"`
+	UserCount     string `json:"user_count"`
+	BotCount      string `json:"bot_count"`
+	P2PTargetType string `json:"p2p_target_type,omitempty"`
+	P2PTargetID   string `json:"p2p_target_id,omitempty"`
 }
 
 func (c ChatItem) IsP2P() bool {
@@ -82,8 +84,12 @@ func (c ChatItem) DisplayName(currentUserName, currentUserID string) string {
 		if c.Description != "" && c.Description != "单聊会话" && c.Description != currentUserName {
 			return c.Description
 		}
-		if c.OwnerID != "" && c.OwnerID != currentUserID {
-			p := c.OwnerID
+		targetID := c.P2PTargetID
+		if targetID == "" && c.OwnerID != "" && c.OwnerID != currentUserID {
+			targetID = c.OwnerID
+		}
+		if targetID != "" {
+			p := targetID
 			if len(p) > 6 {
 				p = p[:6]
 			}

@@ -10,6 +10,7 @@ import (
 const (
 	keyThemeMode       = "Larkite_ThemeMode"
 	keyAppConfig       = "Larkite_AppConfig"
+	keyNetworkConfig   = "Larkite_NetworkConfig"
 	keyAccounts        = "Larkite_Accounts"
 	keyActiveAccountID = "Larkite_ActiveAccountId"
 	keySecretPrefix    = "Larkite_AppSecret"
@@ -81,6 +82,26 @@ func (s *ConfigStore) SaveConfig(cfg models.AppConfig) {
 	sanitized.AppSecret = ""
 	if b, err := json.Marshal(sanitized); err == nil {
 		_ = s.storage.SetItem(keyAppConfig, string(b))
+	}
+}
+
+func (s *ConfigStore) LoadNetworkConfig() models.NetworkConfig {
+	cfg := models.DefaultNetworkConfig()
+	if raw, ok := s.storage.GetItem(keyNetworkConfig); ok {
+		_ = json.Unmarshal([]byte(raw), &cfg)
+	}
+	if cfg.ProxyMode != models.ProxyModeSystem && cfg.ProxyMode != models.ProxyModeNone && cfg.ProxyMode != models.ProxyModeCustom {
+		cfg.ProxyMode = models.ProxyModeSystem
+	}
+	if cfg.TimeoutSeconds <= 0 {
+		cfg.TimeoutSeconds = 25
+	}
+	return cfg
+}
+
+func (s *ConfigStore) SaveNetworkConfig(cfg models.NetworkConfig) {
+	if b, err := json.Marshal(cfg); err == nil {
+		_ = s.storage.SetItem(keyNetworkConfig, string(b))
 	}
 }
 

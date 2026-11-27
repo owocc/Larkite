@@ -3,6 +3,7 @@ package views
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 
 	"github.com/larkite/larkite/internal/models"
 	"github.com/larkite/larkite/internal/state"
@@ -219,7 +220,11 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 										Icon:    lucide.Settings,
 										Label:   "设置",
 										Variant: ui.IconButtonGhost,
-										OnPress: func() { app.ShowSettings.Set(true) },
+										TestID:  "btn-main-settings",
+										OnPress: func() {
+											log.Printf("[Larkite] MainView settings button pressed")
+											OpenSettingsWindow(app)
+										},
 									},
 								},
 							},
@@ -304,7 +309,6 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 			},
 
 			// Modals & Toasts
-			SettingsDialog(cx, app),
 			DebugDialog(cx, app),
 			addChatDialog(cx, app, addChatInput, addChatError, isOpeningChat),
 			ui.Toasts{Toaster: app.Toaster, Placement: ui.ToastTop},
@@ -684,18 +688,56 @@ func addChatDialog(
 	return ui.Dialog{
 		Open:         app.ShowAddChatDialog.Get,
 		OnOpenChange: func(open bool, _ base.Reason) { app.ShowAddChatDialog.Set(open) },
-		Title:        "打开指定会话",
-		Description:  "输入飞书群组或私聊的 Chat ID (oc_...)",
+		Title:        "发起私聊 / 打开会话",
+		Description:  "搜索企业用户发起私聊，或直接输入 Chat ID (oc_...)",
+		Style:        core.Style{Width: core.Pt(460), MaxWidth: core.Pct(95)},
 		Children: []core.Node{
 			core.View{
-				Style: core.Style{Gap: 10},
+				Style: core.Style{Gap: 12},
 				Children: []core.Node{
-					ui.Input{
-						Value:       chatIDInput.Get,
-						OnChange:    chatIDInput.Set,
-						OnSubmit:    func(string) { submit() },
-						Placeholder: "oc_xxxxxxxxxxxxxxxx",
-						Style:       core.Style{Width: core.Pct(100)},
+					core.View{
+						Style: core.Style{Direction: core.Row, Gap: 8},
+						Children: []core.Node{
+							ui.Input{
+								Value:       chatIDInput.Get,
+								OnChange:    chatIDInput.Set,
+								OnSubmit:    func(string) { app.SearchUsers(chatIDInput.Get()) },
+								Placeholder: "输入姓名搜索用户，或输入 oc_... Chat ID",
+								Style:       core.Style{FlexGrow: 1, FlexShrink: 1},
+							},
+							ui.Button{
+								Text:    "搜用户",
+								Variant: ui.ButtonSecondary,
+								Busy:    app.IsSearchingUsers.Get,
+								OnPress: func() { app.SearchUsers(chatIDInput.Get()) },
+							},
+						},
+					},
+					core.Show{
+						When: func() bool { return len(app.SearchedUsers.Get()) > 0 },
+						Then: func(cx *core.Scope) core.Node {
+							return ui.ScrollView{
+								Style:        core.Style{Height: core.Pt(180), Background: colors.Inset(), CornerRadius: 8, BorderColor: colors.Border(), BorderWidth: 1},
+								ContentStyle: core.Style{Padding: core.All(6), Gap: 4},
+								Children: []core.Node{
+									core.Each(app.SearchedUsers.Get, func(u models.SearchedUser) string { return u.OpenID },
+										func(cx *core.Scope, item func() models.SearchedUser, _ func() int) core.Node {
+											u := item()
+											return ui.Button{
+												Variant: ui.ButtonGhost,
+												Style:   core.Style{Width: core.Pct(100), JustifyContent: core.JustifyStart},
+												Text:    u.Name + "  (" + u.Email + ")",
+												OnPress: func() {
+													app.OpenP2PUserChat(item())
+													chatIDInput.Set("")
+													app.ShowAddChatDialog.Set(false)
+												},
+											}
+										},
+									),
+								},
+							}
+						},
 					},
 					core.Show{
 						When: func() bool { return errMsg.Get() != "" },
@@ -708,7 +750,7 @@ func addChatDialog(
 		},
 		Footer: []core.Node{
 			ui.Button{Text: "取消", Variant: ui.ButtonSecondary, OnPress: func() { app.ShowAddChatDialog.Set(false) }},
-			ui.Button{Text: "打开会话", Variant: ui.ButtonPrimary, Busy: isBusy.Get, OnPress: submit},
+			ui.Button{Text: "按 Chat ID 打开", Variant: ui.ButtonPrimary, Busy: isBusy.Get, OnPress: submit},
 		},
 	}
 }

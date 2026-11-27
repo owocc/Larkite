@@ -113,3 +113,93 @@ func (m ChatMemberItem) DisplayName() string {
 	}
 	return "成员 (" + prefix + ")"
 }
+
+// BasicBatchUsersResponse wraps POST /open-apis/contact/v3/users/basic_batch.
+type BasicBatchUsersResponse struct {
+	Code int    `json:"code"`
+	Msg  string `json:"msg"`
+	Data *struct {
+		Users []BasicUserItem `json:"users"`
+	} `json:"data"`
+}
+
+type BasicUserItem struct {
+	UserID string `json:"user_id"`
+	OpenID string `json:"open_id"`
+	Name   string `json:"name"`
+	EnName string `json:"en_name"`
+}
+
+func (u BasicUserItem) EffectiveID() string {
+	if u.OpenID != "" {
+		return u.OpenID
+	}
+	return u.UserID
+}
+
+func (u BasicUserItem) DisplayName() string {
+	if u.Name != "" {
+		return u.Name
+	}
+	return u.EnName
+}
+
+// SearchUserResponse wraps POST /open-apis/contact/v3/users/search.
+type SearchUserResponse struct {
+	Code int    `json:"code"`
+	Msg  string `json:"msg"`
+	Data *struct {
+		Items     []SearchUserAPIItem `json:"items"`
+		HasMore   bool                `json:"has_more"`
+		PageToken string              `json:"page_token"`
+	} `json:"data"`
+}
+
+type SearchUserAPIItem struct {
+	ID          string `json:"id"`
+	DisplayInfo string `json:"display_info"`
+	MetaData    struct {
+		I18nNames             map[string]string `json:"i18n_names"`
+		MailAddress           string            `json:"mail_address"`
+		EnterpriseMailAddress string            `json:"enterprise_mail_address"`
+		ChatID                string            `json:"chat_id"`
+	} `json:"meta_data"`
+}
+
+type SearchedUser struct {
+	OpenID    string
+	Name      string
+	Email     string
+	P2PChatID string
+}
+
+func (item SearchUserAPIItem) ToSearchedUser() SearchedUser {
+	name := ""
+	for _, k := range []string{"zh_cn", "en_us", "ja_jp"} {
+		if v := item.MetaData.I18nNames[k]; v != "" {
+			name = v
+			break
+		}
+	}
+	if name == "" {
+		for _, v := range item.MetaData.I18nNames {
+			if v != "" {
+				name = v
+				break
+			}
+		}
+	}
+	if name == "" {
+		name = item.ID
+	}
+	email := item.MetaData.EnterpriseMailAddress
+	if email == "" {
+		email = item.MetaData.MailAddress
+	}
+	return SearchedUser{
+		OpenID:    item.ID,
+		Name:      name,
+		Email:     email,
+		P2PChatID: item.MetaData.ChatID,
+	}
+}

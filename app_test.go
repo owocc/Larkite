@@ -27,4 +27,7 @@ func TestLoginScreenAndTabs(t *testing.T) {
 	// Switch to Direct Token tab
 	app.Press("text:Direct Token")
 	app.Find("id:btn-direct-login")
+
+	// Open Settings window button should be pressable
+	app.Press("id:btn-open-settings")
 }

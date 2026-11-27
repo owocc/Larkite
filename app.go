@@ -8,7 +8,7 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 )
 
-// Root is the application's root component.
+// Root is the main window's root component.
 func Root(cx *core.Scope) core.Node {
 	cx.SetTitle("Larkite")
 	app := state.NewAppState(cx)
@@ -26,6 +26,11 @@ func Root(cx *core.Scope) core.Node {
 	}
 }
 
+// App initializes the multi-window NSGo application and opens the main window.
+func App(app *core.Scope) {
+	nsgo.SetMainView(app, Root)
+}
+
 func main() {
-	nsgo.Run(Root)
+	nsgo.Run(App, nsgo.WindowSize(1024, 700))
 }

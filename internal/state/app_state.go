@@ -23,6 +23,7 @@ type AppState struct {
 
 	// Auth & Config
 	Config               *core.Signal[models.AppConfig]
+	NetworkConfig        *core.Signal[models.NetworkConfig]
 	Session              *core.Signal[*models.UserSession]
 	Accounts             *core.Signal[[]models.AccountSession]
 	ActiveAccountID      *core.Signal[string]
@@ -60,11 +61,13 @@ type AppState struct {
 	ReplyingTo        *core.Signal[*models.MessageItem]
 	LastMessages      *core.Signal[map[string]models.MessageItem]
 
-	// Members
-	ChatMembers        *core.Signal[[]models.ChatMemberItem]
-	ChatMemberTotal    *core.Signal[int]
-	IsLoadingMembers   *core.Signal[bool]
-	MemberNameIndex    *core.Signal[map[string]string]
+	// Members & User Search
+	ChatMembers      *core.Signal[[]models.ChatMemberItem]
+	ChatMemberTotal  *core.Signal[int]
+	IsLoadingMembers *core.Signal[bool]
+	MemberNameIndex  *core.Signal[map[string]string]
+	SearchedUsers    *core.Signal[[]models.SearchedUser]
+	IsSearchingUsers *core.Signal[bool]
 
 	oauthCancel context.CancelFunc
 }
@@ -73,8 +76,12 @@ type AppState struct {
 func NewAppState(cx *core.Scope) *AppState {
 	store := services.NewConfigStore(cx)
 	cfg := store.LoadConfig()
+	netCfg := store.LoadNetworkConfig()
 	accounts, activeID := store.LoadAccounts()
 	themeMode := store.LoadThemeMode()
+
+	client := services.NewFeishuClient()
+	_ = client.UpdateNetworkConfig(netCfg)
 
 	var initialSession *models.UserSession
 	for _, acc := range accounts {
@@ -90,11 +97,12 @@ func NewAppState(cx *core.Scope) *AppState {
 
 	s := &AppState{
 		RootScope:            cx,
-		Client:               services.NewFeishuClient(),
+		Client:               client,
 		OAuthSrv:             services.NewOAuthCallbackServer(),
 		Store:                store,
 		Toaster:              ui.NewToaster(cx),
 		Config:               core.NewSignal(cx, cfg),
+		NetworkConfig:        core.NewSignal(cx, netCfg),
 		Session:              core.NewSignal(cx, initialSession),
 		Accounts:             core.NewSignalFunc(cx, accounts, nil),
 		ActiveAccountID:      core.NewSignal(cx, activeID),
@@ -129,6 +137,8 @@ func NewAppState(cx *core.Scope) *AppState {
 		ChatMemberTotal:      core.NewSignal(cx, 0),
 		IsLoadingMembers:     core.NewSignal(cx, false),
 		MemberNameIndex:      core.NewSignalFunc(cx, map[string]string{}, nil),
+		SearchedUsers:        core.NewSignalFunc(cx, []models.SearchedUser(nil), nil),
+		IsSearchingUsers:     core.NewSignal(cx, false),
 	}
 
 	s.ApplyTheme(themeMode)
@@ -170,6 +180,16 @@ func (s *AppState) Notify(title, body string, toastType ui.ToastType) {
 func (s *AppState) SaveConfig(cfg models.AppConfig) {
 	s.Config.Set(cfg)
 	s.Store.SaveConfig(cfg)
+}
+
+// SaveNetworkConfig validates, applies, and persists the unified HTTP network & proxy settings.
+func (s *AppState) SaveNetworkConfig(cfg models.NetworkConfig) error {
+	if err := s.Client.UpdateNetworkConfig(cfg); err != nil {
+		return err
+	}
+	s.NetworkConfig.Set(cfg)
+	s.Store.SaveNetworkConfig(cfg)
+	return nil
 }
 
 // FilteredChats returns chats matching the current SearchQuery and FilterMode.
@@ -258,7 +278,97 @@ func (s *AppState) StartOAuthLogin(cfg models.AppConfig) {
 	}()
 }
 
-// CancelOAuthLogin stops the local callback server and resets auth state.
+// StartDeviceFlowLogin initiates OAuth 2.0 Device Flow (no Redirect URI required).
+func (s *AppState) StartDeviceFlowLogin(cfg models.AppConfig) {
+	if cfg.AppID == "" || cfg.AppSecret == "" {
+		s.AuthError.Set("请先输入 App ID 和 App Secret")
+		return
+	}
+	if cfg.Scopes == "" {
+		cfg.Scopes = models.DefaultScopesString()
+	}
+	s.SaveConfig(cfg)
+
+	s.IsAuthenticating.Set(true)
+	s.AuthError.Set("")
+	s.AuthStatusMessage.Set("正在请求设备授权码...")
+
+	if s.oauthCancel != nil {
+		s.oauthCancel()
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	s.oauthCancel = cancel
+
+	go func() {
+		devResp, err := s.Client.RequestDeviceAuthorization(ctx, cfg.AppID, cfg.AppSecret, cfg.Scopes)
+		if err != nil {
+			s.RootScope.Post(func() {
+				s.AuthError.Set("设备授权失败: " + err.Error())
+				s.IsAuthenticating.Set(false)
+				s.AuthStatusMessage.Set("")
+			})
+			return
+		}
+
+		verifyURL := devResp.VerificationURIComplete
+		if verifyURL == "" {
+			verifyURL = devResp.VerificationURI
+		}
+
+		s.RootScope.Post(func() {
+			s.AuthStatusMessage.Set("请在浏览器中完成飞书设备授权，授权码: " + devResp.UserCode)
+			s.RootScope.OpenURL(verifyURL, nil)
+		})
+
+		interval := time.Duration(devResp.Interval) * time.Second
+		if interval < 3*time.Second {
+			interval = 5 * time.Second
+		}
+
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(interval):
+			}
+
+			tokenResp, pending, slowDown, pollErr := s.Client.PollDeviceToken(ctx, cfg.AppID, cfg.AppSecret, devResp.DeviceCode)
+			if pollErr != nil {
+				s.RootScope.Post(func() {
+					s.AuthError.Set("设备授权失败: " + pollErr.Error())
+					s.IsAuthenticating.Set(false)
+					s.AuthStatusMessage.Set("")
+				})
+				return
+			}
+			if slowDown {
+				interval += 5 * time.Second
+				continue
+			}
+			if pending {
+				continue
+			}
+
+			accessToken := tokenResp.FinalAccessToken()
+			expiresAt := time.Now().Add(time.Duration(tokenResp.FinalExpiresIn()) * time.Second)
+			sess := models.UserSession{
+				TokenType:    models.TokenTypeUserAccess,
+				AccessToken:  accessToken,
+				RefreshToken: tokenResp.FinalRefreshToken(),
+				ExpiresAt:    &expiresAt,
+			}
+			if user, err := s.Client.FetchUserInfo(ctx, accessToken); err == nil {
+				sess.User = user
+			}
+			s.RootScope.Post(func() {
+				s.completeLogin(sess, cfg)
+			})
+			return
+		}
+	}()
+}
+
+// CancelOAuthLogin stops the local callback server or device flow polling and resets auth state.
 func (s *AppState) CancelOAuthLogin() {
 	if s.oauthCancel != nil {
 		s.oauthCancel()
@@ -394,7 +504,7 @@ func (s *AppState) LoginWithDirectToken(token string, tokenType models.TokenType
 			}
 		}
 
-		if _, err := s.Client.FetchChatList(ctx, token, "ByActiveTimeDesc", "", 5); err != nil {
+		if _, err := s.Client.FetchChatList(ctx, token, "ByActiveTimeDesc", "", 5, tokenType != models.TokenTypeTenantAccess); err != nil {
 			s.RootScope.Post(func() {
 				s.AuthError.Set("Token 验证失败: " + err.Error())
 				s.IsAuthenticating.Set(false)
@@ -515,14 +625,20 @@ func (s *AppState) LogoutCurrentAccount() {
 	}
 }
 
-// LoadChats fetches the chat list from Feishu OpenAPI.
+// LoadChats fetches the chat list from Feishu OpenAPI (including P2P chats for user tokens)
+// and batch-resolves peer user names via /contact/v3/users/basic_batch.
 func (s *AppState) LoadChats(reset bool) {
 	sess := s.Session.Get()
 	if sess == nil || sess.AccessToken == "" {
 		return
 	}
 	token := sess.AccessToken
+	includeP2P := sess.TokenType != models.TokenTypeTenantAccess
 	accountID := s.ActiveAccountID.Get()
+	currentUserID := ""
+	if sess.User != nil {
+		currentUserID = sess.User.OpenID
+	}
 	pageToken := ""
 	if !reset {
 		pageToken = s.ChatPageToken.Get()
@@ -537,7 +653,7 @@ func (s *AppState) LoadChats(reset bool) {
 		ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 		defer cancel()
 
-		data, err := s.Client.FetchChatList(ctx, token, "ByActiveTimeDesc", pageToken, 50)
+		data, err := s.Client.FetchChatList(ctx, token, "ByActiveTimeDesc", pageToken, 50, includeP2P)
 		if err != nil {
 			s.RootScope.Post(func() {
 				s.ChatError.Set(err.Error())
@@ -547,16 +663,54 @@ func (s *AppState) LoadChats(reset bool) {
 		}
 
 		items := data.Items
-		// Hydrate chat details (to detect p2p vs group) concurrently
+		// Hydrate chat details (chat_mode, p2p_target_id, etc.)
 		hydrated := make([]models.ChatItem, len(items))
 		copy(hydrated, items)
+		var peerIDs []string
 		for i := range hydrated {
 			if info, err := s.Client.FetchChatInfo(ctx, token, hydrated[i].ChatID); err == nil && info != nil {
 				hydrated[i] = *info
 			}
+			if hydrated[i].IsP2P() {
+				tid := hydrated[i].P2PTargetID
+				if tid == "" && hydrated[i].OwnerID != "" && hydrated[i].OwnerID != currentUserID {
+					tid = hydrated[i].OwnerID
+				}
+				if tid != "" {
+					peerIDs = append(peerIDs, tid)
+				}
+			}
+		}
+
+		var resolvedNames map[string]string
+		if includeP2P && len(peerIDs) > 0 {
+			resolvedNames, _ = s.Client.FetchUsersBasicBatch(ctx, token, peerIDs)
+			for i := range hydrated {
+				if !hydrated[i].IsP2P() {
+					continue
+				}
+				tid := hydrated[i].P2PTargetID
+				if tid == "" {
+					tid = hydrated[i].OwnerID
+				}
+				if name := resolvedNames[tid]; name != "" {
+					hydrated[i].Name = name
+				}
+			}
 		}
 
 		s.RootScope.Post(func() {
+			if len(resolvedNames) > 0 {
+				idx := make(map[string]string, len(s.MemberNameIndex.Get())+len(resolvedNames))
+				for k, v := range s.MemberNameIndex.Get() {
+					idx[k] = v
+				}
+				for k, v := range resolvedNames {
+					idx[k] = v
+				}
+				s.MemberNameIndex.Set(idx)
+			}
+
 			var combined []models.ChatItem
 			if reset {
 				savedP2P := s.Store.LoadP2PChats(accountID)
@@ -586,6 +740,65 @@ func (s *AppState) LoadChats(reset bool) {
 			}
 		})
 	}()
+}
+
+// SearchUsers queries Feishu contacts (or recent chatted users when query is empty).
+func (s *AppState) SearchUsers(query string) {
+	sess := s.Session.Get()
+	if sess == nil || sess.AccessToken == "" {
+		return
+	}
+	token := sess.AccessToken
+	hasChatted := strings.TrimSpace(query) == ""
+	s.IsSearchingUsers.Set(true)
+
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		users, err := s.Client.SearchUsers(ctx, token, query, hasChatted)
+		s.RootScope.Post(func() {
+			s.IsSearchingUsers.Set(false)
+			if err != nil {
+				s.Notify("搜索用户失败", err.Error(), ui.ToastError)
+				return
+			}
+			s.SearchedUsers.Set(users)
+		})
+	}()
+}
+
+// OpenP2PUserChat opens a P2P chat from a SearchedUser result.
+func (s *AppState) OpenP2PUserChat(u models.SearchedUser) {
+	chatID := u.P2PChatID
+	if chatID == "" {
+		chatID = u.OpenID
+	}
+	chat := models.ChatItem{
+		ChatID:      chatID,
+		Name:        u.Name,
+		Description: "私聊 · " + u.Email,
+		OwnerID:     u.OpenID,
+		P2PTargetID: u.OpenID,
+		ChatMode:    "p2p",
+		ChatType:    "private",
+	}
+	chats := append([]models.ChatItem(nil), s.Chats.Get()...)
+	found := false
+	for i := range chats {
+		if chats[i].ChatID == chat.ChatID {
+			if chats[i].Name == "" {
+				chats[i].Name = u.Name
+			}
+			found = true
+			break
+		}
+	}
+	if !found {
+		chats = append([]models.ChatItem{chat}, chats...)
+		s.Chats.Set(chats)
+		s.Store.SaveP2PChats(s.ActiveAccountID.Get(), chats)
+	}
+	s.SelectChat(&chat)
 }
 
 // SelectChat switches the active chat and loads its messages and members.
