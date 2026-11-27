@@ -2,6 +2,7 @@ package state
 
 import (
 	"context"
+	"log"
 	"net/url"
 	"sort"
 	"strings"
@@ -144,7 +145,7 @@ func NewAppState(cx *core.Scope) *AppState {
 	s.ApplyTheme(themeMode)
 
 	if initialSession != nil && initialSession.AccessToken != "" {
-		s.LoadChats(true)
+		s.restoreChatsOrLoad()
 	}
 
 	return s
@@ -597,7 +598,7 @@ func (s *AppState) SwitchAccount(accountID string) {
 			s.SelectedChat.Set(nil)
 			s.Messages.Set(nil)
 			s.IsAddingAccount.Set(false)
-			s.LoadChats(true)
+			s.restoreChatsOrLoad()
 			return
 		}
 	}
@@ -623,6 +624,49 @@ func (s *AppState) LogoutCurrentAccount() {
 		s.Session.Set(nil)
 		s.Store.SaveAccounts(nil, "")
 	}
+}
+
+const chatCacheTTL = 10 * time.Minute
+
+func (s *AppState) saveChatCache(updatedAt time.Time) {
+	accountID := s.ActiveAccountID.Get()
+	if accountID == "" {
+		return
+	}
+	if updatedAt.IsZero() {
+		updatedAt = s.Store.LoadChatCache(accountID).UpdatedAt
+	}
+	s.Store.SaveChatCache(accountID, services.ChatCache{
+		Chats:        s.Chats.Get(),
+		MemberNames:  s.MemberNameIndex.Get(),
+		LastMessages: s.LastMessages.Get(),
+		UpdatedAt:    updatedAt,
+	})
+}
+
+func (s *AppState) restoreChatsOrLoad() {
+	accountID := s.ActiveAccountID.Get()
+	cache := s.Store.LoadChatCache(accountID)
+	if len(cache.Chats) > 0 {
+		s.Chats.Set(cache.Chats)
+		if len(cache.MemberNames) > 0 {
+			s.MemberNameIndex.Set(cache.MemberNames)
+		}
+		if len(cache.LastMessages) > 0 {
+			s.LastMessages.Set(cache.LastMessages)
+		}
+		if s.SelectedChat.Get() == nil {
+			first := cache.Chats[0]
+			s.SelectChat(&first)
+		}
+		age := time.Since(cache.UpdatedAt)
+		if !cache.UpdatedAt.IsZero() && age < chatCacheTTL {
+			log.Printf("[Larkite][Cache] restored %d chats from cache (age=%s), skipping network refresh", len(cache.Chats), age.Round(time.Second))
+			return
+		}
+		log.Printf("[Larkite][Cache] restored %d chats from cache (expired, age=%s), refreshing in background", len(cache.Chats), age.Round(time.Second))
+	}
+	s.LoadChats(true)
 }
 
 // LoadChats fetches the chat list from Feishu OpenAPI (including P2P chats for user tokens)
@@ -668,13 +712,33 @@ func (s *AppState) LoadChats(reset bool) {
 		copy(hydrated, items)
 		var peerIDs []string
 		for i := range hydrated {
-			if info, err := s.Client.FetchChatInfo(ctx, token, hydrated[i].ChatID); err == nil && info != nil {
+			origID := hydrated[i].ChatID
+			if info, err := s.Client.FetchChatInfo(ctx, token, origID); err == nil && info != nil {
 				hydrated[i] = *info
+				if hydrated[i].ChatID == "" {
+					hydrated[i].ChatID = origID
+				}
 			}
 			if hydrated[i].IsP2P() {
 				tid := hydrated[i].P2PTargetID
 				if tid == "" && hydrated[i].OwnerID != "" && hydrated[i].OwnerID != currentUserID {
 					tid = hydrated[i].OwnerID
+				}
+				if tid == "" || hydrated[i].Name == "" {
+					if mData, mErr := s.Client.FetchChatMembers(ctx, token, hydrated[i].ChatID, "", 10); mErr == nil && mData != nil {
+						for _, m := range mData.Items {
+							if m.MemberID != "" && m.MemberID != currentUserID {
+								if tid == "" {
+									tid = m.MemberID
+									hydrated[i].P2PTargetID = m.MemberID
+								}
+								if hydrated[i].Name == "" && m.Name != "" {
+									hydrated[i].Name = m.Name
+								}
+								break
+							}
+						}
+					}
 				}
 				if tid != "" {
 					peerIDs = append(peerIDs, tid)
@@ -682,31 +746,40 @@ func (s *AppState) LoadChats(reset bool) {
 			}
 		}
 
-		var resolvedNames map[string]string
+		var resolvedUsers map[string]models.BasicUserItem
 		if includeP2P && len(peerIDs) > 0 {
-			resolvedNames, _ = s.Client.FetchUsersBasicBatch(ctx, token, peerIDs)
+			resolvedUsers, _ = s.Client.FetchUsersBasicBatch(ctx, token, peerIDs)
 			for i := range hydrated {
 				if !hydrated[i].IsP2P() {
 					continue
 				}
 				tid := hydrated[i].P2PTargetID
-				if tid == "" {
+				if tid == "" && hydrated[i].OwnerID != "" && hydrated[i].OwnerID != currentUserID {
 					tid = hydrated[i].OwnerID
 				}
-				if name := resolvedNames[tid]; name != "" {
-					hydrated[i].Name = name
+				if u, ok := resolvedUsers[tid]; ok {
+					if dn := u.DisplayName(); dn != "" {
+						hydrated[i].Name = dn
+					}
+					if hydrated[i].Avatar == "" {
+						if av := u.BestAvatarURL(); av != "" {
+							hydrated[i].Avatar = av
+						}
+					}
 				}
 			}
 		}
 
 		s.RootScope.Post(func() {
-			if len(resolvedNames) > 0 {
-				idx := make(map[string]string, len(s.MemberNameIndex.Get())+len(resolvedNames))
+			if len(resolvedUsers) > 0 {
+				idx := make(map[string]string, len(s.MemberNameIndex.Get())+len(resolvedUsers))
 				for k, v := range s.MemberNameIndex.Get() {
 					idx[k] = v
 				}
-				for k, v := range resolvedNames {
-					idx[k] = v
+				for k, u := range resolvedUsers {
+					if dn := u.DisplayName(); dn != "" {
+						idx[k] = dn
+					}
 				}
 				s.MemberNameIndex.Set(idx)
 			}
@@ -720,7 +793,7 @@ func (s *AppState) LoadChats(reset bool) {
 					combined = append(combined, it)
 				}
 				for _, p := range savedP2P {
-					if !seen[p.ChatID] {
+					if p.ChatID != "" && !seen[p.ChatID] {
 						combined = append(combined, p)
 					}
 				}
@@ -730,6 +803,7 @@ func (s *AppState) LoadChats(reset bool) {
 
 			s.Chats.Set(combined)
 			s.Store.SaveP2PChats(accountID, combined)
+			s.saveChatCache(time.Now())
 			s.ChatPageToken.Set(data.PageToken)
 			s.HasMoreChats.Set(data.HasMore)
 			s.IsLoadingChat.Set(false)
@@ -769,36 +843,67 @@ func (s *AppState) SearchUsers(query string) {
 
 // OpenP2PUserChat opens a P2P chat from a SearchedUser result.
 func (s *AppState) OpenP2PUserChat(u models.SearchedUser) {
-	chatID := u.P2PChatID
-	if chatID == "" {
-		chatID = u.OpenID
-	}
-	chat := models.ChatItem{
-		ChatID:      chatID,
-		Name:        u.Name,
-		Description: "私聊 · " + u.Email,
-		OwnerID:     u.OpenID,
-		P2PTargetID: u.OpenID,
-		ChatMode:    "p2p",
-		ChatType:    "private",
-	}
-	chats := append([]models.ChatItem(nil), s.Chats.Get()...)
-	found := false
-	for i := range chats {
-		if chats[i].ChatID == chat.ChatID {
-			if chats[i].Name == "" {
-				chats[i].Name = u.Name
+	openChat := func(chatID string) {
+		if chatID == "" {
+			chatID = u.OpenID
+		}
+		chat := models.ChatItem{
+			ChatID:      chatID,
+			Name:        u.Name,
+			Description: "私聊 · " + u.Email,
+			OwnerID:     u.OpenID,
+			P2PTargetID: u.OpenID,
+			ChatMode:    "p2p",
+			ChatType:    "private",
+		}
+		chats := append([]models.ChatItem(nil), s.Chats.Get()...)
+		found := false
+		for i := range chats {
+			if chats[i].ChatID == chat.ChatID {
+				if chats[i].Name == "" {
+					chats[i].Name = u.Name
+				}
+				found = true
+				break
 			}
-			found = true
-			break
+		}
+		if !found {
+			chats = append([]models.ChatItem{chat}, chats...)
+			s.Chats.Set(chats)
+			s.Store.SaveP2PChats(s.ActiveAccountID.Get(), chats)
+		}
+		s.SelectChat(&chat)
+	}
+
+	if u.P2PChatID != "" {
+		openChat(u.P2PChatID)
+		return
+	}
+	for _, existing := range s.Chats.Get() {
+		if existing.IsP2P() && strings.HasPrefix(existing.ChatID, "oc_") && (existing.P2PTargetID == u.OpenID || existing.OwnerID == u.OpenID) {
+			openChat(existing.ChatID)
+			return
 		}
 	}
-	if !found {
-		chats = append([]models.ChatItem{chat}, chats...)
-		s.Chats.Set(chats)
-		s.Store.SaveP2PChats(s.ActiveAccountID.Get(), chats)
+
+	sess := s.Session.Get()
+	if sess == nil || sess.AccessToken == "" || u.OpenID == "" {
+		openChat(u.OpenID)
+		return
 	}
-	s.SelectChat(&chat)
+	token := sess.AccessToken
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		resolvedID, err := s.Client.ResolveP2PChatID(ctx, token, u.OpenID)
+		if err != nil {
+			log.Printf("[Larkite][IM] ResolveP2PChatID(%s) failed: %v", u.OpenID, err)
+			resolvedID = u.OpenID
+		}
+		s.RootScope.Post(func() {
+			openChat(resolvedID)
+		})
+	}()
 }
 
 // SelectChat switches the active chat and loads its messages and members.
@@ -832,15 +937,27 @@ func (s *AppState) LoadMessages(chatID string, reset bool) {
 	s.IsLoadingMessages.Set(true)
 	if reset {
 		s.MessageError.Set("")
-		s.Messages.Set(nil)
+		if cached := s.Store.LoadChatMessagesCache(s.ActiveAccountID.Get(), chatID); len(cached) > 0 {
+			s.Messages.Set(cached)
+		} else {
+			s.Messages.Set(nil)
+		}
 	}
 
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 		defer cancel()
 
-		data, err := s.Client.FetchChatMessages(ctx, token, chatID, "ByCreateTimeDesc", pageToken, 40)
+		targetChatID := chatID
+		if strings.HasPrefix(targetChatID, "ou_") {
+			if resolved, rErr := s.Client.ResolveP2PChatID(ctx, token, targetChatID); rErr == nil && resolved != "" {
+				targetChatID = resolved
+			}
+		}
+
+		data, err := s.Client.FetchChatMessages(ctx, token, targetChatID, "ByCreateTimeDesc", pageToken, 40)
 		if err != nil {
+			log.Printf("[Larkite][IM] LoadMessages(%s) failed: %v", targetChatID, err)
 			s.RootScope.Post(func() {
 				s.MessageError.Set(err.Error())
 				s.IsLoadingMessages.Set(false)
@@ -854,11 +971,29 @@ func (s *AppState) LoadMessages(chatID string, reset bool) {
 		})
 
 		s.RootScope.Post(func() {
+			if len(batch) > 0 {
+				idx := make(map[string]string, len(s.MemberNameIndex.Get())+len(batch))
+				for k, v := range s.MemberNameIndex.Get() {
+					idx[k] = v
+				}
+				updatedIdx := false
+				for _, m := range batch {
+					if m.Sender != nil && m.Sender.ID != "" && m.Sender.SenderName != "" {
+						idx[m.Sender.ID] = m.Sender.SenderName
+						updatedIdx = true
+					}
+				}
+				if updatedIdx {
+					s.MemberNameIndex.Set(idx)
+				}
+			}
 			if reset {
 				s.Messages.Set(batch)
+				s.Store.SaveChatMessagesCache(s.ActiveAccountID.Get(), targetChatID, batch)
 			} else {
 				existing := s.Messages.Get()
-				s.Messages.Set(append(batch, existing...))
+				merged := append(batch, existing...)
+				s.Messages.Set(merged)
 			}
 			s.MessagePageToken.Set(data.PageToken)
 			s.HasMoreMessages.Set(data.HasMore)
@@ -869,8 +1004,9 @@ func (s *AppState) LoadMessages(chatID string, reset bool) {
 				for k, v := range s.LastMessages.Get() {
 					lm[k] = v
 				}
-				lm[chatID] = batch[len(batch)-1]
+				lm[targetChatID] = batch[len(batch)-1]
 				s.LastMessages.Set(lm)
+				s.saveChatCache(time.Time{})
 			}
 		})
 	}()
@@ -902,12 +1038,48 @@ func (s *AppState) LoadChatMembers(chatID string) {
 			for k, v := range s.MemberNameIndex.Get() {
 				idx[k] = v
 			}
+			currentUserID := ""
+			if curr := s.Session.Get(); curr != nil && curr.User != nil {
+				currentUserID = curr.User.OpenID
+			}
+			var peerID, peerName string
 			for _, m := range data.Items {
 				if m.MemberID != "" && m.Name != "" {
 					idx[m.MemberID] = m.Name
+					if m.MemberID != currentUserID && peerName == "" {
+						peerID = m.MemberID
+						peerName = m.Name
+					}
 				}
 			}
 			s.MemberNameIndex.Set(idx)
+
+			if peerName != "" {
+				chats := append([]models.ChatItem(nil), s.Chats.Get()...)
+				changed := false
+				for i := range chats {
+					if chats[i].ChatID == chatID && chats[i].IsP2P() && chats[i].Name == "" {
+						chats[i].Name = peerName
+						if chats[i].P2PTargetID == "" {
+							chats[i].P2PTargetID = peerID
+						}
+						changed = true
+						break
+					}
+				}
+				if changed {
+					s.Chats.Set(chats)
+					s.Store.SaveP2PChats(s.ActiveAccountID.Get(), chats)
+					if sel := s.SelectedChat.Get(); sel != nil && sel.ChatID == chatID && sel.Name == "" {
+						updated := *sel
+						updated.Name = peerName
+						if updated.P2PTargetID == "" {
+							updated.P2PTargetID = peerID
+						}
+						s.SelectedChat.Set(&updated)
+					}
+				}
+			}
 		})
 	}()
 }

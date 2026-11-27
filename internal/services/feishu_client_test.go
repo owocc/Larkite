@@ -1,6 +1,12 @@
 package services
 
 import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
 	"testing"
 
 	"github.com/larkite/larkite/internal/models"
@@ -20,5 +26,111 @@ func TestUpdateNetworkConfig(t *testing.T) {
 	}
 	if err := c.UpdateNetworkConfig(models.NetworkConfig{ProxyMode: models.ProxyModeCustom, CustomProxyURL: ""}); err == nil {
 		t.Fatalf("expected error for empty custom proxy URL")
+	}
+}
+
+func TestHTTPRequestLogging(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/ok":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"code":0,"msg":"ok"}`))
+		case "/bad-json":
+			w.WriteHeader(http.StatusBadGateway)
+			_, _ = w.Write([]byte(`<html>bad gateway</html>`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	c := NewFeishuClient()
+	var mu sync.Mutex
+	var logs []string
+	c.logf = func(format string, args ...any) {
+		mu.Lock()
+		defer mu.Unlock()
+		logs = append(logs, fmt.Sprintf(format, args...))
+	}
+
+	var out map[string]any
+	if err := c.doJSON(context.Background(), http.MethodGet, srv.URL+"/ok", "secret-token", nil, &out); err != nil {
+		t.Fatalf("doJSON /ok failed: %v", err)
+	}
+
+	if err := c.doJSON(context.Background(), http.MethodPost, srv.URL+"/bad-json", "", map[string]string{"a": "b"}, &out); err == nil {
+		t.Fatalf("expected decode error for /bad-json")
+	}
+
+	srv.Close()
+	if err := c.doJSON(context.Background(), http.MethodGet, srv.URL+"/ok", "", nil, &out); err == nil {
+		t.Fatalf("expected connection error after server close")
+	}
+
+	joined := strings.Join(logs, "\n")
+	for _, want := range []string{
+		"[Larkite][HTTP] #1 -> GET " + srv.URL + "/ok",
+		"[Larkite][HTTP] #1 <- 200 OK",
+		"[Larkite][HTTP] #2 -> POST " + srv.URL + "/bad-json",
+		"[Larkite][HTTP] #2 <- 502 Bad Gateway",
+		"[Larkite][HTTP] decode error for POST " + srv.URL + "/bad-json (status=502)",
+		"[Larkite][HTTP] #3 -> GET " + srv.URL + "/ok",
+		"[Larkite][HTTP] #3 <- ERROR",
+	} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("expected log %q in:\n%s", want, joined)
+		}
+	}
+	if strings.Contains(joined, "secret-token") {
+		t.Fatalf("logs should not leak auth token:\n%s", joined)
+	}
+}
+
+func TestFetchChatInfoPreservesChatIDAndResolveP2PChatID(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/open-apis/im/v1/chats/oc_group_1":
+			// Feishu /im/v1/chats/:chat_id omits chat_id in data
+			_, _ = w.Write([]byte(`{"code":0,"msg":"ok","data":{"name":"Test Group","chat_mode":"group"}}`))
+		case "/open-apis/im/v1/chat_p2p/batch_query":
+			_, _ = w.Write([]byte(`{"code":0,"msg":"ok","data":{"p2p_chats":[{"chat_id":"oc_p2p_99"}]}}`))
+		case "/open-apis/im/v1/messages":
+			_, _ = w.Write([]byte(`{"code":99991672,"msg":"Access denied"}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	c := NewFeishuClient()
+	c.baseURL = srv.URL
+	var logs []string
+	c.logf = func(format string, args ...any) {
+		logs = append(logs, fmt.Sprintf(format, args...))
+	}
+
+	info, err := c.FetchChatInfo(context.Background(), "tok", "oc_group_1")
+	if err != nil {
+		t.Fatalf("FetchChatInfo failed: %v", err)
+	}
+	if info.ChatID != "oc_group_1" {
+		t.Fatalf("expected ChatID=oc_group_1, got %q", info.ChatID)
+	}
+
+	p2pID, err := c.ResolveP2PChatID(context.Background(), "tok", "ou_user_1")
+	if err != nil {
+		t.Fatalf("ResolveP2PChatID failed: %v", err)
+	}
+	if p2pID != "oc_p2p_99" {
+		t.Fatalf("expected oc_p2p_99, got %q", p2pID)
+	}
+
+	if _, err := c.FetchChatMessages(context.Background(), "tok", "oc_group_1", "", "", 20); err == nil {
+		t.Fatalf("expected APIError for /im/v1/messages")
+	}
+	joined := strings.Join(logs, "\n")
+	if !strings.Contains(joined, "code=99991672 msg=Access denied") {
+		t.Fatalf("expected API error log in:\n%s", joined)
 	}
 }

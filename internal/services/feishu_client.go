@@ -8,11 +8,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/larkite/larkite/internal/models"
@@ -37,6 +39,8 @@ type FeishuClient struct {
 	networkCfg models.NetworkConfig
 	baseURL    string
 	authURL    string
+	reqSeq     atomic.Uint64
+	logf       func(format string, args ...any)
 }
 
 // NewFeishuClient creates a FeishuClient with sensible defaults.
@@ -44,6 +48,7 @@ func NewFeishuClient() *FeishuClient {
 	c := &FeishuClient{
 		baseURL: "https://open.feishu.cn",
 		authURL: "https://accounts.feishu.cn",
+		logf:    log.Printf,
 	}
 	_ = c.UpdateNetworkConfig(models.DefaultNetworkConfig())
 	return c
@@ -76,7 +81,12 @@ func (c *FeishuClient) UpdateNetworkConfig(cfg models.NetworkConfig) error {
 		Timeout:   timeout,
 		Transport: tr,
 	}
+	logf := c.logf
 	c.mu.Unlock()
+	if logf == nil {
+		logf = log.Printf
+	}
+	logf("[Larkite][HTTP] network config updated: proxy_mode=%s timeout=%s", cfg.ProxyMode, timeout)
 	return nil
 }
 
@@ -87,11 +97,39 @@ func (c *FeishuClient) NetworkConfig() models.NetworkConfig {
 	return c.networkCfg
 }
 
+func (c *FeishuClient) logger() func(format string, args ...any) {
+	c.mu.RLock()
+	logf := c.logf
+	c.mu.RUnlock()
+	if logf == nil {
+		return log.Printf
+	}
+	return logf
+}
+
 func (c *FeishuClient) do(req *http.Request) (*http.Response, error) {
 	c.mu.RLock()
 	client := c.httpClient
 	c.mu.RUnlock()
-	return client.Do(req)
+	logf := c.logger()
+
+	seq := c.reqSeq.Add(1)
+	method := req.Method
+	target := ""
+	if req.URL != nil {
+		target = req.URL.String()
+	}
+
+	logf("[Larkite][HTTP] #%d -> %s %s", seq, method, target)
+	start := time.Now()
+	resp, err := client.Do(req)
+	elapsed := float64(time.Since(start).Microseconds()) / 1000.0
+	if err != nil {
+		logf("[Larkite][HTTP] #%d <- ERROR (%.1fms) %s %s: %v", seq, elapsed, method, target, err)
+		return nil, err
+	}
+	logf("[Larkite][HTTP] #%d <- %d %s (%.1fms) %s %s", seq, resp.StatusCode, http.StatusText(resp.StatusCode), elapsed, method, target)
+	return resp, nil
 }
 
 // BuildAuthorizeURL constructs the Feishu OAuth 2.0 web authorization URL.
@@ -227,12 +265,12 @@ func (c *FeishuClient) FetchChatList(ctx context.Context, token, sortType, pageT
 	return resp.Data, nil
 }
 
-// FetchUsersBasicBatch resolves a batch of user open_ids into display names
+// FetchUsersBasicBatch resolves a batch of user open_ids into basic user info (name & avatar)
 // using POST /open-apis/contact/v3/users/basic_batch (user identity).
-func (c *FeishuClient) FetchUsersBasicBatch(ctx context.Context, token string, openIDs []string) (map[string]string, error) {
-	names := make(map[string]string)
+func (c *FeishuClient) FetchUsersBasicBatch(ctx context.Context, token string, openIDs []string) (map[string]models.BasicUserItem, error) {
+	users := make(map[string]models.BasicUserItem)
 	if len(openIDs) == 0 {
-		return names, nil
+		return users, nil
 	}
 	// Deduplicate and chunk by 50
 	seen := make(map[string]bool, len(openIDs))
@@ -252,22 +290,20 @@ func (c *FeishuClient) FetchUsersBasicBatch(ctx context.Context, token string, o
 		payload := map[string]any{"user_ids": unique[start:end]}
 		var resp models.BasicBatchUsersResponse
 		if err := c.doJSON(ctx, http.MethodPost, endpoint, token, payload, &resp); err != nil {
-			return names, err
+			return users, err
 		}
 		if resp.Code != 0 {
-			return names, &APIError{Code: resp.Code, Msg: resp.Msg}
+			return users, &APIError{Code: resp.Code, Msg: resp.Msg}
 		}
 		if resp.Data != nil {
 			for _, u := range resp.Data.Users {
 				if id := u.EffectiveID(); id != "" {
-					if dn := u.DisplayName(); dn != "" {
-						names[id] = dn
-					}
+					users[id] = u
 				}
 			}
 		}
 	}
-	return names, nil
+	return users, nil
 }
 
 // SearchUsers searches users by query (or recent chatted contacts when hasChatted is true).
@@ -424,7 +460,44 @@ func (c *FeishuClient) FetchChatInfo(ctx context.Context, token, chatID string) 
 	if resp.Data == nil {
 		return nil, errors.New("服务器未返回群组详情")
 	}
+	if resp.Data.ChatID == "" {
+		resp.Data.ChatID = chatID
+	}
 	return resp.Data, nil
+}
+
+// ResolveP2PChatID resolves a peer user's open_id (ou_xxx) into the P2P chat_id (oc_xxx).
+func (c *FeishuClient) ResolveP2PChatID(ctx context.Context, token, openID string) (string, error) {
+	if openID == "" {
+		return "", errors.New("缺少用户 open_id")
+	}
+	endpoint := c.baseURL + "/open-apis/im/v1/chat_p2p/batch_query?chatter_id_type=open_id"
+	payload := map[string]any{
+		"chatter_ids": []string{openID},
+	}
+	var resp struct {
+		Code int    `json:"code"`
+		Msg  string `json:"msg"`
+		Data *struct {
+			P2PChats []struct {
+				ChatID string `json:"chat_id"`
+			} `json:"p2p_chats"`
+		} `json:"data"`
+	}
+	if err := c.doJSON(ctx, http.MethodPost, endpoint, token, payload, &resp); err != nil {
+		return "", err
+	}
+	if resp.Code != 0 {
+		return "", &APIError{Code: resp.Code, Msg: resp.Msg}
+	}
+	if resp.Data != nil {
+		for _, ch := range resp.Data.P2PChats {
+			if ch.ChatID != "" {
+				return ch.ChatID, nil
+			}
+		}
+	}
+	return "", errors.New("未找到该用户的私聊会话 chat_id")
 }
 
 // FetchChatMembers retrieves members of a chat.
@@ -468,6 +541,7 @@ func (c *FeishuClient) FetchChatMessages(ctx context.Context, token, chatID, sor
 	q.Set("container_id", chatID)
 	q.Set("sort_type", sortType)
 	q.Set("page_size", strconv.Itoa(pageSize))
+	q.Set("with_sender_name", "true")
 	if pageToken != "" {
 		q.Set("page_token", pageToken)
 	}
@@ -637,5 +711,16 @@ func (c *FeishuClient) doJSON(ctx context.Context, method, endpoint, token strin
 		return err
 	}
 
-	return json.Unmarshal(raw, out)
+	if err := json.Unmarshal(raw, out); err != nil {
+		c.logger()("[Larkite][HTTP] decode error for %s %s (status=%d): %v", method, endpoint, resp.StatusCode, err)
+		return err
+	}
+	var meta struct {
+		Code int    `json:"code"`
+		Msg  string `json:"msg"`
+	}
+	if json.Unmarshal(raw, &meta) == nil && (meta.Code != 0 || resp.StatusCode >= 400) {
+		c.logger()("[Larkite][HTTP] API error for %s %s (status=%d): code=%d msg=%s", method, endpoint, resp.StatusCode, meta.Code, meta.Msg)
+	}
+	return nil
 }

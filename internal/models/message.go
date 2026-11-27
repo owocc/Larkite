@@ -33,6 +33,7 @@ type MessageSender struct {
 	IDType     string `json:"id_type"`
 	SenderType string `json:"sender_type"`
 	TenantKey  string `json:"tenant_key"`
+	SenderName string `json:"sender_name,omitempty"`
 }
 
 type MessageMention struct {

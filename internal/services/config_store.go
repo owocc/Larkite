@@ -2,6 +2,7 @@ package services
 
 import (
 	"encoding/json"
+	"time"
 
 	"github.com/larkite/larkite/internal/models"
 	"github.com/nsgo-dev/nsgo/core"
@@ -15,7 +16,17 @@ const (
 	keyActiveAccountID = "Larkite_ActiveAccountId"
 	keySecretPrefix    = "Larkite_AppSecret"
 	keyP2PChatsPrefix  = "Larkite_P2PChats_"
+	keyChatCachePrefix = "Larkite_ChatCache_"
+	keyMsgCachePrefix  = "Larkite_MsgCache_"
 )
+
+// ChatCache persists the chat list, resolved member names, and last message previews.
+type ChatCache struct {
+	Chats        []models.ChatItem             `json:"chats"`
+	MemberNames  map[string]string             `json:"member_names,omitempty"`
+	LastMessages map[string]models.MessageItem `json:"last_messages,omitempty"`
+	UpdatedAt    time.Time                     `json:"updated_at"`
+}
 
 // ThemeMode selects light, dark, or system appearance.
 type ThemeMode string
@@ -163,6 +174,63 @@ func (s *ConfigStore) SaveP2PChats(accountID string, chats []models.ChatItem) {
 	}
 	if b, err := json.Marshal(p2p); err == nil {
 		_ = s.storage.SetItem(keyP2PChatsPrefix+accountID, string(b))
+	}
+}
+
+func (s *ConfigStore) LoadChatCache(accountID string) ChatCache {
+	var cache ChatCache
+	if accountID == "" {
+		return cache
+	}
+	raw, ok := s.storage.GetItem(keyChatCachePrefix + accountID)
+	if !ok {
+		return cache
+	}
+	_ = json.Unmarshal([]byte(raw), &cache)
+	// Filter out any legacy entries with empty ChatID
+	if len(cache.Chats) > 0 {
+		clean := cache.Chats[:0]
+		for _, c := range cache.Chats {
+			if c.ChatID != "" {
+				clean = append(clean, c)
+			}
+		}
+		cache.Chats = clean
+	}
+	return cache
+}
+
+func (s *ConfigStore) SaveChatCache(accountID string, cache ChatCache) {
+	if accountID == "" {
+		return
+	}
+	if b, err := json.Marshal(cache); err == nil {
+		_ = s.storage.SetItem(keyChatCachePrefix+accountID, string(b))
+	}
+}
+
+func (s *ConfigStore) LoadChatMessagesCache(accountID, chatID string) []models.MessageItem {
+	if accountID == "" || chatID == "" {
+		return nil
+	}
+	raw, ok := s.storage.GetItem(keyMsgCachePrefix + accountID + "_" + chatID)
+	if !ok {
+		return nil
+	}
+	var msgs []models.MessageItem
+	_ = json.Unmarshal([]byte(raw), &msgs)
+	return msgs
+}
+
+func (s *ConfigStore) SaveChatMessagesCache(accountID, chatID string, msgs []models.MessageItem) {
+	if accountID == "" || chatID == "" {
+		return
+	}
+	if len(msgs) > 40 {
+		msgs = msgs[len(msgs)-40:]
+	}
+	if b, err := json.Marshal(msgs); err == nil {
+		_ = s.storage.SetItem(keyMsgCachePrefix+accountID+"_"+chatID, string(b))
 	}
 }
 

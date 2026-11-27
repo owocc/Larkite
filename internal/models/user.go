@@ -123,11 +123,31 @@ type BasicBatchUsersResponse struct {
 	} `json:"data"`
 }
 
+type ContactAvatar struct {
+	Avatar72     string `json:"avatar_72"`
+	Avatar240    string `json:"avatar_240"`
+	Avatar640    string `json:"avatar_640"`
+	AvatarOrigin string `json:"avatar_origin"`
+}
+
+func (a *ContactAvatar) BestURL() string {
+	if a == nil {
+		return ""
+	}
+	for _, u := range []string{a.Avatar240, a.Avatar72, a.Avatar640, a.AvatarOrigin} {
+		if u != "" {
+			return u
+		}
+	}
+	return ""
+}
+
 type BasicUserItem struct {
-	UserID string `json:"user_id"`
-	OpenID string `json:"open_id"`
-	Name   string `json:"name"`
-	EnName string `json:"en_name"`
+	UserID string         `json:"user_id"`
+	OpenID string         `json:"open_id"`
+	Name   string         `json:"name"`
+	EnName string         `json:"en_name"`
+	Avatar *ContactAvatar `json:"avatar,omitempty"`
 }
 
 func (u BasicUserItem) EffectiveID() string {
@@ -142,6 +162,10 @@ func (u BasicUserItem) DisplayName() string {
 		return u.Name
 	}
 	return u.EnName
+}
+
+func (u BasicUserItem) BestAvatarURL() string {
+	return u.Avatar.BestURL()
 }
 
 // SearchUserResponse wraps POST /open-apis/contact/v3/users/search.

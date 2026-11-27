@@ -27,6 +27,12 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 		}
 		return "飞书用户"
 	}
+	currentUserAvatar := func() string {
+		if sess := app.Session.Get(); sess != nil && sess.User != nil {
+			return sess.User.BestAvatarURL()
+		}
+		return ""
+	}
 	currentUserID := func() string {
 		if sess := app.Session.Get(); sess != nil && sess.User != nil {
 			return sess.User.OpenID
@@ -182,8 +188,9 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 								Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, FlexShrink: 1},
 								Children: []core.Node{
 									ui.Avatar{
-										Name: currentUserName(),
-										Size: 28,
+										Name:  currentUserName(),
+										Image: avatarSource(currentUserAvatar()),
+										Size:  28,
 									},
 									core.View{
 										Style: core.Style{FlexShrink: 1},
@@ -316,6 +323,13 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 	}
 }
 
+func avatarSource(url string) core.ImageSource {
+	if url == "" {
+		return core.ImageSource{}
+	}
+	return core.Src(url)
+}
+
 func chatRow(
 	cx *core.Scope,
 	app *state.AppState,
@@ -359,7 +373,7 @@ func chatRow(
 			}
 		},
 		Children: []core.Node{
-			ui.Avatar{Name: displayName, Size: 34},
+			ui.Avatar{Name: displayName, Image: avatarSource(c.Avatar), Size: 34},
 			core.View{
 				Style: core.Style{FlexGrow: 1, FlexShrink: 1, Gap: 2},
 				Children: []core.Node{
@@ -367,7 +381,9 @@ func chatRow(
 						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifySpaceBetween, Gap: 4},
 						Children: []core.Node{
 							core.Text{
-								Content:  displayName,
+								ContentFunc: func() string {
+									return item().DisplayName(currentUserName(), currentUserID())
+								},
 								MaxLines: 1,
 								StyleFunc: func() core.Style {
 									col := colors.Text()
@@ -410,6 +426,31 @@ func chatDetailContent(
 	currentUserID func() string,
 ) core.Node {
 	colors := ui.ColorsOf(cx)
+	var msgScrollRef core.Ref
+	lastChatID := ""
+	lastTailID := ""
+	wasEmpty := true
+
+	cx.Effect(func() {
+		chat := app.SelectedChat.Get()
+		msgs := app.Messages.Get()
+		loading := app.IsLoadingMessages.Get()
+		if chat == nil || len(msgs) == 0 {
+			wasEmpty = true
+			return
+		}
+		if loading && len(msgs) == 0 {
+			return
+		}
+		tailID := msgs[len(msgs)-1].MessageID
+		if wasEmpty || lastChatID != chat.ChatID || lastTailID != tailID {
+			lastChatID = chat.ChatID
+			lastTailID = tailID
+			wasEmpty = false
+			msgScrollRef.ScrollToEnd(false)
+		}
+	})
+
 	return core.View{
 		Style: core.Style{FlexGrow: 1, FlexShrink: 1},
 		Children: []core.Node{
@@ -427,6 +468,7 @@ func chatDetailContent(
 				},
 				Else: func(cx *core.Scope) core.Node {
 					return ui.ScrollView{
+						Ref:          &msgScrollRef,
 						Style:        core.Style{FlexGrow: 1, FlexShrink: 1},
 						ContentStyle: core.Style{Padding: core.All(16), Gap: 10},
 						Children: []core.Node{
