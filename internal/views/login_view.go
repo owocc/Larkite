@@ -1,0 +1,332 @@
+package views
+
+import (
+	"strings"
+
+	"github.com/larkite/larkite/internal/models"
+	"github.com/larkite/larkite/internal/state"
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/icons/lucide"
+	"github.com/nsgo-dev/nsgo/ui"
+)
+
+type loginMode string
+
+const (
+	loginModeOAuth  loginMode = "oauth"
+	loginModeTenant loginMode = "tenant"
+	loginModeDirect loginMode = "direct"
+)
+
+// LoginView renders the cross-platform multi-mode Feishu authentication screen.
+func LoginView(cx *core.Scope, app *state.AppState) core.Node {
+	colors := ui.ColorsOf(cx)
+	cfg := app.Config.Get()
+
+	mode := core.NewSignal(cx, loginModeOAuth)
+	appID := core.NewSignal(cx, cfg.AppID)
+	appSecret := core.NewSignal(cx, cfg.AppSecret)
+	redirectURI := core.NewSignal(cx, cfg.RedirectURI)
+	scopePreset := core.NewSignal(cx, "all")
+	manualCode := core.NewSignal(cx, "")
+	directToken := core.NewSignal(cx, "")
+	directType := core.NewSignal(cx, models.TokenTypeUserAccess)
+
+	buildCfg := func() models.AppConfig {
+		scopes := models.DefaultScopesString()
+		if scopePreset.Get() == "essential" {
+			scopes = models.EssentialScopesString()
+		}
+		return models.AppConfig{
+			AppID:       strings.TrimSpace(appID.Get()),
+			AppSecret:   strings.TrimSpace(appSecret.Get()),
+			RedirectURI: strings.TrimSpace(redirectURI.Get()),
+			Scopes:      scopes,
+			Port:        8989,
+		}
+	}
+
+	return ui.ScrollView{
+		Style: core.Style{FlexGrow: 1, FlexShrink: 1, Background: colors.Background()},
+		ContentStyle: core.Style{
+			Padding:    core.Symmetric(32, 24),
+			PaddingEnv: core.EnvAll(core.EnvSafeArea),
+			AlignItems: core.AlignCenter,
+			Gap:        20,
+		},
+		Children: []core.Node{
+			// Brand Header
+			core.View{
+				Style: core.Style{AlignItems: core.AlignCenter, Gap: 8, MaxWidth: core.Pt(460), Width: core.Pct(100)},
+				Children: []core.Node{
+					core.View{
+						Style: core.Style{
+							Width: core.Pt(52), Height: core.Pt(52), CornerRadius: 14,
+							Background: core.RGB(0x3370FF),
+							AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
+						},
+						Children: []core.Node{
+							core.Icon{SVG: lucide.MessageSquare(), Style: core.Style{FontSize: 26, Color: core.RGB(0xFFFFFF)}},
+						},
+					},
+					core.Text{Content: "Larkite", Style: core.Style{FontSize: 26, FontWeight: core.FontWeightBold}},
+					core.Text{
+						Content: "跨平台极简飞书客户端 · 支持 OAuth / 自建应用 / Direct Token",
+						Style:   core.Style{FontSize: 13, Color: colors.Muted(), TextAlign: core.TextAlignCenter},
+					},
+				},
+			},
+
+			// Main Auth Card
+			core.View{
+				Style: core.Style{
+					MaxWidth: core.Pt(460), Width: core.Pct(100),
+					Background: colors.Surface(), BorderColor: colors.Border(), BorderWidth: 1,
+					CornerRadius: 14, Padding: core.All(20), Gap: 16,
+				},
+				Children: []core.Node{
+					ui.Tabs[loginMode]{
+						Variant: ui.TabsSegmented,
+						Equal:   true,
+						Value:   mode.Get,
+						OnChange: func(v loginMode) {
+							app.AuthError.Set("")
+							mode.Set(v)
+						},
+						Options: []ui.Option[loginMode]{
+							{Value: loginModeOAuth, Label: "OAuth 授权"},
+							{Value: loginModeTenant, Label: "自建应用"},
+							{Value: loginModeDirect, Label: "Direct Token"},
+						},
+					},
+
+					// Mode-specific form
+					core.Show{
+						When: func() bool { return mode.Get() == loginModeOAuth },
+						Then: func(cx *core.Scope) core.Node {
+							return core.View{
+								Style: core.Style{Gap: 12},
+								Children: []core.Node{
+									labeledField(cx, "App ID", "cli_xxxxxxxxxx", false, appID),
+									labeledField(cx, "App Secret", "应用密钥", true, appSecret),
+									labeledField(cx, "Redirect URI", "http://127.0.0.1:8989/callback", false, redirectURI),
+									core.View{
+										Style: core.Style{Gap: 6},
+										Children: []core.Node{
+											core.Text{Content: "权限范围 (Scopes)", Style: core.Style{FontSize: 12, FontWeight: core.FontWeightMedium, Color: colors.Muted()}},
+											ui.Tabs[string]{
+												Variant:  ui.TabsSegmented,
+												Equal:    true,
+												Size:     ui.SizeSmall,
+												Value:    scopePreset.Get,
+												OnChange: scopePreset.Set,
+												Options: []ui.Option[string]{
+													{Value: "all", Label: "推荐全能"},
+													{Value: "essential", Label: "纯 IM 极简"},
+												},
+											},
+										},
+									},
+									core.View{
+										Style: core.Style{Direction: core.Row, Gap: 8, Margin: core.Edges{Top: 4}},
+										Children: []core.Node{
+											ui.Button{
+												Text:      "启动飞书授权登录",
+												Variant:   ui.ButtonPrimary,
+												Flex:      1,
+												Busy:      app.IsAuthenticating.Get,
+												BusyLabel: "等待授权...",
+												TestID:    "btn-oauth-login",
+												OnPress: func() {
+													app.StartOAuthLogin(buildCfg())
+												},
+											},
+											core.Show{
+												When: app.IsLocalServerRunning.Get,
+												Then: func(cx *core.Scope) core.Node {
+													return ui.Button{
+														Text:    "取消",
+														Variant: ui.ButtonSecondary,
+														OnPress: app.CancelOAuthLogin,
+													}
+												},
+											},
+										},
+									},
+									// Manual callback fallback
+									core.View{
+										Style: core.Style{Gap: 6, Padding: core.Edges{Top: 8}, Borders: core.Edges{Top: 1}, BorderColor: colors.Line()},
+										Children: []core.Node{
+											core.Text{Content: "手动粘贴回调 URL 或授权码 (可选)", Style: core.Style{FontSize: 11, Color: colors.Muted()}},
+											core.View{
+												Style: core.Style{Direction: core.Row, Gap: 8},
+												Children: []core.Node{
+													ui.Input{
+														Value:       manualCode.Get,
+														OnChange:    manualCode.Set,
+														Placeholder: "http://127.0.0.1:8989/callback?code=...",
+														Style:       core.Style{FlexGrow: 1, FlexShrink: 1},
+													},
+													ui.Button{
+														Text:    "提交",
+														Variant: ui.ButtonSecondary,
+														OnPress: func() {
+															app.HandleAuthCode(manualCode.Get(), buildCfg())
+														},
+													},
+												},
+											},
+										},
+									},
+								},
+							}
+						},
+					},
+
+					core.Show{
+						When: func() bool { return mode.Get() == loginModeTenant },
+						Then: func(cx *core.Scope) core.Node {
+							return core.View{
+								Style: core.Style{Gap: 12},
+								Children: []core.Node{
+									labeledField(cx, "App ID", "cli_xxxxxxxxxx", false, appID),
+									labeledField(cx, "App Secret", "应用密钥", true, appSecret),
+									ui.Button{
+										Text:      "以自建应用身份连接",
+										Variant:   ui.ButtonPrimary,
+										Busy:      app.IsAuthenticating.Get,
+										BusyLabel: "连接中...",
+										Style:     core.Style{Width: core.Pct(100), Margin: core.Edges{Top: 4}},
+										TestID:    "btn-tenant-login",
+										OnPress: func() {
+											app.LoginWithAppCredentials(appID.Get(), appSecret.Get())
+										},
+									},
+								},
+							}
+						},
+					},
+
+					core.Show{
+						When: func() bool { return mode.Get() == loginModeDirect },
+						Then: func(cx *core.Scope) core.Node {
+							return core.View{
+								Style: core.Style{Gap: 12},
+								Children: []core.Node{
+									ui.Tabs[models.TokenType]{
+										Variant:  ui.TabsSegmented,
+										Equal:    true,
+										Size:     ui.SizeSmall,
+										Value:    directType.Get,
+										OnChange: directType.Set,
+										Options: []ui.Option[models.TokenType]{
+											{Value: models.TokenTypeUserAccess, Label: "User Token"},
+											{Value: models.TokenTypeTenantAccess, Label: "Tenant Token"},
+										},
+									},
+									labeledField(cx, "Access Token", "u-xxxx / t-xxxx", true, directToken),
+									ui.Button{
+										Text:      "验证并登录",
+										Variant:   ui.ButtonPrimary,
+										Busy:      app.IsAuthenticating.Get,
+										BusyLabel: "验证中...",
+										Style:     core.Style{Width: core.Pct(100), Margin: core.Edges{Top: 4}},
+										TestID:    "btn-direct-login",
+										OnPress: func() {
+											app.LoginWithDirectToken(directToken.Get(), directType.Get())
+										},
+									},
+								},
+							}
+						},
+					},
+
+					// Status & Error Feedback
+					core.Show{
+						When: func() bool { return app.AuthStatusMessage.Get() != "" },
+						Then: func(cx *core.Scope) core.Node {
+							return core.Text{
+								ContentFunc: app.AuthStatusMessage.Get,
+								Style:       core.Style{FontSize: 12, Color: colors.Info()},
+							}
+						},
+					},
+					core.Show{
+						When: func() bool { return app.AuthError.Get() != "" },
+						Then: func(cx *core.Scope) core.Node {
+							return core.View{
+								Style: core.Style{
+									Background: colors.Inset(), BorderColor: colors.Danger(), BorderWidth: 1,
+									CornerRadius: 8, Padding: core.All(10),
+								},
+								Children: []core.Node{
+									core.Text{
+										ContentFunc: app.AuthError.Get,
+										Style:       core.Style{FontSize: 12, Color: colors.Danger()},
+									},
+								},
+							}
+						},
+					},
+				},
+			},
+
+			// Saved Accounts Switcher
+			core.Show{
+				When: func() bool { return len(app.Accounts.Get()) > 0 },
+				Then: func(cx *core.Scope) core.Node {
+					return core.View{
+						Style: core.Style{MaxWidth: core.Pt(460), Width: core.Pct(100), Gap: 8},
+						Children: []core.Node{
+							core.View{
+								Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifySpaceBetween},
+								Children: []core.Node{
+									core.Text{Content: "已保存的账号", Style: core.Style{FontSize: 12, FontWeight: core.FontWeightMedium, Color: colors.Muted()}},
+									core.Show{
+										When: app.IsAddingAccount.Get,
+										Then: func(cx *core.Scope) core.Node {
+											return ui.Button{
+												Text:    "返回当前会话",
+												Variant: ui.ButtonGhost,
+												Size:    ui.SizeSmall,
+												OnPress: func() { app.IsAddingAccount.Set(false) },
+											}
+										},
+									},
+								},
+							},
+							core.Each(app.Accounts.Get, func(a models.AccountSession) string { return a.ID },
+								func(cx *core.Scope, item func() models.AccountSession, _ func() int) core.Node {
+									acc := item()
+									return ui.Button{
+										Variant: ui.ButtonSecondary,
+										Style:   core.Style{Width: core.Pct(100), JustifyContent: core.JustifyStart},
+										Text:    acc.DisplayName() + " · " + acc.TokenType.DisplayName(),
+										OnPress: func() { app.SwitchAccount(item().ID) },
+									}
+								},
+							),
+						},
+					}
+				},
+			},
+		},
+	}
+}
+
+func labeledField(cx *core.Scope, label, placeholder string, masked bool, sig *core.Signal[string]) core.Node {
+	colors := ui.ColorsOf(cx)
+	return core.View{
+		Style: core.Style{Gap: 4},
+		Children: []core.Node{
+			core.Text{Content: label, Style: core.Style{FontSize: 12, FontWeight: core.FontWeightMedium, Color: colors.Muted()}},
+			ui.Input{
+				Value:       sig.Get,
+				OnChange:    sig.Set,
+				Placeholder: placeholder,
+				Masked:      masked,
+				Style:       core.Style{Width: core.Pct(100)},
+			},
+		},
+	}
+}

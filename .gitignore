@@ -6,3 +6,6 @@
 *.pkg
 *.temp.dmg
 Packages/
+legacy-macos/
+dist/
+.nsgo/
