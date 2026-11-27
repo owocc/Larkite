@@ -111,3 +111,61 @@ func TestMultiCredentialsAndImmutableAccountBinding(t *testing.T) {
 		t.Fatalf("expected 0 credentials remaining, got %d", len(app.Credentials.Get()))
 	}
 }
+
+func TestBrandBindingAndAccountBaseURLSwitching(t *testing.T) {
+	var app *AppState
+	nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		app = NewAppState(cx)
+		return core.View{}
+	})
+
+	feishuCred := app.SaveCredential(models.AppCredential{
+		Name:      "国内飞书应用",
+		Brand:     models.BrandFeishu,
+		AppID:     "cli_feishu_1",
+		AppSecret: "sec_feishu_1",
+	})
+	larkCred := app.SaveCredential(models.AppCredential{
+		Name:      "海外 Lark 应用",
+		Brand:     models.BrandLark,
+		AppID:     "cli_lark_1",
+		AppSecret: "sec_lark_1",
+	})
+
+	// Log in Feishu account bound to feishuCred.
+	app.completeLogin(models.UserSession{
+		TokenType:   models.TokenTypeUserAccess,
+		AccessToken: "tok_feishu",
+		User:        &models.UserInfo{OpenID: "ou_feishu_user", Name: "飞书用户"},
+	}, feishuCred.ToAppConfig(), feishuCred.ID)
+
+	if got := app.Client.BaseURL(); got != "https://open.feishu.cn" {
+		t.Fatalf("expected Feishu baseURL, got %q", got)
+	}
+
+	// Log in Lark account bound to larkCred.
+	app.completeLogin(models.UserSession{
+		TokenType:   models.TokenTypeUserAccess,
+		AccessToken: "tok_lark",
+		User:        &models.UserInfo{OpenID: "ou_lark_user", Name: "Lark User"},
+	}, larkCred.ToAppConfig(), larkCred.ID)
+
+	if got := app.Client.BaseURL(); got != "https://open.larksuite.com" {
+		t.Fatalf("expected Lark baseURL after login, got %q", got)
+	}
+	if got := app.Client.AuthURL(); got != "https://accounts.larksuite.com" {
+		t.Fatalf("expected Lark authURL after login, got %q", got)
+	}
+
+	// Switch back to Feishu account -> baseURL must switch to open.feishu.cn.
+	app.SwitchAccount("ou_feishu_user")
+	if got := app.Client.BaseURL(); got != "https://open.feishu.cn" {
+		t.Fatalf("expected Feishu baseURL after SwitchAccount, got %q", got)
+	}
+
+	// Switch back to Lark account -> baseURL must switch to open.larksuite.com.
+	app.SwitchAccount("ou_lark_user")
+	if got := app.Client.BaseURL(); got != "https://open.larksuite.com" {
+		t.Fatalf("expected Lark baseURL after SwitchAccount, got %q", got)
+	}
+}

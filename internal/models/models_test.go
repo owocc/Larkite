@@ -153,3 +153,31 @@ func TestParsePostContentAndMediaHelpers(t *testing.T) {
 		t.Fatalf("FileInfo() = (%q, %q), want (file_only, report.xlsx)", fk, fn)
 	}
 }
+
+func TestBrandAndEndpointResolution(t *testing.T) {
+	cases := []struct {
+		raw      string
+		want     LarkBrand
+		wantOpen string
+		wantAuth string
+	}{
+		{"", BrandFeishu, "https://open.feishu.cn", "https://accounts.feishu.cn"},
+		{"feishu", BrandFeishu, "https://open.feishu.cn", "https://accounts.feishu.cn"},
+		{"lark", BrandLark, "https://open.larksuite.com", "https://accounts.larksuite.com"},
+		{" LARK ", BrandLark, "https://open.larksuite.com", "https://accounts.larksuite.com"},
+		{"unknown", BrandFeishu, "https://open.feishu.cn", "https://accounts.feishu.cn"},
+	}
+	for _, tc := range cases {
+		got := ParseBrand(tc.raw)
+		if got != tc.want {
+			t.Fatalf("ParseBrand(%q) = %q, want %q", tc.raw, got, tc.want)
+		}
+		ep := ResolveEndpoints(got)
+		if ep.Open != tc.wantOpen || ep.Accounts != tc.wantAuth {
+			t.Fatalf("ResolveEndpoints(%q) = %+v, want (%q, %q)", got, ep, tc.wantOpen, tc.wantAuth)
+		}
+		if ResolveOpenBaseURL(got) != tc.wantOpen {
+			t.Fatalf("ResolveOpenBaseURL(%q) = %q, want %q", got, ResolveOpenBaseURL(got), tc.wantOpen)
+		}
+	}
+}

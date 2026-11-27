@@ -92,6 +92,7 @@ func (s *ConfigStore) LoadConfig() models.AppConfig {
 	if sec := s.readSecret(keySecretPrefix); sec != "" {
 		cfg.AppSecret = sec
 	}
+	cfg.Brand = models.ParseBrand(string(cfg.Brand))
 	return cfg
 }
 
@@ -121,6 +122,7 @@ func (s *ConfigStore) LoadCredentials() []models.AppCredential {
 			creds = []models.AppCredential{{
 				ID:          models.NewCredentialID(),
 				Name:        "默认应用凭证",
+				Brand:       legacy.EffectiveBrand(),
 				AppID:       legacy.AppID,
 				AppSecret:   legacy.AppSecret,
 				RedirectURI: legacy.RedirectURI,
@@ -140,6 +142,7 @@ func (s *ConfigStore) LoadCredentials() []models.AppCredential {
 		if creds[i].ID == "" {
 			creds[i].ID = models.NewCredentialID()
 		}
+		creds[i].Brand = models.ParseBrand(string(creds[i].Brand))
 		if creds[i].Port == 0 {
 			creds[i].Port = 8989
 		}
@@ -228,6 +231,8 @@ func (s *ConfigStore) LoadAccounts() ([]models.AccountSession, string) {
 		if sec := s.readSecret(keySecretPrefix + "_" + accounts[i].ID); sec != "" {
 			accounts[i].Config.AppSecret = sec
 		}
+		accounts[i].Brand = accounts[i].EffectiveBrand()
+		accounts[i].Config.Brand = accounts[i].Brand
 	}
 	activeID, _ := s.storage.GetItem(keyActiveAccountID)
 	return accounts, activeID

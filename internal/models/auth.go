@@ -2,9 +2,65 @@ package models
 
 import (
 	"fmt"
+	"strings"
 	"sync/atomic"
 	"time"
 )
+
+// LarkBrand represents the Lark platform brand:
+// "feishu" targets China-mainland (open.feishu.cn), "lark" targets international (open.larksuite.com).
+type LarkBrand string
+
+const (
+	BrandFeishu LarkBrand = "feishu"
+	BrandLark   LarkBrand = "lark"
+)
+
+// ParseBrand normalizes a brand string (case-insensitive, whitespace-tolerant);
+// anything other than "lark" normalizes to BrandFeishu.
+func ParseBrand(value string) LarkBrand {
+	if strings.ToLower(strings.TrimSpace(value)) == "lark" {
+		return BrandLark
+	}
+	return BrandFeishu
+}
+
+// DisplayName returns a human-readable label for the brand.
+func (b LarkBrand) DisplayName() string {
+	switch ParseBrand(string(b)) {
+	case BrandLark:
+		return "Lark (海外版)"
+	default:
+		return "飞书"
+	}
+}
+
+// Endpoints holds resolved OpenAPI and OAuth endpoint base URLs for a brand.
+type Endpoints struct {
+	Open     string // e.g. "https://open.feishu.cn" or "https://open.larksuite.com"
+	Accounts string // e.g. "https://accounts.feishu.cn" or "https://accounts.larksuite.com"
+}
+
+// ResolveEndpoints resolves OpenAPI and Accounts endpoint URLs for the given brand.
+func ResolveEndpoints(brand LarkBrand) Endpoints {
+	switch ParseBrand(string(brand)) {
+	case BrandLark:
+		return Endpoints{
+			Open:     "https://open.larksuite.com",
+			Accounts: "https://accounts.larksuite.com",
+		}
+	default:
+		return Endpoints{
+			Open:     "https://open.feishu.cn",
+			Accounts: "https://accounts.feishu.cn",
+		}
+	}
+}
+
+// ResolveOpenBaseURL returns the Open API base URL for the given brand.
+func ResolveOpenBaseURL(brand LarkBrand) string {
+	return ResolveEndpoints(brand).Open
+}
 
 // TokenType represents the authentication token mode.
 type TokenType string
@@ -28,18 +84,25 @@ func (t TokenType) DisplayName() string {
 	}
 }
 
-// AppConfig stores Feishu Open Platform application credentials and OAuth settings.
+// AppConfig stores Feishu/Lark Open Platform application credentials and OAuth settings.
 type AppConfig struct {
-	AppID       string `json:"app_id"`
-	AppSecret   string `json:"app_secret,omitempty"`
-	RedirectURI string `json:"redirect_uri"`
-	Scopes      string `json:"scopes"`
-	Port        int    `json:"port"`
+	Brand       LarkBrand `json:"brand,omitempty"`
+	AppID       string    `json:"app_id"`
+	AppSecret   string    `json:"app_secret,omitempty"`
+	RedirectURI string    `json:"redirect_uri"`
+	Scopes      string    `json:"scopes"`
+	Port        int       `json:"port"`
+}
+
+// EffectiveBrand returns the normalized brand for this config.
+func (c AppConfig) EffectiveBrand() LarkBrand {
+	return ParseBrand(string(c.Brand))
 }
 
 // DefaultAppConfig returns the default OAuth configuration.
 func DefaultAppConfig() AppConfig {
 	return AppConfig{
+		Brand:       BrandFeishu,
 		RedirectURI: "http://127.0.0.1:8989/callback",
 		Scopes:      DefaultScopesString(),
 		Port:        8989,
@@ -59,6 +122,7 @@ func NewCredentialID() string {
 type AppCredential struct {
 	ID          string    `json:"id"`
 	Name        string    `json:"name"`
+	Brand       LarkBrand `json:"brand,omitempty"`
 	AppID       string    `json:"app_id"`
 	AppSecret   string    `json:"app_secret,omitempty"`
 	RedirectURI string    `json:"redirect_uri"`
@@ -67,6 +131,11 @@ type AppCredential struct {
 	IsDefault   bool      `json:"is_default"`
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+// EffectiveBrand returns the normalized brand for this credential.
+func (c AppCredential) EffectiveBrand() LarkBrand {
+	return ParseBrand(string(c.Brand))
 }
 
 // DisplayName returns the credential's human-readable label.
@@ -95,6 +164,7 @@ func (c AppCredential) ToAppConfig() AppConfig {
 		scopes = DefaultScopesString()
 	}
 	return AppConfig{
+		Brand:       c.EffectiveBrand(),
 		AppID:       c.AppID,
 		AppSecret:   c.AppSecret,
 		RedirectURI: redirect,

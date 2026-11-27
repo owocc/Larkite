@@ -106,6 +106,14 @@ func ListPage(
 																Style:     core.Style{FontSize: 13, FontWeight: core.FontWeightSemibold, FlexShrink: 1},
 																StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Text()} },
 															},
+															func() core.Node {
+																b := item().EffectiveBrand()
+																variant := ui.BadgeNeutral
+																if b == models.BrandLark {
+																	variant = ui.BadgeWarn
+																}
+																return ui.Badge{Text: b.DisplayName(), Variant: variant}
+															}(),
 															core.Show{
 																When: func() bool { return item().IsDefault },
 																Then: func(cx *core.Scope) core.Node {
@@ -222,6 +230,7 @@ func EditPage(cx *core.Scope, app *state.AppState, credID string, onBack func())
 	}
 
 	draftName := core.NewSignal(cx, initial.Name)
+	draftBrand := core.NewSignal(cx, initial.EffectiveBrand())
 	draftAppID := core.NewSignal(cx, initial.AppID)
 	draftSecret := core.NewSignal(cx, initial.AppSecret)
 	draftRedirect := core.NewSignal(cx, initial.RedirectURI)
@@ -245,6 +254,7 @@ func EditPage(cx *core.Scope, app *state.AppState, credID string, onBack func())
 		app.SaveCredential(models.AppCredential{
 			ID:          credID,
 			Name:        name,
+			Brand:       draftBrand.Get(),
 			AppID:       id,
 			AppSecret:   secret,
 			RedirectURI: redirect,
@@ -259,6 +269,27 @@ func EditPage(cx *core.Scope, app *state.AppState, credID string, onBack func())
 	return core.View{
 		Style: core.Style{Padding: core.All(18), Gap: 12},
 		Children: []core.Node{
+			core.View{
+				Style: core.Style{Gap: 6},
+				Children: []core.Node{
+					core.Text{
+						Content:   "所属应用",
+						Style:     core.Style{FontSize: 12, FontWeight: core.FontWeightMedium},
+						StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
+					},
+					ui.Tabs[models.LarkBrand]{
+						Variant:  ui.TabsSegmented,
+						Equal:    true,
+						Size:     ui.SizeSmall,
+						Value:    draftBrand.Get,
+						OnChange: draftBrand.Set,
+						Options: []ui.Option[models.LarkBrand]{
+							{Value: models.BrandFeishu, Label: "飞书 (open.feishu.cn)"},
+							{Value: models.BrandLark, Label: "Lark 海外版 (open.larksuite.com)"},
+						},
+					},
+				},
+			},
 			components.LabeledField(cx, app, "凭证名称 (可选)", "例如：工作区应用", false, draftName),
 			components.LabeledField(cx, app, "App ID", "cli_xxxxxxxxxx", false, draftAppID),
 			components.LabeledField(cx, app, "App Secret", "应用密钥", true, draftSecret),

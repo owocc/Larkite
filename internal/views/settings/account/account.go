@@ -84,7 +84,7 @@ func Page(cx *core.Scope, app *state.AppState, onClose func()) core.Node {
 															},
 															core.Text{
 																Content: func() string {
-																	sub := acc.TokenType.DisplayName()
+																	sub := acc.TokenType.DisplayName() + " · " + acc.EffectiveBrand().DisplayName()
 																	if acc.CredentialID != "" {
 																		sub += " · 凭证: " + app.CredentialDisplayName(acc.CredentialID)
 																	}

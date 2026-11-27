@@ -34,11 +34,12 @@ func (e *APIError) Error() string {
 	return fmt.Sprintf("飞书接口返回错误 (%d): %s", e.Code, e.Msg)
 }
 
-// FeishuClient is a cross-platform HTTP client for Feishu OpenAPI and OAuth.
+// FeishuClient is a cross-platform HTTP client for Feishu/Lark OpenAPI and OAuth.
 type FeishuClient struct {
 	mu         sync.RWMutex
 	httpClient *http.Client
 	networkCfg models.NetworkConfig
+	brand      models.LarkBrand
 	baseURL    string
 	authURL    string
 	reqSeq     atomic.Uint64
@@ -47,13 +48,58 @@ type FeishuClient struct {
 
 // NewFeishuClient creates a FeishuClient with sensible defaults.
 func NewFeishuClient() *FeishuClient {
+	ep := models.ResolveEndpoints(models.BrandFeishu)
 	c := &FeishuClient{
-		baseURL: "https://open.feishu.cn",
-		authURL: "https://accounts.feishu.cn",
+		brand:   models.BrandFeishu,
+		baseURL: ep.Open,
+		authURL: ep.Accounts,
 		logf:    log.Printf,
 	}
 	_ = c.UpdateNetworkConfig(models.DefaultNetworkConfig())
 	return c
+}
+
+// SetBrand switches the client's OpenAPI and OAuth base URLs to match the given brand.
+func (c *FeishuClient) SetBrand(brand models.LarkBrand) {
+	normalized := models.ParseBrand(string(brand))
+	ep := models.ResolveEndpoints(normalized)
+	c.mu.Lock()
+	changed := c.brand != normalized || c.baseURL != ep.Open || c.authURL != ep.Accounts
+	c.brand = normalized
+	c.baseURL = ep.Open
+	c.authURL = ep.Accounts
+	logf := c.logf
+	c.mu.Unlock()
+	if changed {
+		if logf == nil {
+			logf = log.Printf
+		}
+		logf("[Larkite][HTTP] switched brand=%s base_url=%s auth_url=%s", normalized, ep.Open, ep.Accounts)
+	}
+}
+
+// Brand returns the currently active platform brand.
+func (c *FeishuClient) Brand() models.LarkBrand {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if c.brand == "" {
+		return models.BrandFeishu
+	}
+	return c.brand
+}
+
+// BaseURL returns the currently active OpenAPI base URL.
+func (c *FeishuClient) BaseURL() string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.baseURL
+}
+
+// AuthURL returns the currently active OAuth/Accounts base URL.
+func (c *FeishuClient) AuthURL() string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.authURL
 }
 
 // UpdateNetworkConfig rebuilds the unified HTTP transport and client according to NetworkConfig.
@@ -136,7 +182,7 @@ func (c *FeishuClient) do(req *http.Request) (*http.Response, error) {
 
 // BuildAuthorizeURL constructs the Feishu OAuth 2.0 web authorization URL.
 func (c *FeishuClient) BuildAuthorizeURL(appID, redirectURI, scopes, state string) string {
-	u, _ := url.Parse(c.authURL + "/open-apis/authen/v1/authorize")
+	u, _ := url.Parse(c.AuthURL() + "/open-apis/authen/v1/authorize")
 	q := u.Query()
 	q.Set("client_id", appID)
 	q.Set("response_type", "code")
@@ -160,7 +206,7 @@ func (c *FeishuClient) FetchUserAccessToken(ctx context.Context, appID, appSecre
 		"redirect_uri":  redirectURI,
 	}
 	var resp models.TokenResponse
-	if err := c.doJSON(ctx, http.MethodPost, c.baseURL+"/open-apis/authen/v2/oauth/token", "", payload, &resp); err != nil {
+	if err := c.doJSON(ctx, http.MethodPost, c.BaseURL()+"/open-apis/authen/v2/oauth/token", "", payload, &resp); err != nil {
 		return nil, err
 	}
 	if resp.Code != 0 {
@@ -185,7 +231,7 @@ func (c *FeishuClient) RefreshUserAccessToken(ctx context.Context, appID, appSec
 		"refresh_token": refreshToken,
 	}
 	var resp models.TokenResponse
-	if err := c.doJSON(ctx, http.MethodPost, c.baseURL+"/open-apis/authen/v2/oauth/token", "", payload, &resp); err != nil {
+	if err := c.doJSON(ctx, http.MethodPost, c.BaseURL()+"/open-apis/authen/v2/oauth/token", "", payload, &resp); err != nil {
 		return nil, err
 	}
 	if resp.Code != 0 {
@@ -208,7 +254,7 @@ func (c *FeishuClient) FetchTenantAccessToken(ctx context.Context, appID, appSec
 		"app_secret": appSecret,
 	}
 	var resp models.TenantTokenResponse
-	if err := c.doJSON(ctx, http.MethodPost, c.baseURL+"/open-apis/auth/v3/tenant_access_token/internal", "", payload, &resp); err != nil {
+	if err := c.doJSON(ctx, http.MethodPost, c.BaseURL()+"/open-apis/auth/v3/tenant_access_token/internal", "", payload, &resp); err != nil {
 		return "", 0, err
 	}
 	if resp.Code != 0 || resp.TenantAccessToken == "" {
@@ -220,7 +266,7 @@ func (c *FeishuClient) FetchTenantAccessToken(ctx context.Context, appID, appSec
 // FetchUserInfo fetches the authenticated user's profile.
 func (c *FeishuClient) FetchUserInfo(ctx context.Context, token string) (*models.UserInfo, error) {
 	var resp models.UserInfoResponse
-	if err := c.doJSON(ctx, http.MethodGet, c.baseURL+"/open-apis/authen/v1/user_info", token, nil, &resp); err != nil {
+	if err := c.doJSON(ctx, http.MethodGet, c.BaseURL()+"/open-apis/authen/v1/user_info", token, nil, &resp); err != nil {
 		return nil, err
 	}
 	if resp.Code != 0 {
@@ -241,7 +287,7 @@ func (c *FeishuClient) FetchChatList(ctx context.Context, token, sortType, pageT
 	if pageSize <= 0 {
 		pageSize = 50
 	}
-	u, _ := url.Parse(c.baseURL + "/open-apis/im/v1/chats")
+	u, _ := url.Parse(c.BaseURL() + "/open-apis/im/v1/chats")
 	q := u.Query()
 	q.Set("user_id_type", "open_id")
 	q.Set("page_size", strconv.Itoa(pageSize))
@@ -288,7 +334,7 @@ func (c *FeishuClient) FetchUsersBasicBatch(ctx context.Context, token string, o
 		if end > len(unique) {
 			end = len(unique)
 		}
-		endpoint := c.baseURL + "/open-apis/contact/v3/users/basic_batch?user_id_type=open_id"
+		endpoint := c.BaseURL() + "/open-apis/contact/v3/users/basic_batch?user_id_type=open_id"
 		payload := map[string]any{"user_ids": unique[start:end]}
 		var resp models.BasicBatchUsersResponse
 		if err := c.doJSON(ctx, http.MethodPost, endpoint, token, payload, &resp); err != nil {
@@ -310,7 +356,7 @@ func (c *FeishuClient) FetchUsersBasicBatch(ctx context.Context, token string, o
 
 // SearchUsers searches users by query (or recent chatted contacts when hasChatted is true).
 func (c *FeishuClient) SearchUsers(ctx context.Context, token, query string, hasChatted bool) ([]models.SearchedUser, error) {
-	u, _ := url.Parse(c.baseURL + "/open-apis/contact/v3/users/search")
+	u, _ := url.Parse(c.BaseURL() + "/open-apis/contact/v3/users/search")
 	q := u.Query()
 	q.Set("page_size", "20")
 	u.RawQuery = q.Encode()
@@ -362,7 +408,7 @@ func (c *FeishuClient) RequestDeviceAuthorization(ctx context.Context, appID, ap
 	form.Set("client_id", appID)
 	form.Set("scope", scope)
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.authURL+"/oauth/v1/device_authorization", strings.NewReader(form.Encode()))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.AuthURL()+"/oauth/v1/device_authorization", strings.NewReader(form.Encode()))
 	if err != nil {
 		return nil, err
 	}
@@ -410,7 +456,7 @@ func (c *FeishuClient) PollDeviceToken(ctx context.Context, appID, appSecret, de
 	form.Set("client_id", appID)
 	form.Set("client_secret", appSecret)
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.authURL+"/oauth/v3/token", strings.NewReader(form.Encode()))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.AuthURL()+"/oauth/v3/token", strings.NewReader(form.Encode()))
 	if err != nil {
 		return nil, false, false, err
 	}
@@ -451,7 +497,7 @@ func (c *FeishuClient) PollDeviceToken(ctx context.Context, appID, appSecret, de
 
 // FetchChatInfo retrieves detailed metadata for a single chat (including chat_mode).
 func (c *FeishuClient) FetchChatInfo(ctx context.Context, token, chatID string) (*models.ChatItem, error) {
-	endpoint := c.baseURL + "/open-apis/im/v1/chats/" + url.PathEscape(chatID)
+	endpoint := c.BaseURL() + "/open-apis/im/v1/chats/" + url.PathEscape(chatID)
 	var resp models.ChatDetailResponse
 	if err := c.doJSON(ctx, http.MethodGet, endpoint, token, nil, &resp); err != nil {
 		return nil, err
@@ -473,7 +519,7 @@ func (c *FeishuClient) ResolveP2PChatID(ctx context.Context, token, openID strin
 	if openID == "" {
 		return "", errors.New("缺少用户 open_id")
 	}
-	endpoint := c.baseURL + "/open-apis/im/v1/chat_p2p/batch_query?chatter_id_type=open_id"
+	endpoint := c.BaseURL() + "/open-apis/im/v1/chat_p2p/batch_query?chatter_id_type=open_id"
 	payload := map[string]any{
 		"chatter_ids": []string{openID},
 	}
@@ -507,7 +553,7 @@ func (c *FeishuClient) FetchChatMembers(ctx context.Context, token, chatID, page
 	if pageSize <= 0 {
 		pageSize = 100
 	}
-	u, _ := url.Parse(c.baseURL + "/open-apis/im/v1/chats/" + url.PathEscape(chatID) + "/members")
+	u, _ := url.Parse(c.BaseURL() + "/open-apis/im/v1/chats/" + url.PathEscape(chatID) + "/members")
 	q := u.Query()
 	q.Set("member_id_type", "open_id")
 	q.Set("page_size", strconv.Itoa(pageSize))
@@ -537,7 +583,7 @@ func (c *FeishuClient) FetchChatMessages(ctx context.Context, token, chatID, sor
 	if pageSize <= 0 {
 		pageSize = 40
 	}
-	u, _ := url.Parse(c.baseURL + "/open-apis/im/v1/messages")
+	u, _ := url.Parse(c.BaseURL() + "/open-apis/im/v1/messages")
 	q := u.Query()
 	q.Set("container_id_type", "chat")
 	q.Set("container_id", chatID)
@@ -564,7 +610,7 @@ func (c *FeishuClient) FetchChatMessages(ctx context.Context, token, chatID, sor
 
 // SendMessage sends a message of arbitrary msg_type (text, post, image, file, etc.) to a chat_id or open_id.
 func (c *FeishuClient) SendMessage(ctx context.Context, token, receiveIDType, receiveID, msgType, contentJSON string) (*models.MessageItem, error) {
-	u, _ := url.Parse(c.baseURL + "/open-apis/im/v1/messages")
+	u, _ := url.Parse(c.BaseURL() + "/open-apis/im/v1/messages")
 	q := u.Query()
 	q.Set("receive_id_type", receiveIDType)
 	u.RawQuery = q.Encode()
@@ -596,7 +642,7 @@ func (c *FeishuClient) SendTextMessage(ctx context.Context, token, receiveIDType
 
 // ReplyMessage replies to an existing message with arbitrary msg_type and content JSON.
 func (c *FeishuClient) ReplyMessage(ctx context.Context, token, messageID, msgType, contentJSON string) (*models.MessageItem, error) {
-	endpoint := c.baseURL + "/open-apis/im/v1/messages/" + url.PathEscape(messageID) + "/reply"
+	endpoint := c.BaseURL() + "/open-apis/im/v1/messages/" + url.PathEscape(messageID) + "/reply"
 	payload := map[string]string{
 		"msg_type": msgType,
 		"content":  contentJSON,
@@ -646,7 +692,7 @@ func (c *FeishuClient) UploadImage(ctx context.Context, token, fileName string, 
 	if fileName == "" {
 		fileName = "image.png"
 	}
-	dataMap, err := c.doMultipartUpload(ctx, c.baseURL+"/open-apis/im/v1/images", token,
+	dataMap, err := c.doMultipartUpload(ctx, c.BaseURL()+"/open-apis/im/v1/images", token,
 		map[string]string{"image_type": "message"}, "image", fileName, data)
 	if err != nil {
 		return "", err
@@ -666,7 +712,7 @@ func (c *FeishuClient) UploadFile(ctx context.Context, token, fileName, fileType
 	if fileType == "" {
 		fileType = DetectIMFileType(fileName)
 	}
-	dataMap, err := c.doMultipartUpload(ctx, c.baseURL+"/open-apis/im/v1/files", token,
+	dataMap, err := c.doMultipartUpload(ctx, c.BaseURL()+"/open-apis/im/v1/files", token,
 		map[string]string{"file_type": fileType, "file_name": fileName}, "file", fileName, data)
 	if err != nil {
 		return "", err
@@ -687,7 +733,7 @@ func (c *FeishuClient) DownloadMessageResource(ctx context.Context, token, messa
 	if resourceType == "" {
 		resourceType = "file"
 	}
-	u, _ := url.Parse(c.baseURL + "/open-apis/im/v1/messages/" + url.PathEscape(messageID) + "/resources/" + url.PathEscape(fileKey))
+	u, _ := url.Parse(c.BaseURL() + "/open-apis/im/v1/messages/" + url.PathEscape(messageID) + "/resources/" + url.PathEscape(fileKey))
 	q := u.Query()
 	q.Set("type", resourceType)
 	u.RawQuery = q.Encode()
@@ -790,7 +836,7 @@ func (c *FeishuClient) doMultipartUpload(
 
 // RecallMessage recalls a sent message.
 func (c *FeishuClient) RecallMessage(ctx context.Context, token, messageID string) error {
-	endpoint := c.baseURL + "/open-apis/im/v1/messages/" + url.PathEscape(messageID)
+	endpoint := c.BaseURL() + "/open-apis/im/v1/messages/" + url.PathEscape(messageID)
 	var resp struct {
 		Code int    `json:"code"`
 		Msg  string `json:"msg"`

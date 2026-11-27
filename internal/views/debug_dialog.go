@@ -14,8 +14,9 @@ import (
 // DebugDialog renders the built-in Feishu OpenAPI debugging console.
 func DebugDialog(cx *core.Scope, app *state.AppState) core.Node {
 	colors := ui.ColorsOf(cx)
+	baseURL := app.Client.BaseURL()
 	method := core.NewSignal(cx, "GET")
-	endpoint := core.NewSignal(cx, "https://open.feishu.cn/open-apis/im/v1/chats?page_size=20")
+	endpoint := core.NewSignal(cx, baseURL+"/open-apis/im/v1/chats?page_size=20")
 	reqBody := core.NewSignal(cx, "")
 	respBody := core.NewSignal(cx, "")
 	statusCode := core.NewSignal(cx, 0)
@@ -68,15 +69,15 @@ func DebugDialog(cx *core.Scope, app *state.AppState) core.Node {
 							core.Text{Content: "快捷模板:", Style: core.Style{FontSize: 12, Color: colors.Muted()}},
 							ui.Button{Text: "群列表", Variant: ui.ButtonSecondary, Size: ui.SizeSmall, OnPress: func() {
 								method.Set("GET")
-								endpoint.Set("https://open.feishu.cn/open-apis/im/v1/chats?page_size=20")
+								endpoint.Set(app.Client.BaseURL() + "/open-apis/im/v1/chats?page_size=20")
 							}},
 							ui.Button{Text: "用户信息", Variant: ui.ButtonSecondary, Size: ui.SizeSmall, OnPress: func() {
 								method.Set("GET")
-								endpoint.Set("https://open.feishu.cn/open-apis/authen/v1/user_info")
+								endpoint.Set(app.Client.BaseURL() + "/open-apis/authen/v1/user_info")
 							}},
 							ui.Button{Text: "企业信息", Variant: ui.ButtonSecondary, Size: ui.SizeSmall, OnPress: func() {
 								method.Set("GET")
-								endpoint.Set("https://open.feishu.cn/open-apis/tenant/v2/tenant/query")
+								endpoint.Set(app.Client.BaseURL() + "/open-apis/tenant/v2/tenant/query")
 							}},
 						},
 					},
@@ -98,7 +99,7 @@ func DebugDialog(cx *core.Scope, app *state.AppState) core.Node {
 							ui.Input{
 								Value:       endpoint.Get,
 								OnChange:    endpoint.Set,
-								Placeholder: "https://open.feishu.cn/open-apis/...",
+								Placeholder: baseURL + "/open-apis/...",
 								Style:       core.Style{FlexGrow: 1, FlexShrink: 1},
 							},
 							ui.Button{

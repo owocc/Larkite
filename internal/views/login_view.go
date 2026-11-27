@@ -1,6 +1,7 @@
 package views
 
 import (
+	"fmt"
 	"log"
 	"strings"
 
@@ -31,6 +32,7 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 
 	mode := core.NewSignal(cx, loginModeOAuth)
 	selectedCredID := core.NewSignal(cx, initialCredID)
+	brand := core.NewSignal(cx, cfg.EffectiveBrand())
 	appID := core.NewSignal(cx, cfg.AppID)
 	appSecret := core.NewSignal(cx, cfg.AppSecret)
 	redirectURI := core.NewSignal(cx, cfg.RedirectURI)
@@ -38,16 +40,19 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 	manualCode := core.NewSignal(cx, "")
 	directToken := core.NewSignal(cx, "")
 	directType := core.NewSignal(cx, models.TokenTypeUserAccess)
+	directBrand := core.NewSignal(cx, cfg.EffectiveBrand())
 
 	selectCredential := func(credID string) {
 		selectedCredID.Set(credID)
 		if credID == "__custom__" || credID == "" {
+			brand.Set(models.BrandFeishu)
 			appID.Set("")
 			appSecret.Set("")
 			redirectURI.Set("http://127.0.0.1:8989/callback")
 			return
 		}
 		if c, ok := app.FindCredential(credID); ok {
+			brand.Set(c.EffectiveBrand())
 			appID.Set(c.AppID)
 			appSecret.Set(c.AppSecret)
 			if c.RedirectURI != "" {
@@ -81,7 +86,7 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 								creds := app.Credentials.Get()
 								opts := make([]ui.Option[string], 0, len(creds)+1)
 								for _, c := range creds {
-									label := c.DisplayName()
+									label := fmt.Sprintf("[%s] %s", c.EffectiveBrand().DisplayName(), c.DisplayName())
 									if c.IsDefault {
 										label += " (默认)"
 									}
@@ -103,11 +108,32 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 			scopes = models.EssentialScopesString()
 		}
 		return models.AppConfig{
+			Brand:       brand.Get(),
 			AppID:       strings.TrimSpace(appID.Get()),
 			AppSecret:   strings.TrimSpace(appSecret.Get()),
 			RedirectURI: strings.TrimSpace(redirectURI.Get()),
 			Scopes:      scopes,
 			Port:        8989,
+		}
+	}
+
+	brandPicker := func(target *core.Signal[models.LarkBrand]) core.Node {
+		return core.View{
+			Style: core.Style{Gap: 6},
+			Children: []core.Node{
+				core.Text{Content: "所属应用", Style: core.Style{FontSize: 12, FontWeight: core.FontWeightMedium, Color: colors.Muted()}},
+				ui.Tabs[models.LarkBrand]{
+					Variant:  ui.TabsSegmented,
+					Equal:    true,
+					Size:     ui.SizeSmall,
+					Value:    target.Get,
+					OnChange: target.Set,
+					Options: []ui.Option[models.LarkBrand]{
+						{Value: models.BrandFeishu, Label: "飞书"},
+						{Value: models.BrandLark, Label: "Lark 海外版"},
+					},
+				},
+			},
 		}
 	}
 
@@ -195,6 +221,7 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 								Style: core.Style{Gap: 12},
 								Children: []core.Node{
 									credentialPicker(),
+									brandPicker(brand),
 									labeledField(cx, "App ID", "cli_xxxxxxxxxx", false, appID),
 									labeledField(cx, "App Secret", "应用密钥", true, appSecret),
 									labeledField(cx, "Redirect URI", "http://127.0.0.1:8989/callback", false, redirectURI),
@@ -287,6 +314,7 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 								Style: core.Style{Gap: 12},
 								Children: []core.Node{
 									credentialPicker(),
+									brandPicker(brand),
 									labeledField(cx, "App ID", "cli_xxxxxxxxxx", false, appID),
 									labeledField(cx, "App Secret", "应用密钥", true, appSecret),
 									ui.Button{
@@ -297,7 +325,7 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 										Style:     core.Style{Width: core.Pct(100), Margin: core.Edges{Top: 4}},
 										TestID:    "btn-tenant-login",
 										OnPress: func() {
-											app.LoginWithAppCredentialsAndID(appID.Get(), appSecret.Get(), activeCredID())
+											app.LoginWithAppCredentialsWithBrand(appID.Get(), appSecret.Get(), activeCredID(), brand.Get())
 										},
 									},
 								},
@@ -311,6 +339,7 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 							return core.View{
 								Style: core.Style{Gap: 12},
 								Children: []core.Node{
+									brandPicker(directBrand),
 									ui.Tabs[models.TokenType]{
 										Variant:  ui.TabsSegmented,
 										Equal:    true,
@@ -331,7 +360,7 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 										Style:     core.Style{Width: core.Pct(100), Margin: core.Edges{Top: 4}},
 										TestID:    "btn-direct-login",
 										OnPress: func() {
-											app.LoginWithDirectToken(directToken.Get(), directType.Get())
+											app.LoginWithDirectTokenWithBrand(directToken.Get(), directType.Get(), directBrand.Get())
 										},
 									},
 								},

@@ -118,6 +118,7 @@ func NewAppState(cx *core.Scope) *AppState {
 				newCred := models.AppCredential{
 					ID:          models.NewCredentialID(),
 					Name:        accounts[i].Config.AppID,
+					Brand:       accounts[i].EffectiveBrand(),
 					AppID:       accounts[i].Config.AppID,
 					AppSecret:   accounts[i].Config.AppSecret,
 					RedirectURI: accounts[i].Config.RedirectURI,
@@ -154,6 +155,7 @@ func NewAppState(cx *core.Scope) *AppState {
 	client := services.NewFeishuClient()
 	_ = client.UpdateNetworkConfig(netCfg)
 
+	initialBrand := cfg.EffectiveBrand()
 	var initialSession *models.UserSession
 	for _, acc := range accounts {
 		if acc.ID == activeID {
@@ -162,9 +164,19 @@ func NewAppState(cx *core.Scope) *AppState {
 			if acc.Config.AppID != "" {
 				cfg = acc.Config
 			}
+			initialBrand = acc.EffectiveBrand()
+			if acc.CredentialID != "" {
+				for _, c := range creds {
+					if c.ID == acc.CredentialID {
+						initialBrand = c.EffectiveBrand()
+						break
+					}
+				}
+			}
 			break
 		}
 	}
+	client.SetBrand(initialBrand)
 
 	s := &AppState{
 		RootScope:            cx,
@@ -326,6 +338,7 @@ func (s *AppState) AccountsBoundToCredential(credID string) []models.AccountSess
 // SaveCredential creates or updates an application credential and persists it.
 func (s *AppState) SaveCredential(cred models.AppCredential) models.AppCredential {
 	now := time.Now()
+	cred.Brand = models.ParseBrand(string(cred.Brand))
 	if cred.Port == 0 {
 		cred.Port = 8989
 	}
@@ -390,6 +403,27 @@ func (s *AppState) SaveCredential(cred models.AppCredential) models.AppCredentia
 	s.Store.SaveCredentials(creds)
 	if cred.IsDefault {
 		s.Config.Set(cred.ToAppConfig())
+		if !s.IsLoggedIn() {
+			s.Client.SetBrand(cred.EffectiveBrand())
+		}
+	}
+	if activeID := s.ActiveAccountID.Get(); activeID != "" {
+		accounts := append([]models.AccountSession(nil), s.Accounts.Get()...)
+		updated := false
+		for i := range accounts {
+			if accounts[i].CredentialID == cred.ID {
+				accounts[i].Brand = cred.EffectiveBrand()
+				accounts[i].Config.Brand = cred.EffectiveBrand()
+				updated = true
+				if accounts[i].ID == activeID {
+					s.Client.SetBrand(cred.EffectiveBrand())
+				}
+			}
+		}
+		if updated {
+			s.Accounts.Set(accounts)
+			s.Store.SaveAccounts(accounts, activeID)
+		}
 	}
 	return cred
 }
@@ -409,6 +443,9 @@ func (s *AppState) SetDefaultCredential(credID string) {
 	s.Store.SaveCredentials(creds)
 	if defaultCfg != nil {
 		s.Config.Set(*defaultCfg)
+		if !s.IsLoggedIn() {
+			s.Client.SetBrand(defaultCfg.EffectiveBrand())
+		}
 	}
 }
 
@@ -449,6 +486,7 @@ func (s *AppState) ForceDeleteCredential(credID string) {
 			s.ActiveAccountID.Set("")
 			s.Session.Set(nil)
 			s.Store.SaveAccounts(nil, "")
+			s.Client.SetBrand(s.Config.Get().EffectiveBrand())
 		}
 	} else {
 		s.Store.SaveAccounts(remainingAccounts, activeID)
@@ -485,8 +523,9 @@ func (s *AppState) removeCredentialOnly(credID string) {
 	}
 }
 
-// EnsureCredentialForConfig resolves an existing credential by ID or AppID, or creates a new one.
+// EnsureCredentialForConfig resolves an existing credential by ID or (AppID, Brand), or creates a new one.
 func (s *AppState) EnsureCredentialForConfig(cfg models.AppConfig, preferredCredID string) models.AppCredential {
+	brand := cfg.EffectiveBrand()
 	if preferredCredID != "" {
 		if c, ok := s.FindCredential(preferredCredID); ok && (cfg.AppID == "" || c.AppID == cfg.AppID) {
 			return c
@@ -494,12 +533,13 @@ func (s *AppState) EnsureCredentialForConfig(cfg models.AppConfig, preferredCred
 	}
 	if cfg.AppID != "" {
 		for _, c := range s.Credentials.Get() {
-			if c.AppID == cfg.AppID {
+			if c.AppID == cfg.AppID && c.EffectiveBrand() == brand {
 				return c
 			}
 		}
 		return s.SaveCredential(models.AppCredential{
 			Name:        cfg.AppID,
+			Brand:       brand,
 			AppID:       cfg.AppID,
 			AppSecret:   cfg.AppSecret,
 			RedirectURI: cfg.RedirectURI,
@@ -580,6 +620,12 @@ func (s *AppState) StartOAuthLoginWithCredential(cfg models.AppConfig, credID st
 		cfg.Scopes = models.DefaultScopesString()
 	}
 	cred := s.EnsureCredentialForConfig(cfg, credID)
+	brand := cfg.EffectiveBrand()
+	if cred.ID != "" {
+		brand = cred.EffectiveBrand()
+		cfg.Brand = brand
+	}
+	s.Client.SetBrand(brand)
 	s.SaveConfig(cfg)
 
 	authURL := s.Client.BuildAuthorizeURL(cfg.AppID, cfg.RedirectURI, cfg.Scopes, "larkite")
@@ -628,6 +674,12 @@ func (s *AppState) StartDeviceFlowLoginWithCredential(cfg models.AppConfig, cred
 		cfg.Scopes = models.DefaultScopesString()
 	}
 	cred := s.EnsureCredentialForConfig(cfg, credID)
+	brand := cfg.EffectiveBrand()
+	if cred.ID != "" {
+		brand = cred.EffectiveBrand()
+		cfg.Brand = brand
+	}
+	s.Client.SetBrand(brand)
 	s.SaveConfig(cfg)
 
 	s.IsAuthenticating.Set(true)
@@ -743,6 +795,12 @@ func (s *AppState) HandleAuthCodeWithCredential(rawInput string, cfg models.AppC
 		return
 	}
 	cred := s.EnsureCredentialForConfig(cfg, credID)
+	brand := cfg.EffectiveBrand()
+	if cred.ID != "" {
+		brand = cred.EffectiveBrand()
+		cfg.Brand = brand
+	}
+	s.Client.SetBrand(brand)
 
 	s.IsAuthenticating.Set(true)
 	s.AuthError.Set("")
@@ -788,6 +846,17 @@ func (s *AppState) LoginWithAppCredentials(appID, appSecret string) {
 
 // LoginWithAppCredentialsAndID authenticates as an internal app bound to credID.
 func (s *AppState) LoginWithAppCredentialsAndID(appID, appSecret, credID string) {
+	brand := s.Config.Get().EffectiveBrand()
+	if credID != "" {
+		if c, ok := s.FindCredential(credID); ok {
+			brand = c.EffectiveBrand()
+		}
+	}
+	s.LoginWithAppCredentialsWithBrand(appID, appSecret, credID, brand)
+}
+
+// LoginWithAppCredentialsWithBrand authenticates as an internal app using the specified platform brand and credID.
+func (s *AppState) LoginWithAppCredentialsWithBrand(appID, appSecret, credID string, brand models.LarkBrand) {
 	appID = strings.TrimSpace(appID)
 	appSecret = strings.TrimSpace(appSecret)
 	if appID == "" || appSecret == "" {
@@ -796,9 +865,14 @@ func (s *AppState) LoginWithAppCredentialsAndID(appID, appSecret, credID string)
 	}
 
 	cfg := s.Config.Get()
+	cfg.Brand = models.ParseBrand(string(brand))
 	cfg.AppID = appID
 	cfg.AppSecret = appSecret
 	cred := s.EnsureCredentialForConfig(cfg, credID)
+	if cred.ID != "" {
+		cfg.Brand = cred.EffectiveBrand()
+	}
+	s.Client.SetBrand(cfg.EffectiveBrand())
 	s.SaveConfig(cfg)
 
 	s.IsAuthenticating.Set(true)
@@ -833,11 +907,19 @@ func (s *AppState) LoginWithAppCredentialsAndID(appID, appSecret, credID string)
 
 // LoginWithDirectToken verifies and logs in using a pasted user or tenant token.
 func (s *AppState) LoginWithDirectToken(token string, tokenType models.TokenType) {
+	s.LoginWithDirectTokenWithBrand(token, tokenType, s.Config.Get().EffectiveBrand())
+}
+
+// LoginWithDirectTokenWithBrand verifies and logs in using a pasted token against the specified platform brand.
+func (s *AppState) LoginWithDirectTokenWithBrand(token string, tokenType models.TokenType, brand models.LarkBrand) {
 	token = strings.TrimSpace(token)
 	if token == "" {
 		s.AuthError.Set("Token 不能为空")
 		return
 	}
+
+	normalizedBrand := models.ParseBrand(string(brand))
+	s.Client.SetBrand(normalizedBrand)
 
 	s.IsAuthenticating.Set(true)
 	s.AuthError.Set("")
@@ -867,7 +949,7 @@ func (s *AppState) LoginWithDirectToken(token string, tokenType models.TokenType
 		}
 
 		s.RootScope.Post(func() {
-			s.completeLogin(sess, models.AppConfig{}, "")
+			s.completeLogin(sess, models.AppConfig{Brand: normalizedBrand}, "")
 		})
 	}()
 }
@@ -876,6 +958,13 @@ func (s *AppState) completeLogin(sess models.UserSession, cfg models.AppConfig, 
 	if credID == "" && cfg.AppID != "" {
 		credID = s.EnsureCredentialForConfig(cfg, "").ID
 	}
+	brand := cfg.EffectiveBrand()
+	if credID != "" {
+		if boundCred, ok := s.FindCredential(credID); ok {
+			brand = boundCred.EffectiveBrand()
+		}
+	}
+	cfg.Brand = brand
 
 	accountID := "app_" + cfg.AppID
 	name := "飞书应用"
@@ -901,6 +990,7 @@ func (s *AppState) completeLogin(sess models.UserSession, cfg models.AppConfig, 
 	acc := models.AccountSession{
 		ID:           accountID,
 		CredentialID: credID,
+		Brand:        brand,
 		Name:         name,
 		EnName:       enName,
 		AvatarURL:    avatar,
@@ -924,8 +1014,14 @@ func (s *AppState) completeLogin(sess models.UserSession, cfg models.AppConfig, 
 				acc.CredentialID = accounts[i].CredentialID
 				if boundCred, ok := s.FindCredential(accounts[i].CredentialID); ok {
 					acc.Config = boundCred.ToAppConfig()
+					acc.Brand = boundCred.EffectiveBrand()
 				} else if accounts[i].Config.AppID != "" {
 					acc.Config = accounts[i].Config
+					acc.Brand = accounts[i].EffectiveBrand()
+					acc.Config.Brand = acc.Brand
+				} else {
+					acc.Brand = accounts[i].EffectiveBrand()
+					acc.Config.Brand = acc.Brand
 				}
 			}
 			accounts[i] = acc
@@ -937,6 +1033,10 @@ func (s *AppState) completeLogin(sess models.UserSession, cfg models.AppConfig, 
 		accounts = append([]models.AccountSession{acc}, accounts...)
 	}
 
+	s.Client.SetBrand(acc.EffectiveBrand())
+	if acc.Config.AppID != "" {
+		s.Config.Set(acc.Config)
+	}
 	s.Accounts.Set(accounts)
 	s.ActiveAccountID.Set(accountID)
 	s.Store.SaveAccounts(accounts, accountID)
@@ -953,12 +1053,22 @@ func (s *AppState) completeLogin(sess models.UserSession, cfg models.AppConfig, 
 func (s *AppState) SwitchAccount(accountID string) {
 	for _, acc := range s.Accounts.Get() {
 		if acc.ID == accountID {
+			brand := acc.EffectiveBrand()
+			if acc.CredentialID != "" {
+				if boundCred, ok := s.FindCredential(acc.CredentialID); ok {
+					brand = boundCred.EffectiveBrand()
+				}
+			}
+			s.Client.SetBrand(brand)
+
 			sess := acc.Session
 			s.Session.Set(&sess)
 			s.ActiveAccountID.Set(accountID)
 			s.Store.SaveAccounts(s.Accounts.Get(), accountID)
 			if acc.Config.AppID != "" {
-				s.Config.Set(acc.Config)
+				cfg := acc.Config
+				cfg.Brand = brand
+				s.Config.Set(cfg)
 			}
 			s.SelectedChat.Set(nil)
 			s.Messages.Set(nil)
@@ -988,6 +1098,7 @@ func (s *AppState) LogoutCurrentAccount() {
 		s.ActiveAccountID.Set("")
 		s.Session.Set(nil)
 		s.Store.SaveAccounts(nil, "")
+		s.Client.SetBrand(s.Config.Get().EffectiveBrand())
 	}
 }
 

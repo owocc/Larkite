@@ -199,3 +199,24 @@ func TestUploadAndSendMessage(t *testing.T) {
 		t.Fatalf("DownloadMessageResource = (%q, %q, %v)", string(resBytes), ct, err)
 	}
 }
+
+func TestFeishuClientBrandSwitching(t *testing.T) {
+	c := NewFeishuClient()
+	if c.Brand() != models.BrandFeishu || c.BaseURL() != "https://open.feishu.cn" || c.AuthURL() != "https://accounts.feishu.cn" {
+		t.Fatalf("unexpected default endpoints: brand=%q base=%q auth=%q", c.Brand(), c.BaseURL(), c.AuthURL())
+	}
+
+	c.SetBrand(models.BrandLark)
+	if c.Brand() != models.BrandLark || c.BaseURL() != "https://open.larksuite.com" || c.AuthURL() != "https://accounts.larksuite.com" {
+		t.Fatalf("unexpected lark endpoints: brand=%q base=%q auth=%q", c.Brand(), c.BaseURL(), c.AuthURL())
+	}
+	authURL := c.BuildAuthorizeURL("cli_123", "http://127.0.0.1:8989/callback", "im:chat", "state1")
+	if !strings.HasPrefix(authURL, "https://accounts.larksuite.com/open-apis/authen/v1/authorize?") {
+		t.Fatalf("BuildAuthorizeURL for lark = %q", authURL)
+	}
+
+	c.SetBrand(models.BrandFeishu)
+	if c.BaseURL() != "https://open.feishu.cn" || c.AuthURL() != "https://accounts.feishu.cn" {
+		t.Fatalf("unexpected feishu endpoints after switch back: base=%q auth=%q", c.BaseURL(), c.AuthURL())
+	}
+}

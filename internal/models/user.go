@@ -56,6 +56,7 @@ func (u *UserInfo) BestAvatarURL() string {
 type AccountSession struct {
 	ID           string      `json:"id"`
 	CredentialID string      `json:"credential_id,omitempty"`
+	Brand        LarkBrand   `json:"brand,omitempty"`
 	Name         string      `json:"name"`
 	EnName       string      `json:"en_name,omitempty"`
 	AvatarURL    string      `json:"avatar_url,omitempty"`
@@ -67,6 +68,17 @@ type AccountSession struct {
 	Config       AppConfig   `json:"config"`
 	CreatedAt    time.Time   `json:"created_at"`
 	LastActiveAt time.Time   `json:"last_active_at"`
+}
+
+// EffectiveBrand returns the normalized platform brand bound to this account.
+func (a AccountSession) EffectiveBrand() LarkBrand {
+	if a.Brand != "" {
+		return ParseBrand(string(a.Brand))
+	}
+	if a.Config.Brand != "" {
+		return ParseBrand(string(a.Config.Brand))
+	}
+	return BrandFeishu
 }
 
 func (a AccountSession) DisplayName() string {
