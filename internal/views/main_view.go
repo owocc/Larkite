@@ -27,14 +27,26 @@ func floatingScrollButton(
 	label, testID string,
 	onPress func(),
 ) core.Node {
+	return floatingScrollButtonAt(visible, animate, icon, label, testID, 14, onPress)
+}
+
+func floatingScrollButtonAt(
+	visible func() bool,
+	animate func() bool,
+	icon func() *core.SVG,
+	label, testID string,
+	bottom core.Points,
+	onPress func(),
+) core.Node {
 	return core.Show{
 		When: visible,
 		Then: func(cx *core.Scope) core.Node {
 			colors := ui.ColorsOf(cx)
 			style := core.Style{
 				Position: core.Absolute,
-				Bottom:   core.Pt(14),
+				Bottom:   core.Pt(bottom),
 				Right:    core.Pt(14),
+				ZIndex:   5,
 			}
 			if animate != nil && animate() {
 				progress := core.NewAnimatedValue(cx, 0)
@@ -125,16 +137,11 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 			StyleFunc: func() core.Style {
 				// Only macOS needs top space in the sidebar for window traffic lights;
 				// Windows and Linux pull the search bar right to the top edge.
-				topMargin := core.Points(0)
 				topPad := core.Points(0)
 				if runtime.GOOS != "darwin" {
-					if !app.InsetLayout() {
-						topMargin = -ui.ShellHeaderHeight(cx)
-					}
 					topPad = 10
 				}
 				return core.Style{
-					Margin:  core.Edges{Top: topMargin},
 					Padding: core.Edges{Top: topPad, Left: 10, Right: 10, Bottom: 8},
 					Gap:     8,
 				}
@@ -329,10 +336,12 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 		core.Show{
 			When: func() bool { return app.SelectedChat.Get() != nil },
 			Then: func(cx *core.Scope) core.Node {
-				return ui.IconButton{
+				return ui.Button{
 					Icon:    lucide.RefreshCw,
 					Label:   "刷新消息",
-					Variant: ui.IconButtonGhost,
+					Variant: ui.ButtonGhost,
+					Size:    ui.SizeSmall,
+					Style:   core.Style{Width: core.Pt(30), Height: core.Pt(30), Padding: core.All(0), CornerRadius: 999},
 					OnPress: func() {
 						if c := app.SelectedChat.Get(); c != nil {
 							app.LoadMessages(c.ChatID, true)
@@ -344,12 +353,14 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 	}
 
 	wallpaperNode := core.View{
+		TestID: "chat-wallpaper-layer",
 		Style: core.Style{
 			Position:      core.Absolute,
 			Top:           core.Pt(0),
 			Left:          core.Pt(0),
 			Right:         core.Pt(0),
 			Bottom:        core.Pt(0),
+			ZIndex:        1,
 			Overflow:      core.Hidden,
 			PointerEvents: core.PointerEventsNone,
 		},
@@ -392,7 +403,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 					}
 				},
 				Else: func(cx *core.Scope) core.Node {
-					return chatDetailContent(cx, app, currentUserID, func(fn func(string)) { insertEmoji = fn })
+					return chatDetailContent(cx, app, currentUserID)
 				},
 			},
 		},
@@ -436,42 +447,20 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 		app.ShowInspector.Set(open)
 	}
 
-	renderPlainShell := func() core.Node {
-		return ui.SidebarShell{
-			DefaultWidth:      290,
-			MinWidth:          240,
-			MaxWidth:          400,
-			RightOpen:         app.ShowInspector.Get,
-			OnRightOpenChange: func(open bool) {
-				if !open && app.RightPanelMode.Get() == "emoji" {
-					app.RightPanelMode.Set("inspector")
-					app.ShowInspector.Set(true)
-					return
-				}
-				if open {
-					app.RightPanelMode.Set("inspector")
-				}
-				app.ShowInspector.Set(open)
-			},
-			RightToggleLabel:  "群组详情",
-			RightDefaultWidth: 300,
-			RightMinWidth:     240,
-			RightMaxWidth:     420,
-			Sidebar:           sidebarNodes,
-			Header:            headerNodes,
-			Actions:           actionsNodes,
-			Content:           []core.Node{wallpaperNode, chatBodyNode},
-			RightHeader:       rightHeaderNodes,
-			Right:             rightNodes,
-		}
-	}
-
-	renderInsetShell := func() core.Node {
-		const insetMargin core.Points = 8
+	renderWorkspaceShell := func(inset bool) core.Node {
 		const sidebarWidth core.Points = 290
-		insetSidebarChildren := make([]core.Node, 0, len(sidebarNodes)+1)
+		insetMargin := core.Points(0)
+		sidebarRadius := core.Points(0)
+		sidebarTestID := "plain-sidebar-card"
+		if inset {
+			insetMargin = 8
+			sidebarRadius = 14
+			sidebarTestID = "inset-sidebar-card"
+		}
+
+		sidebarChildren := make([]core.Node, 0, len(sidebarNodes)+1)
 		if runtime.GOOS == "darwin" {
-			insetSidebarChildren = append(insetSidebarChildren, core.View{
+			sidebarChildren = append(sidebarChildren, core.View{
 				Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOn},
 				StyleFunc: func() core.Style {
 					return core.Style{
@@ -481,50 +470,98 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 				},
 			})
 		}
-		insetSidebarChildren = append(insetSidebarChildren, sidebarNodes...)
+		sidebarChildren = append(sidebarChildren, sidebarNodes...)
+
+		floatingHeaderPillStyle := func(pad core.Edges, flexShrink float32) func() core.Style {
+			return func() core.Style {
+				style := core.Style{
+					Direction:       core.Row,
+					AlignItems:      core.AlignCenter,
+					Padding:         pad,
+					CornerRadius:    999,
+					Borders:         core.All(1),
+					FlexShrink:      flexShrink,
+					BorderColor:     app.Theme.Border(),
+					BackdropFilters: []core.Filter{core.Blur(16)},
+					Shadows: []core.BoxShadow{
+						{Offset: core.Point{Y: 2}, Blur: 10, Color: app.Theme.ShadowSubtle()},
+					},
+				}
+				if runtime.GOOS == "darwin" {
+					style.GlassEffect = core.GlassRegular
+				} else {
+					style.Background = app.Theme.GlassHeader()
+				}
+				return style
+			}
+		}
+
+		topBlurMask := core.LinearGradient(180,
+			core.RGBA(0x000000, 1),
+			core.RGBA(0x000000, 0.72),
+			core.RGBA(0x000000, 0),
+		)
+		bottomBlurMask := core.LinearGradient(180,
+			core.RGBA(0x000000, 0),
+			core.RGBA(0x000000, 0.72),
+			core.RGBA(0x000000, 1),
+		)
+
+		sidebarStyle := core.Style{
+			Position:     core.Absolute,
+			Top:          core.Pt(insetMargin),
+			Left:         core.Pt(insetMargin),
+			Bottom:       core.Pt(insetMargin),
+			Width:        core.Pt(sidebarWidth),
+			ZIndex:       4,
+			CornerRadius: sidebarRadius,
+			Overflow:     core.Hidden,
+		}
+		if inset {
+			sidebarStyle.Borders = core.All(1)
+			sidebarStyle.Shadows = []core.BoxShadow{
+				{Offset: core.Point{Y: 2}, Blur: 8, Color: app.Theme.ShadowSubtle()},
+				{Offset: core.Point{Y: 8}, Blur: 24, Color: app.Theme.ShadowMedium()},
+			}
+		} else {
+			sidebarStyle.Borders = core.Edges{Right: 1}
+		}
+
+		inspectorStyle := core.Style{
+			Width:    core.Pt(300),
+			ZIndex:   4,
+			Overflow: core.Hidden,
+		}
+		if inset {
+			inspectorStyle.Margin = core.Edges{Top: insetMargin, Right: insetMargin, Bottom: insetMargin}
+			inspectorStyle.CornerRadius = 14
+			inspectorStyle.Borders = core.All(1)
+		} else {
+			inspectorStyle.Borders = core.Edges{Left: 1}
+		}
 
 		return core.View{
 			Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Overflow: core.Hidden},
 			Children: []core.Node{
+				// Layer 1: Background wallpaper
 				wallpaperNode,
+
+				// Layer 2: Message list & right panel
 				core.View{
+					TestID: "chat-message-layer",
 					Style: core.Style{
 						Direction:  core.Row,
 						FlexGrow:   1,
 						FlexShrink: 1,
 						MinHeight:  core.Pt(0),
 						Margin:     core.Edges{Left: sidebarWidth + insetMargin},
+						ZIndex:     2,
 					},
 					Children: []core.Node{
 						core.View{
-							Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), MinHeight: core.Pt(0)},
+							TestID: "chat-pane",
+							Style:  core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), MinHeight: core.Pt(0)},
 							Children: []core.Node{
-								core.View{
-									Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOn},
-									Style: core.Style{
-										Direction:      core.Row,
-										AlignItems:     core.AlignCenter,
-										JustifyContent: core.JustifySpaceBetween,
-										Height:         core.Pt(ui.ShellHeaderHeight(cx)),
-										Padding:        core.Symmetric(0, 14),
-										Gap:            8,
-									},
-									Children: []core.Node{
-										core.View{
-											Style:    core.Style{Direction: core.Row, AlignItems: core.AlignCenter, FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)},
-											Children: headerNodes,
-										},
-										core.View{
-											Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6},
-											Children: append(append([]core.Node{}, actionsNodes...), ui.IconButton{
-												Icon:    lucide.PanelRight,
-												Label:   "群组详情",
-												Variant: ui.IconButtonGhost,
-												OnPress: toggleRightPanel,
-											}),
-										},
-									},
-								},
 								chatBodyNode,
 							},
 						},
@@ -532,17 +569,15 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 							When: app.ShowInspector.Get,
 							Then: func(cx *core.Scope) core.Node {
 								return core.View{
-									Style: core.Style{
-										Width:        core.Pt(300),
-										Margin:       core.Edges{Top: insetMargin, Right: insetMargin, Bottom: insetMargin},
-										CornerRadius: 14,
-										Borders:      core.All(1),
-										Overflow:     core.Hidden,
-									},
+									Style: inspectorStyle,
 									StyleFunc: func() core.Style {
+										borderCol := app.Theme.Border()
+										if !inset {
+											borderCol = app.Theme.Line()
+										}
 										return core.Style{
 											Background:  app.Theme.Surface(),
-											BorderColor: app.Theme.Border(),
+											BorderColor: borderCol,
 										}
 									},
 									Children: []core.Node{
@@ -568,30 +603,134 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 						},
 					},
 				},
-				// Floating inset sidebar card
-				core.View{
-					TestID: "inset-sidebar-card",
-					Style: core.Style{
-						Position:     core.Absolute,
-						Top:          core.Pt(insetMargin),
-						Left:         core.Pt(insetMargin),
-						Bottom:       core.Pt(insetMargin),
-						Width:        core.Pt(sidebarWidth),
-						CornerRadius: 14,
-						Borders:      core.All(1),
-						Overflow:     core.Hidden,
-						Shadows: []core.BoxShadow{
-							{Offset: core.Point{Y: 2}, Blur: 8, Color: app.Theme.ShadowSubtle()},
-							{Offset: core.Point{Y: 8}, Blur: 24, Color: app.Theme.ShadowMedium()},
-						},
-					},
-					StyleFunc: func() core.Style {
-						return core.Style{
-							Background:  app.Theme.Surface(),
-							BorderColor: app.Theme.Border(),
+
+				// Layer 2: Full-width progressive blur overlays (blur Layer 2 messages, stay below Layer 3 header/input)
+				core.Show{
+					When: func() bool { return app.SelectedChat.Get() != nil },
+					Then: func(cx *core.Scope) core.Node {
+						return core.View{
+							TestID: "chat-blur-layer",
+							Style: core.Style{
+								Position:      core.Absolute,
+								Top:           core.Pt(0),
+								Left:          core.Pt(0),
+								Right:         core.Pt(0),
+								Bottom:        core.Pt(0),
+								ZIndex:        2,
+								PointerEvents: core.PointerEventsNone,
+							},
+							Children: []core.Node{
+								core.View{
+									TestID: "chat-top-progressive-blur",
+									Style: core.Style{
+										Position:        core.Absolute,
+										Top:             core.Pt(0),
+										Left:            core.Pt(0),
+										Right:           core.Pt(0),
+										Height:          core.Pt(ui.ShellHeaderHeight(cx) + 20),
+										PointerEvents:   core.PointerEventsNone,
+										BackdropFilters: []core.Filter{core.Blur(16)},
+										Mask:            &topBlurMask,
+									},
+								},
+								core.View{
+									TestID: "chat-bottom-progressive-blur",
+									Style: core.Style{
+										Position:        core.Absolute,
+										Bottom:          core.Pt(0),
+										Left:            core.Pt(0),
+										Right:           core.Pt(0),
+										Height:          core.Pt(84),
+										PointerEvents:   core.PointerEventsNone,
+										BackdropFilters: []core.Filter{core.Blur(16)},
+										Mask:            &bottomBlurMask,
+									},
+								},
+							},
 						}
 					},
-					Children: insetSidebarChildren,
+				},
+
+				// Layer 3: Floating Header & Input Composer
+				core.View{
+					TestID: "chat-chrome-layer",
+					Style: core.Style{
+						Position:      core.Absolute,
+						Top:           core.Pt(0),
+						Left:          core.Pt(sidebarWidth + insetMargin),
+						Bottom:        core.Pt(0),
+						ZIndex:        3,
+						PointerEvents: core.PointerEventsBoxNone,
+					},
+					StyleFunc: func() core.Style {
+						rightOffset := core.Points(0)
+						if app.ShowInspector.Get() {
+							rightOffset = 300 + insetMargin
+						}
+						return core.Style{Right: core.Pt(rightOffset)}
+					},
+					Children: []core.Node{
+						core.View{
+							TestID:  "chat-header",
+							Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOn},
+							Style: core.Style{
+								Position:       core.Absolute,
+								Top:            core.Pt(8),
+								Left:           core.Pt(12),
+								Right:          core.Pt(12),
+								ZIndex:         3,
+								Direction:      core.Row,
+								AlignItems:     core.AlignCenter,
+								JustifyContent: core.JustifySpaceBetween,
+								MinHeight:      core.Pt(max(40, ui.ShellHeaderHeight(cx)-8)),
+								Gap:            10,
+							},
+							Children: []core.Node{
+								core.View{
+									TestID:    "chat-header-title",
+									Style:     core.Style{MinWidth: core.Pt(0), Gap: 8},
+									StyleFunc: floatingHeaderPillStyle(core.Symmetric(6, 14), 1),
+									Children:  headerNodes,
+								},
+								core.View{
+									TestID:    "chat-header-actions",
+									Style:     core.Style{Gap: 4},
+									StyleFunc: floatingHeaderPillStyle(core.Symmetric(4, 6), 0),
+									Children: append(append([]core.Node{}, actionsNodes...), ui.Button{
+										Icon:    lucide.PanelRight,
+										Label:   "群组详情",
+										Variant: ui.ButtonGhost,
+										Size:    ui.SizeSmall,
+										Style:   core.Style{Width: core.Pt(30), Height: core.Pt(30), Padding: core.All(0), CornerRadius: 999},
+										OnPress: toggleRightPanel,
+									}),
+								},
+							},
+						},
+						core.Show{
+							When: func() bool { return app.SelectedChat.Get() != nil },
+							Then: func(cx *core.Scope) core.Node {
+								return telegramComposer(cx, app, func(fn func(string)) { insertEmoji = fn })
+							},
+						},
+					},
+				},
+
+				// Sidebar card (floating in inset mode, docked in plain mode)
+				core.View{
+					TestID: sidebarTestID,
+					Style:  sidebarStyle,
+					StyleFunc: func() core.Style {
+						borderCol := app.Theme.Border()
+						if !inset {
+							borderCol = app.Theme.Line()
+						}
+						return core.Style{
+							Background:  app.Theme.Surface(),
+							BorderColor: borderCol,
+						}
+					},
+					Children: sidebarChildren,
 				},
 			},
 		}
@@ -616,8 +755,8 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 		Children: []core.Node{
 			core.Show{
 				When: app.InsetLayout,
-				Then: func(*core.Scope) core.Node { return renderInsetShell() },
-				Else: func(*core.Scope) core.Node { return renderPlainShell() },
+				Then: func(*core.Scope) core.Node { return renderWorkspaceShell(true) },
+				Else: func(*core.Scope) core.Node { return renderWorkspaceShell(false) },
 			},
 
 			// Telegram-style Left Menu Drawer
@@ -1007,7 +1146,6 @@ func chatDetailContent(
 	cx *core.Scope,
 	app *state.AppState,
 	currentUserID func() string,
-	setEmojiInserter func(func(string)),
 ) core.Node {
 	colors := ui.ColorsOf(cx)
 	var msgScrollRef core.Ref
@@ -1037,6 +1175,55 @@ func chatDetailContent(
 		}
 	})
 
+	contentPadding := core.Edges{
+		Top:    ui.ShellHeaderHeight(cx) + 12,
+		Left:   16,
+		Right:  16,
+		Bottom: 84,
+	}
+
+	scrollChildren := []core.Node{
+		core.Show{
+			When: app.HasMoreMessages.Get,
+			Then: func(cx *core.Scope) core.Node {
+				return core.View{
+					Style: core.Style{AlignItems: core.AlignCenter},
+					Children: []core.Node{
+						ui.Button{
+							Text:    "加载更早消息",
+							Variant: ui.ButtonSecondary,
+							Size:    ui.SizeSmall,
+							Busy:    app.IsLoadingMessages.Get,
+							OnPress: func() {
+								if c := app.SelectedChat.Get(); c != nil {
+									app.LoadMessages(c.ChatID, false)
+								}
+							},
+						},
+					},
+				}
+			},
+		},
+		core.Show{
+			When: func() bool { return app.MessageError.Get() != "" },
+			Then: func(cx *core.Scope) core.Node {
+				return core.Text{ContentFunc: app.MessageError.Get, Style: core.Style{FontSize: 12, Color: colors.Danger()}}
+			},
+		},
+		core.Each(app.Messages.Get, func(m models.MessageItem) string { return m.MessageID },
+			func(cx *core.Scope, item func() models.MessageItem, index func() int) core.Node {
+				return messageBubble(cx, app, item, index, currentUserID)
+			},
+		),
+	}
+
+	onMsgScroll := func(ev core.ScrollEvent) {
+		if !ev.Stale {
+			distFromBottom := ev.ContentSize.Height - ev.Size.Height - ev.Offset.Y
+			showMsgScrollBottom.Set(distFromBottom > scrollButtonThreshold)
+		}
+	}
+
 	return core.View{
 		Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
 		Children: []core.Node{
@@ -1056,57 +1243,25 @@ func chatDetailContent(
 					return core.View{
 						Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
 						Children: []core.Node{
-							ui.ScrollView{
-								Ref:          &msgScrollRef,
-								Style:        core.Style{FlexGrow: 1, FlexShrink: 1},
-								ContentStyle: core.Style{Padding: core.All(16), Gap: 4},
-								OnScroll: func(ev core.ScrollEvent) {
-									if !ev.Stale {
-										distFromBottom := ev.ContentSize.Height - ev.Size.Height - ev.Offset.Y
-										showMsgScrollBottom.Set(distFromBottom > scrollButtonThreshold)
-									}
-								},
+							core.Scroll{
+								Ref:      &msgScrollRef,
+								TestID:   "chat-message-scroll",
+								Style:    core.Style{FlexGrow: 1, FlexShrink: 1},
+								OnScroll: onMsgScroll,
 								Children: []core.Node{
-									core.Show{
-										When: app.HasMoreMessages.Get,
-										Then: func(cx *core.Scope) core.Node {
-											return core.View{
-												Style: core.Style{AlignItems: core.AlignCenter},
-												Children: []core.Node{
-													ui.Button{
-														Text:    "加载更早消息",
-														Variant: ui.ButtonSecondary,
-														Size:    ui.SizeSmall,
-														Busy:    app.IsLoadingMessages.Get,
-														OnPress: func() {
-															if c := app.SelectedChat.Get(); c != nil {
-																app.LoadMessages(c.ChatID, false)
-															}
-														},
-													},
-												},
-											}
-										},
+									core.View{
+										Style:    core.Style{Padding: contentPadding, Gap: 4},
+										Children: scrollChildren,
 									},
-									core.Show{
-										When: func() bool { return app.MessageError.Get() != "" },
-										Then: func(cx *core.Scope) core.Node {
-											return core.Text{ContentFunc: app.MessageError.Get, Style: core.Style{FontSize: 12, Color: colors.Danger()}}
-										},
-									},
-									core.Each(app.Messages.Get, func(m models.MessageItem) string { return m.MessageID },
-										func(cx *core.Scope, item func() models.MessageItem, index func() int) core.Node {
-											return messageBubble(cx, app, item, index, currentUserID)
-										},
-									),
 								},
 							},
-							floatingScrollButton(
+							floatingScrollButtonAt(
 								showMsgScrollBottom.Get,
 								app.InterfaceAnimationsEnabled,
 								lucide.ChevronDown,
 								"滚动到底部",
 								"btn-msg-list-scroll-bottom",
+								82,
 								func() {
 									msgScrollRef.ScrollToEnd(app.InterfaceAnimationsEnabled())
 								},
@@ -1115,9 +1270,6 @@ func chatDetailContent(
 					}
 				},
 			},
-
-			// Telegram-style Rich Composer Bar
-			telegramComposer(cx, app, setEmojiInserter),
 		},
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"io"
 	"mime"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 
@@ -332,6 +333,7 @@ func telegramComposer(
 	}
 
 	return core.View{
+		TestID:          "chat-composer",
 		OnFileDragEnter: func() { dragging.Set(true) },
 		OnFileDragLeave: func() { dragging.Set(false) },
 		OnFileDrop: func(uris []string) {
@@ -339,17 +341,41 @@ func telegramComposer(
 			handleFileURIs(uris)
 		},
 		StyleFunc: func() core.Style {
-			bg := colors.Surface()
-			borderColor := colors.Line()
-			if dragging.Get() {
-				bg = ui.Mix(bg, colors.Accent(), 0.08)
-				borderColor = colors.Accent()
+			cornerRadius := core.Points(999)
+			if app.ReplyingTo.Get() != nil || len(attachments.Get()) > 0 || toolbarOpen.Get() {
+				cornerRadius = 22
 			}
-			return core.Style{
-				Background:  bg,
-				Borders:     core.Edges{Top: 1},
-				BorderColor: borderColor,
+			style := core.Style{
+				Position:        core.Absolute,
+				Bottom:          core.Pt(12),
+				Left:            core.Pt(14),
+				Right:           core.Pt(14),
+				ZIndex:          3,
+				CornerRadius:    cornerRadius,
+				Borders:         core.All(1),
+				Overflow:        core.Hidden,
+				BorderColor:     app.Theme.Border(),
+				BackdropFilters: []core.Filter{core.Blur(16)},
+				Shadows: []core.BoxShadow{
+					{Offset: core.Point{Y: 2}, Blur: 12, Color: app.Theme.ShadowSubtle()},
+					{Offset: core.Point{Y: 6}, Blur: 20, Color: app.Theme.ShadowMedium()},
+				},
 			}
+			if runtime.GOOS == "darwin" {
+				style.GlassEffect = core.GlassRegular
+				if dragging.Get() {
+					style.Background = ui.Alpha(colors.Accent(), 0.12)
+					style.BorderColor = colors.Accent()
+				}
+			} else {
+				bg := app.Theme.GlassSurface()
+				if dragging.Get() {
+					bg = ui.Mix(bg, colors.Accent(), 0.08)
+					style.BorderColor = colors.Accent()
+				}
+				style.Background = bg
+			}
+			return style
 		},
 		Children: []core.Node{
 			// Reply indicator bar (TG-style)
