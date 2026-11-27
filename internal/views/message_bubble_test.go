@@ -192,3 +192,106 @@ func TestMessageBubbleTailAndGroupingUI(t *testing.T) {
 			selfBubbleLeft.Bounds().Origin.X, otherBubbleLeft.Bounds().Origin.X)
 	}
 }
+
+func TestMessageBubbleContextMenu(t *testing.T) {
+	base := time.Date(2026, 11, 27, 18, 30, 0, 0, time.Local)
+	var appState *state.AppState
+
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		appState = state.NewAppState(cx)
+		appState.SelectedChat.Set(&models.ChatItem{
+			ChatID:   "oc_group",
+			ChatMode: "group",
+			Name:     "Test Group",
+		})
+		appState.Messages.Set([]models.MessageItem{
+			testMessage("m1", "u1", "incoming message", base),
+			testMessage("m2", "self", "self message", base.Add(time.Minute)),
+		})
+
+		return core.View{
+			Style: core.Style{Width: core.Pt(420), Height: core.Pt(600), Gap: 4},
+			Children: []core.Node{
+				core.Each(appState.Messages.Get, func(m models.MessageItem) string { return m.MessageID },
+					func(cx *core.Scope, item func() models.MessageItem, index func() int) core.Node {
+						return messageBubble(cx, appState, item, index, func() string { return "self" })
+					},
+				),
+			},
+		}
+	})
+
+	// Bottom action buttons should no longer be visible on messages
+	if app.Exists("role:button 回复") || app.Exists("role:button 撤回") {
+		t.Fatalf("expected reply and recall buttons to be hidden from message bottom")
+	}
+
+	// Hovering incoming message shows top-right reply pill; hovering self message does not
+	if app.Exists("msg-hover-reply-m1") || app.Exists("msg-hover-reply-m2") {
+		t.Fatalf("expected hover reply pills to be hidden before hover")
+	}
+	app.Hover("msg-bubble-m1")
+	if !app.Exists("msg-hover-reply-m1") {
+		t.Fatalf("expected top-right reply pill when hovering incoming message")
+	}
+	replyPill := app.Find("msg-hover-reply-m1")
+	bubbleM1 := app.Find("msg-bubble-m1")
+	if replyPill.Bounds().Origin.Y >= bubbleM1.Bounds().Origin.Y ||
+		replyPill.Bounds().Origin.X+replyPill.Bounds().Size.Width <= bubbleM1.Bounds().Origin.X+bubbleM1.Bounds().Size.Width {
+		t.Fatalf("expected reply pill (%+v) to protrude at top-right corner of bubble (%+v)", replyPill.Bounds(), bubbleM1.Bounds())
+	}
+	app.Press("msg-hover-reply-m1")
+	if got := appState.ReplyingTo.Get(); got == nil || got.MessageID != "m1" {
+		t.Fatalf("expected ReplyingTo to be m1 after clicking hover reply, got %+v", got)
+	}
+	app.HoverOut()
+	if app.Exists("msg-hover-reply-m1") {
+		t.Fatalf("expected hover reply pill to hide on hover out")
+	}
+
+	app.Hover("msg-bubble-m2")
+	if app.Exists("msg-hover-reply-m2") {
+		t.Fatalf("expected no hover reply pill on self message")
+	}
+	app.HoverOut()
+
+	// Right-clicking incoming message opens context menu with reply & copy only
+	app.RightClick("msg-bubble-m1")
+	if !app.Exists("msg-menu-reply-m1") || !app.Exists("msg-menu-copy-m1") {
+		t.Fatalf("expected reply and copy menu items on right-click for incoming message")
+	}
+	if app.Exists("msg-menu-recall-m1") || app.Exists("msg-menu-delete-m1") {
+		t.Fatalf("expected no recall or delete menu items for incoming message")
+	}
+	app.Press("msg-menu-reply-m1")
+	if got := appState.ReplyingTo.Get(); got == nil || got.MessageID != "m1" {
+		t.Fatalf("expected ReplyingTo to be m1, got %+v", got)
+	}
+
+	// Right-clicking self message opens context menu with reply, copy, recall, and delete
+	app.RightClick("msg-bubble-m2")
+	if !app.Exists("msg-menu-reply-m2") || !app.Exists("msg-menu-copy-m2") {
+		t.Fatalf("expected reply and copy menu items on right-click for self message")
+	}
+	if !app.Exists("msg-menu-recall-m2") || !app.Exists("msg-menu-delete-m2") {
+		t.Fatalf("expected recall and delete menu items on right-click for self message")
+	}
+	app.Press("msg-menu-delete-m2")
+	if msgs := appState.Messages.Get(); len(msgs) != 1 || msgs[0].MessageID != "m1" {
+		t.Fatalf("expected m2 to be deleted from local messages, got %+v", msgs)
+	}
+
+	// Recalled message should not have a context menu or hover reply
+	msgs := append([]models.MessageItem(nil), appState.Messages.Get()...)
+	msgs[0].Deleted = true
+	appState.Messages.Set(msgs)
+	app.Settle()
+
+	if app.Exists("msg-context-menu-m1") {
+		t.Fatalf("expected context menu to be removed for recalled message")
+	}
+	app.Hover("msg-bubble-m1")
+	if app.Exists("msg-hover-reply-m1") {
+		t.Fatalf("expected no hover reply pill on recalled message")
+	}
+}

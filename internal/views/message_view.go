@@ -840,34 +840,112 @@ func messageBubble(
 		},
 	}
 
-	actionsNode := core.Show{
-		When: func() bool { return !item().Deleted },
-		Then: func(cx *core.Scope) core.Node {
-			return core.View{
-				Style: core.Style{Direction: core.Row, Gap: 6},
-				Children: []core.Node{
-					ui.Button{
-						Text:    "回复",
-						Variant: ui.ButtonGhost,
-						Size:    ui.SizeSmall,
-						OnPress: func() {
+	hovered := core.NewSignal(cx, false)
+
+	menuItems := []core.Node{
+		ui.MenuItem{
+			TestID: "msg-menu-reply-" + m.MessageID,
+			Text:   "回复",
+			Icon:   lucide.Reply,
+			OnSelect: func() {
+				v := item()
+				app.ReplyingTo.Set(&v)
+			},
+		},
+		ui.MenuItem{
+			TestID: "msg-menu-copy-" + m.MessageID,
+			Text:   "复制文本",
+			Icon:   lucide.Copy,
+			OnSelect: func() {
+				if text := item().ParseContent(); text != "" {
+					cx.SetClipboard(text)
+				}
+			},
+		},
+	}
+	if isSelf {
+		menuItems = append(menuItems,
+			ui.MenuItem{
+				TestID: "msg-menu-recall-" + m.MessageID,
+				Text:   "撤回",
+				Icon:   lucide.Undo2,
+				OnSelect: func() {
+					app.RecallMessage(item().MessageID)
+				},
+			},
+			ui.MenuItem{
+				TestID:  "msg-menu-delete-" + m.MessageID,
+				Text:    "删除",
+				Icon:    lucide.Trash,
+				Variant: ui.MenuItemDanger,
+				OnSelect: func() {
+					app.DeleteLocalMessage(item().MessageID)
+				},
+			},
+		)
+	}
+
+	bubbleWithReply := core.View{
+		TestID: "msg-hover-area-" + m.MessageID,
+		Style:  core.Style{Position: core.Relative},
+		OnMouseEnter: func(core.MouseEvent) {
+			hovered.Set(true)
+		},
+		OnMouseLeave: func(core.MouseEvent) {
+			hovered.Set(false)
+		},
+		Children: []core.Node{
+			bubbleNode,
+			core.Show{
+				When: func() bool { return !isSelf && !item().Deleted && hovered.Get() },
+				Then: func(cx *core.Scope) core.Node {
+					return core.View{
+						TestID:  "msg-hover-reply-" + m.MessageID,
+						NoFocus: true,
+						Style: core.Style{
+							Position:     core.Absolute,
+							Top:          core.Pt(-10),
+							Right:        core.Pt(-8),
+							CornerRadius: 12,
+							Padding:      core.Edges{Top: 3, Bottom: 3, Left: 8, Right: 8},
+							BorderWidth:  1,
+						},
+						StyleFunc: func() core.Style {
+							return core.Style{
+								Background:  app.Theme.Surface(),
+								BorderColor: app.Theme.Border(),
+							}
+						},
+						OnPress: func(core.PressEvent) {
 							v := item()
 							app.ReplyingTo.Set(&v)
 						},
-					},
-					core.Show{
-						When: func() bool { return isSelf },
-						Then: func(cx *core.Scope) core.Node {
-							return ui.Button{
-								Text:    "撤回",
-								Variant: ui.ButtonGhost,
-								Size:    ui.SizeSmall,
-								OnPress: func() { app.RecallMessage(item().MessageID) },
-							}
+						Children: []core.Node{
+							core.Text{
+								Content: "回复",
+								Style:   core.Style{FontSize: 11, FontWeight: core.FontWeightMedium},
+								StyleFunc: func() core.Style {
+									return core.Style{Color: app.Theme.Text()}
+								},
+							},
 						},
-					},
+					}
 				},
+			},
+		},
+	}
+
+	bubbleWithMenu := core.Show{
+		When: func() bool { return !item().Deleted },
+		Then: func(cx *core.Scope) core.Node {
+			return ui.ContextMenu{
+				TestID:   "msg-context-menu-" + m.MessageID,
+				Trigger:  bubbleWithReply,
+				Children: menuItems,
 			}
+		},
+		Else: func(cx *core.Scope) core.Node {
+			return bubbleNode
 		},
 	}
 
@@ -904,8 +982,7 @@ func messageBubble(
 				return core.Style{AlignItems: core.AlignStart}
 			},
 			Children: []core.Node{
-				bubbleNode,
-				actionsNode,
+				bubbleWithMenu,
 			},
 		},
 	}

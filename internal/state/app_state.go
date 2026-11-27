@@ -1875,6 +1875,25 @@ func (s *AppState) RecallMessage(messageID string) {
 	}()
 }
 
+// DeleteLocalMessage removes a message from the local message list.
+func (s *AppState) DeleteLocalMessage(messageID string) {
+	if messageID == "" {
+		return
+	}
+	msgs := s.Messages.Get()
+	filtered := make([]models.MessageItem, 0, len(msgs))
+	for _, m := range msgs {
+		if m.MessageID != messageID {
+			filtered = append(filtered, m)
+		}
+	}
+	s.Messages.Set(filtered)
+	if reply := s.ReplyingTo.Get(); reply != nil && reply.MessageID == messageID {
+		s.ReplyingTo.Set(nil)
+	}
+	s.Notify("已删除", "消息已从当前会话移除", ui.ToastSuccess)
+}
+
 // OpenChatByID opens an existing chat by chat_id and selects it.
 func (s *AppState) OpenChatByID(chatID string, onDone func(error)) {
 	chatID = strings.TrimSpace(chatID)
