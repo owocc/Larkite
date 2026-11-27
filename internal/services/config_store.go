@@ -17,9 +17,12 @@ const (
 	keyActiveAccountID  = "Larkite_ActiveAccountId"
 	keySecretPrefix     = "Larkite_AppSecret"
 	keyCredSecretPrefix = "Larkite_CredSecret"
-	keyP2PChatsPrefix   = "Larkite_P2PChats_"
-	keyChatCachePrefix  = "Larkite_ChatCache_"
-	keyMsgCachePrefix   = "Larkite_MsgCache_"
+	keyP2PChatsPrefix    = "Larkite_P2PChats_"
+	keyChatCachePrefix   = "Larkite_ChatCache_"
+	keyMsgCachePrefix    = "Larkite_MsgCache_"
+	keyActiveWallpaperID = "Larkite_ActiveWallpaperID"
+	keyCustomWallpapers  = "Larkite_CustomWallpapers"
+	keyWallpaperConfig   = "Larkite_WallpaperConfig"
 )
 
 // ChatCache persists the chat list, resolved member names, and last message previews.
@@ -73,6 +76,47 @@ func (s *ConfigStore) LoadThemeMode() ThemeMode {
 
 func (s *ConfigStore) SaveThemeMode(mode ThemeMode) {
 	_ = s.storage.SetItem(keyThemeMode, string(mode))
+}
+
+func (s *ConfigStore) LoadActiveWallpaperID() string {
+	v, _ := s.storage.GetItem(keyActiveWallpaperID)
+	return v
+}
+
+func (s *ConfigStore) SaveActiveWallpaperID(id string) {
+	if id == "" {
+		s.storage.RemoveItem(keyActiveWallpaperID)
+		return
+	}
+	_ = s.storage.SetItem(keyActiveWallpaperID, id)
+}
+
+func (s *ConfigStore) LoadCustomWallpapers() []models.WallpaperItem {
+	var items []models.WallpaperItem
+	if raw, ok := s.storage.GetItem(keyCustomWallpapers); ok && raw != "" {
+		_ = json.Unmarshal([]byte(raw), &items)
+	}
+	return items
+}
+
+func (s *ConfigStore) SaveCustomWallpapers(items []models.WallpaperItem) {
+	if b, err := json.Marshal(items); err == nil {
+		_ = s.storage.SetItem(keyCustomWallpapers, string(b))
+	}
+}
+
+func (s *ConfigStore) LoadWallpaperConfig() models.WallpaperConfig {
+	cfg := models.DefaultWallpaperConfig()
+	if raw, ok := s.storage.GetItem(keyWallpaperConfig); ok && raw != "" {
+		_ = json.Unmarshal([]byte(raw), &cfg)
+	}
+	return cfg.Clamp()
+}
+
+func (s *ConfigStore) SaveWallpaperConfig(cfg models.WallpaperConfig) {
+	if b, err := json.Marshal(cfg.Clamp()); err == nil {
+		_ = s.storage.SetItem(keyWallpaperConfig, string(b))
+	}
 }
 
 func (s *ConfigStore) LoadConfig() models.AppConfig {

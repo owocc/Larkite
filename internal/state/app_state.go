@@ -34,6 +34,9 @@ type AppState struct {
 	Accounts             *core.Signal[[]models.AccountSession]
 	ActiveAccountID      *core.Signal[string]
 	ThemeMode            *core.Signal[services.ThemeMode]
+	ActiveWallpaperID    *core.Signal[string]
+	CustomWallpapers     *core.Signal[[]models.WallpaperItem]
+	WallpaperConfig      *core.Signal[models.WallpaperConfig]
 	IsAddingAccount      *core.Signal[bool]
 	IsAuthenticating     *core.Signal[bool]
 	IsLocalServerRunning *core.Signal[bool]
@@ -83,6 +86,12 @@ type AppState struct {
 	resourceLoading map[string]bool
 	resourceErr     map[string]string
 
+	// Wallpaper asset cache
+	wallpaperMu           sync.RWMutex
+	wallpaperDataCache    map[string][]byte
+	wallpaperBlurredCache map[string][]byte
+	wallpaperSVGCache     map[string]cachedWallpaperSVG
+
 	oauthCancel context.CancelFunc
 }
 
@@ -100,6 +109,9 @@ func NewAppState(cx *core.Scope) *AppState {
 	netCfg := store.LoadNetworkConfig()
 	accounts, activeID := store.LoadAccounts()
 	themeMode := store.LoadThemeMode()
+	activeWallpaperID := store.LoadActiveWallpaperID()
+	customWallpapers := store.LoadCustomWallpapers()
+	wallpaperConfig := store.LoadWallpaperConfig()
 
 	// Backfill immutable CredentialID bindings for legacy accounts that only stored Config.AppID.
 	credsChanged := false
@@ -192,6 +204,9 @@ func NewAppState(cx *core.Scope) *AppState {
 		Accounts:             core.NewSignalFunc(cx, accounts, nil),
 		ActiveAccountID:      core.NewSignal(cx, activeID),
 		ThemeMode:            core.NewSignal(cx, themeMode),
+		ActiveWallpaperID:    core.NewSignal(cx, activeWallpaperID),
+		CustomWallpapers:     core.NewSignalFunc(cx, customWallpapers, nil),
+		WallpaperConfig:      core.NewSignal(cx, wallpaperConfig),
 		IsAddingAccount:      core.NewSignal(cx, false),
 		IsAuthenticating:     core.NewSignal(cx, false),
 		IsLocalServerRunning: core.NewSignal(cx, false),
@@ -229,6 +244,9 @@ func NewAppState(cx *core.Scope) *AppState {
 		resourceCache:        make(map[string][]byte),
 		resourceLoading:      make(map[string]bool),
 		resourceErr:          make(map[string]string),
+		wallpaperDataCache:    make(map[string][]byte),
+		wallpaperBlurredCache: make(map[string][]byte),
+		wallpaperSVGCache:     make(map[string]cachedWallpaperSVG),
 	}
 
 	s.ApplyTheme(themeMode)

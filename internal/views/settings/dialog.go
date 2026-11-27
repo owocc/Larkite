@@ -121,7 +121,15 @@ func Dialog(cx *core.Scope, app *state.AppState) core.Node {
 					core.Show{
 						When: func() bool { return router.Current().Page == pageAppearance },
 						Then: func(cx *core.Scope) core.Node {
-							return appearance.Page(cx, app)
+							return appearance.Page(cx, app, func() {
+								router.Push(pageWallpaperGallery, "选择背景", "")
+							})
+						},
+					},
+					core.Show{
+						When: func() bool { return router.Current().Page == pageWallpaperGallery },
+						Then: func(cx *core.Scope) core.Node {
+							return appearance.GalleryPage(cx, app, router.Pop)
 						},
 					},
 					core.Show{

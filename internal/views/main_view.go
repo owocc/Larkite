@@ -10,6 +10,7 @@ import (
 	"github.com/larkite/larkite/internal/models"
 	"github.com/larkite/larkite/internal/services"
 	"github.com/larkite/larkite/internal/state"
+	"github.com/larkite/larkite/internal/views/settings/appearance"
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
@@ -257,20 +258,45 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 					},
 				},
 				Content: []core.Node{
-					core.Show{
-						When: func() bool { return app.SelectedChat.Get() == nil },
-						Then: func(cx *core.Scope) core.Node {
-							return core.View{
-								Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 10, Padding: core.All(32)},
-								Children: []core.Node{
-									core.Icon{SVG: lucide.MessageSquare(), Style: core.Style{FontSize: 40, Color: colors.Muted()}},
-									core.Text{Content: "选择一个会话开始浏览与沟通", Style: core.Style{FontSize: 15, FontWeight: core.FontWeightMedium, Color: colors.Muted()}},
-									core.Text{Content: "支持群聊、私聊消息查看、发送、回复与撤回", Style: core.Style{FontSize: 12, Color: colors.Faint()}},
-								},
-							}
+					core.View{
+						Style: core.Style{
+							Position:      core.Absolute,
+							Top:           core.Pt(0),
+							Left:          core.Pt(0),
+							Right:         core.Pt(0),
+							Bottom:        core.Pt(0),
+							Overflow:      core.Hidden,
+							PointerEvents: core.PointerEventsNone,
 						},
-						Else: func(cx *core.Scope) core.Node {
-							return chatDetailContent(cx, app, currentUserID, func(fn func(string)) { insertEmoji = fn })
+						Children: []core.Node{
+							core.Dynamic(func(cx *core.Scope) core.Node {
+								wp := app.ActiveWallpaper()
+								if wp == nil {
+									return nil
+								}
+								return appearance.RenderWallpaperLayer(cx, app, *wp, false)
+							}),
+						},
+					},
+					core.View{
+						Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+						Children: []core.Node{
+							core.Show{
+								When: func() bool { return app.SelectedChat.Get() == nil },
+								Then: func(cx *core.Scope) core.Node {
+									return core.View{
+										Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 10, Padding: core.All(32)},
+										Children: []core.Node{
+											core.Icon{SVG: lucide.MessageSquare(), Style: core.Style{FontSize: 40, Color: colors.Muted()}},
+											core.Text{Content: "选择一个会话开始浏览与沟通", Style: core.Style{FontSize: 15, FontWeight: core.FontWeightMedium, Color: colors.Muted()}},
+											core.Text{Content: "支持群聊、私聊消息查看、发送、回复与撤回", Style: core.Style{FontSize: 12, Color: colors.Faint()}},
+										},
+									}
+								},
+								Else: func(cx *core.Scope) core.Node {
+									return chatDetailContent(cx, app, currentUserID, func(fn func(string)) { insertEmoji = fn })
+								},
+							},
 						},
 					},
 				},

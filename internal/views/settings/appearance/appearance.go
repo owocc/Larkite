@@ -1,10 +1,14 @@
 package appearance
 
 import (
+	"fmt"
+	"math"
+
 	"github.com/larkite/larkite/internal/services"
 	"github.com/larkite/larkite/internal/state"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
+	"github.com/nsgo-dev/nsgo/ui"
 )
 
 type themeOption struct {
@@ -32,7 +36,7 @@ func Label(mode services.ThemeMode) string {
 }
 
 // Page renders the Appearance & Theme settings subpage.
-func Page(cx *core.Scope, app *state.AppState) core.Node {
+func Page(cx *core.Scope, app *state.AppState, onOpenGallery func()) core.Node {
 	rows := make([]core.Node, 0, len(themeOptions))
 	for _, opt := range themeOptions {
 		o := opt
@@ -102,16 +106,259 @@ func Page(cx *core.Scope, app *state.AppState) core.Node {
 	}
 
 	return core.View{
-		Style: core.Style{Padding: core.All(18), Gap: 12},
+		Style: core.Style{Padding: core.All(18), Gap: 18},
 		Children: []core.Node{
-			core.Text{
-				Content:   "选择界面外观主题",
-				Style:     core.Style{FontSize: 12, FontWeight: core.FontWeightMedium},
-				StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
-			},
 			core.View{
-				Style:    core.Style{Gap: 8},
-				Children: rows,
+				Style: core.Style{Gap: 10},
+				Children: []core.Node{
+					core.Text{
+						Content:   "选择界面外观主题",
+						Style:     core.Style{FontSize: 12, FontWeight: core.FontWeightMedium},
+						StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
+					},
+					core.View{
+						Style:    core.Style{Gap: 8},
+						Children: rows,
+					},
+				},
+			},
+
+			// Chat Wallpaper Section
+			core.View{
+				Style: core.Style{Gap: 10},
+				Children: []core.Node{
+					core.View{
+						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifySpaceBetween},
+						Children: []core.Node{
+							core.Text{
+								Content:   "聊天背景",
+								Style:     core.Style{FontSize: 12, FontWeight: core.FontWeightMedium},
+								StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
+							},
+							core.Text{
+								ContentFunc: app.ActiveWallpaperLabel,
+								MaxLines:    1,
+								Style:       core.Style{FontSize: 12},
+								StyleFunc:   func() core.Style { return core.Style{Color: app.Theme.Accent()} },
+							},
+						},
+					},
+					core.View{
+						Style: core.Style{
+							Direction:    core.Row,
+							AlignItems:   core.AlignCenter,
+							Padding:      core.All(14),
+							CornerRadius: 10,
+							Gap:          14,
+							Borders:      core.All(1),
+						},
+						StyleFunc: func() core.Style {
+							return core.Style{
+								Background:  app.Theme.Inset(),
+								BorderColor: app.Theme.Line(),
+							}
+						},
+						Children: []core.Node{
+							// Thumbnail Preview
+							core.View{
+								Style: core.Style{
+									Width:        core.Pt(72),
+									Height:       core.Pt(96),
+									CornerRadius: 8,
+									Borders:      core.All(1),
+									Overflow:     core.Hidden,
+									AlignItems:   core.AlignCenter,
+									JustifyContent: core.JustifyCenter,
+									FlexShrink:   0,
+								},
+								StyleFunc: func() core.Style {
+									return core.Style{
+										Background:  app.Theme.Background(),
+										BorderColor: app.Theme.Line(),
+									}
+								},
+								Children: []core.Node{
+									core.Dynamic(func(cx *core.Scope) core.Node {
+										if wp := app.ActiveWallpaper(); wp != nil {
+											return RenderWallpaperLayer(cx, app, *wp, true)
+										}
+										return core.Icon{
+											SVG:       lucide.Image(),
+											Style:     core.Style{FontSize: 22},
+											StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Faint()} },
+										}
+									}),
+								},
+							},
+							// Actions: Choose from gallery / Choose from file / Reset
+							core.View{
+								Style: core.Style{FlexGrow: 1, FlexShrink: 1, Gap: 6},
+								Children: []core.Node{
+									wallpaperOptionRow(cx, app, lucide.Images, "从相册选择", "btn-wallpaper-gallery", func() {
+										if onOpenGallery != nil {
+											onOpenGallery()
+										}
+									}),
+									wallpaperOptionRow(cx, app, lucide.FolderOpen, "从文件选择", "btn-wallpaper-file", func() {
+										PickWallpaperFromFile(cx, app)
+									}),
+									core.Show{
+										When: func() bool { return app.ActiveWallpaperID.Get() != "" },
+										Then: func(cx *core.Scope) core.Node {
+											return ui.Button{
+												Text:    "恢复默认无背景",
+												Variant: ui.ButtonGhost,
+												Size:    ui.SizeSmall,
+												TestID:  "btn-wallpaper-clear",
+												OnPress: func() { app.SelectWallpaper("") },
+											}
+										},
+									},
+								},
+							},
+						},
+					},
+					// Opacity & Blur Controls
+					core.View{
+						Style: core.Style{
+							Padding:      core.All(14),
+							CornerRadius: 10,
+							Gap:          14,
+							Borders:      core.All(1),
+						},
+						StyleFunc: func() core.Style {
+							return core.Style{
+								Background:  app.Theme.Inset(),
+								BorderColor: app.Theme.Line(),
+							}
+						},
+						Children: []core.Node{
+							// Opacity Slider
+							core.View{
+								Style: core.Style{Gap: 8},
+								Children: []core.Node{
+									core.View{
+										Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifySpaceBetween},
+										Children: []core.Node{
+											core.Text{
+												Content:   "背景透明度",
+												Style:     core.Style{FontSize: 13, FontWeight: core.FontWeightMedium},
+												StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Text()} },
+											},
+											core.Text{
+												ContentFunc: func() string {
+													pct := int(math.Round(app.WallpaperConfig.Get().Opacity * 100))
+													return fmt.Sprintf("%d%%", pct)
+												},
+												Style:     core.Style{FontSize: 12},
+												StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Accent()} },
+											},
+										},
+									},
+									ui.Slider{
+										Min:    5,
+										Max:    100,
+										Step:   1,
+										Label:  "背景透明度",
+										TestID: "slider-wallpaper-opacity",
+										Value: func() float64 {
+											return math.Round(app.WallpaperConfig.Get().Opacity * 100)
+										},
+										OnChange: func(v float64) {
+											app.SetWallpaperOpacity(v / 100.0)
+										},
+									},
+								},
+							},
+							// Blur Switch
+							core.View{
+								Style: core.Style{
+									Direction:      core.Row,
+									AlignItems:     core.AlignCenter,
+									JustifyContent: core.JustifySpaceBetween,
+								},
+								Children: []core.Node{
+									core.View{
+										Style: core.Style{Gap: 2, FlexShrink: 1},
+										Children: []core.Node{
+											core.Text{
+												Content:   "模糊效果",
+												Style:     core.Style{FontSize: 13, FontWeight: core.FontWeightMedium},
+												StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Text()} },
+											},
+											core.Text{
+												Content:   "对聊天背景应用高斯模糊，使消息文字更清晰",
+												Style:     core.Style{FontSize: 11},
+												StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
+											},
+										},
+									},
+									ui.Switch{
+										Checked: func() bool { return app.WallpaperConfig.Get().Blur },
+										Size:    ui.SizeSmall,
+										Label:   "模糊效果",
+										TestID:  "switch-wallpaper-blur",
+										OnChange: func(on bool) {
+											app.SetWallpaperBlur(on)
+										},
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+	}
+}
+
+func wallpaperOptionRow(
+	cx *core.Scope,
+	app *state.AppState,
+	icon func() *core.SVG,
+	label string,
+	testID string,
+	onPress func(),
+) core.Node {
+	hovered := core.NewSignal(cx, false)
+	return core.View{
+		Role:   core.RoleButton,
+		TestID: testID,
+		OnMouseEnter: func(core.MouseEvent) {
+			hovered.Set(true)
+		},
+		OnMouseLeave: func(core.MouseEvent) {
+			hovered.Set(false)
+		},
+		OnPress: func(core.PressEvent) {
+			if onPress != nil {
+				onPress()
+			}
+		},
+		Style: core.Style{
+			Direction:    core.Row,
+			AlignItems:   core.AlignCenter,
+			Padding:      core.Symmetric(8, 10),
+			CornerRadius: 8,
+			Gap:          10,
+		},
+		StyleFunc: func() core.Style {
+			if hovered.Get() {
+				return core.Style{Background: app.Theme.Hover()}
+			}
+			return core.Style{}
+		},
+		Children: []core.Node{
+			core.Icon{
+				SVG:       icon(),
+				Style:     core.Style{FontSize: 16},
+				StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Accent()} },
+			},
+			core.Text{
+				Content:   label,
+				MaxLines:  1,
+				Style:     core.Style{FontSize: 13, FontWeight: core.FontWeightMedium},
+				StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Text()} },
 			},
 		},
 	}
