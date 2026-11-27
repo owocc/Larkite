@@ -13,6 +13,7 @@ import (
 	"github.com/larkite/larkite/internal/views/settings/appearance"
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/desktop"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/ui"
 )
@@ -118,49 +119,27 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 		return ""
 	}
 
-	return core.View{
-		Style: core.Style{FlexGrow: 1, FlexShrink: 1},
-		Children: []core.Node{
-			ui.SidebarShell{
-				DefaultWidth:      290,
-				MinWidth:          240,
-				MaxWidth:          400,
-				RightOpen: app.ShowInspector.Get,
-				OnRightOpenChange: func(open bool) {
-					if !open && app.RightPanelMode.Get() == "emoji" {
-						// Clicking "群组详情" while Emoji is open switches to details instead of closing.
-						app.RightPanelMode.Set("inspector")
-						app.ShowInspector.Set(true)
-						return
+	sidebarNodes := []core.Node{
+		// Search & Filter header (Telegram-style: hamburger menu button + search bar)
+		core.View{
+			StyleFunc: func() core.Style {
+				// Only macOS needs top space in the sidebar for window traffic lights;
+				// Windows and Linux pull the search bar right to the top edge.
+				topMargin := core.Points(0)
+				topPad := core.Points(0)
+				if runtime.GOOS != "darwin" {
+					if !app.InsetLayout() {
+						topMargin = -ui.ShellHeaderHeight(cx)
 					}
-					if open {
-						app.RightPanelMode.Set("inspector")
-					}
-					app.ShowInspector.Set(open)
-				},
-				RightToggleLabel: "群组详情",
-				RightDefaultWidth: 300,
-				RightMinWidth:     240,
-				RightMaxWidth:     420,
-				Sidebar: []core.Node{
-					// Search & Filter header (Telegram-style: hamburger menu button + search bar)
-					core.View{
-						StyleFunc: func() core.Style {
-							// Only macOS needs top space in the sidebar for window traffic lights;
-							// Windows and Linux pull the search bar right to the top edge.
-							topMargin := core.Points(0)
-							topPad := core.Points(0)
-							if runtime.GOOS != "darwin" {
-								topMargin = -ui.ShellHeaderHeight(cx)
-								topPad = 10
-							}
-							return core.Style{
-								Margin:  core.Edges{Top: topMargin},
-								Padding: core.Edges{Top: topPad, Left: 10, Right: 10, Bottom: 8},
-								Gap:     8,
-							}
-						},
-						Children: []core.Node{
+					topPad = 10
+				}
+				return core.Style{
+					Margin:  core.Edges{Top: topMargin},
+					Padding: core.Edges{Top: topPad, Left: 10, Right: 10, Bottom: 8},
+					Gap:     8,
+				}
+			},
+			Children: []core.Node{
 							core.View{
 								Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8},
 								Children: []core.Node{
@@ -186,6 +165,15 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 								Size:     ui.SizeSmall,
 								Value:    app.FilterMode.Get,
 								OnChange: app.FilterMode.Set,
+								Style: core.Style{
+									BackdropFilters: []core.Filter{core.Blur(16)},
+									GlassEffect:     core.GlassRegular,
+								},
+								IndicatorStyle: core.Style{
+									BackdropFilters:  []core.Filter{core.Blur(16)},
+									GlassEffect:      core.GlassRegular,
+									GlassInteractive: true,
+								},
 								Options: []ui.Option[models.ChatFilterMode]{
 									{Value: models.ChatFilterAll, Label: "全部"},
 									{Value: models.ChatFilterP2P, Label: "私聊"},
@@ -280,143 +268,347 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 							}
 						},
 					},
-				},
-				Header: []core.Node{
-					core.Show{
-						When: func() bool { return app.SelectedChat.Get() != nil },
-						Then: func(cx *core.Scope) core.Node {
-							return core.View{
-								Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10},
-								Children: []core.Node{
-									core.View{
-										Style: core.Style{Gap: 1},
-										Children: []core.Node{
-											core.Text{
-												ContentFunc: func() string {
-													if c := app.SelectedChat.Get(); c != nil {
-														return c.DisplayName(currentUserName(), currentUserID())
-													}
-													return "Larkite"
-												},
-												MaxLines: 1,
-												Style:    core.Style{FontSize: 14, FontWeight: core.FontWeightSemibold},
-											},
-											core.Text{
-												ContentFunc: func() string {
-													c := app.SelectedChat.Get()
-													if c == nil {
-														return ""
-													}
-													if total := app.ChatMemberTotal.Get(); total > 0 && !c.IsP2P() {
-														return fmt.Sprintf("%d 位成员", total)
-													}
-													return c.ModeDescription()
-												},
-												MaxLines: 1,
-												Style:    core.Style{FontSize: 11, Color: colors.Muted()},
-											},
-										},
+				}
+
+	headerNodes := []core.Node{
+		core.Show{
+			When: func() bool { return app.SelectedChat.Get() != nil },
+			Then: func(cx *core.Scope) core.Node {
+				return core.View{
+					Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10},
+					Children: []core.Node{
+						core.View{
+							Style: core.Style{Gap: 1},
+							Children: []core.Node{
+								core.Text{
+									ContentFunc: func() string {
+										if c := app.SelectedChat.Get(); c != nil {
+											return c.DisplayName(currentUserName(), currentUserID())
+										}
+										return "Larkite"
 									},
-									core.Show{
-										When: func() bool {
-											c := app.SelectedChat.Get()
-											return c != nil && c.External
-										},
-										Then: func(cx *core.Scope) core.Node {
-											return ui.Badge{Text: "外部", Variant: ui.BadgeWarn}
-										},
-									},
+									MaxLines: 1,
+									Style:    core.Style{FontSize: 14, FontWeight: core.FontWeightSemibold},
 								},
-							}
+								core.Text{
+									ContentFunc: func() string {
+										c := app.SelectedChat.Get()
+										if c == nil {
+											return ""
+										}
+										if total := app.ChatMemberTotal.Get(); total > 0 && !c.IsP2P() {
+											return fmt.Sprintf("%d 位成员", total)
+										}
+										return c.ModeDescription()
+									},
+									MaxLines: 1,
+									Style:    core.Style{FontSize: 11, Color: colors.Muted()},
+								},
+							},
 						},
-						Else: func(cx *core.Scope) core.Node {
-							return core.Text{Content: "Larkite", Style: core.Style{FontSize: 15, FontWeight: core.FontWeightSemibold}}
+						core.Show{
+							When: func() bool {
+								c := app.SelectedChat.Get()
+								return c != nil && c.External
+							},
+							Then: func(cx *core.Scope) core.Node {
+								return ui.Badge{Text: "外部", Variant: ui.BadgeWarn}
+							},
 						},
 					},
-				},
-				Actions: []core.Node{
-					core.Show{
-						When: func() bool { return app.SelectedChat.Get() != nil },
-						Then: func(cx *core.Scope) core.Node {
-							return ui.IconButton{
-								Icon:    lucide.RefreshCw,
-								Label:   "刷新消息",
-								Variant: ui.IconButtonGhost,
-								OnPress: func() {
-									if c := app.SelectedChat.Get(); c != nil {
-										app.LoadMessages(c.ChatID, true)
-									}
-								},
-							}
-						},
+				}
+			},
+			Else: func(cx *core.Scope) core.Node {
+				return core.Text{Content: "Larkite", Style: core.Style{FontSize: 15, FontWeight: core.FontWeightSemibold}}
+			},
+		},
+	}
+
+	actionsNodes := []core.Node{
+		core.Show{
+			When: func() bool { return app.SelectedChat.Get() != nil },
+			Then: func(cx *core.Scope) core.Node {
+				return ui.IconButton{
+					Icon:    lucide.RefreshCw,
+					Label:   "刷新消息",
+					Variant: ui.IconButtonGhost,
+					OnPress: func() {
+						if c := app.SelectedChat.Get(); c != nil {
+							app.LoadMessages(c.ChatID, true)
+						}
 					},
-				},
-				Content: []core.Node{
-					core.View{
-						Style: core.Style{
-							Position:      core.Absolute,
-							Top:           core.Pt(0),
-							Left:          core.Pt(0),
-							Right:         core.Pt(0),
-							Bottom:        core.Pt(0),
-							Overflow:      core.Hidden,
-							PointerEvents: core.PointerEventsNone,
-						},
+				}
+			},
+		},
+	}
+
+	wallpaperNode := core.View{
+		Style: core.Style{
+			Position:      core.Absolute,
+			Top:           core.Pt(0),
+			Left:          core.Pt(0),
+			Right:         core.Pt(0),
+			Bottom:        core.Pt(0),
+			Overflow:      core.Hidden,
+			PointerEvents: core.PointerEventsNone,
+		},
+		Children: []core.Node{
+			core.Dynamic(func(cx *core.Scope) core.Node {
+				wp := app.ActiveWallpaper()
+				if wp == nil {
+					return nil
+				}
+				return appearance.RenderWallpaperLayer(cx, app, *wp, false)
+			}),
+		},
+	}
+
+	chatBodyNode := core.View{
+		Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+		Children: []core.Node{
+			core.Show{
+				When: func() bool { return app.SelectedChat.Get() == nil },
+				Then: func(cx *core.Scope) core.Node {
+					return core.View{
+						Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 10, Padding: core.All(32)},
 						Children: []core.Node{
-							core.Dynamic(func(cx *core.Scope) core.Node {
-								wp := app.ActiveWallpaper()
-								if wp == nil {
-									return nil
+							core.Icon{SVG: lucide.MessageSquare(), Style: core.Style{FontSize: 40, Color: colors.Muted()}},
+							core.Text{Content: "选择一个会话开始浏览与沟通", Style: core.Style{FontSize: 15, FontWeight: core.FontWeightMedium, Color: colors.Muted()}},
+							core.Text{Content: "支持群聊、私聊消息查看、发送、回复与撤回", Style: core.Style{FontSize: 12, Color: colors.Faint()}},
+						},
+					}
+				},
+				Else: func(cx *core.Scope) core.Node {
+					return chatDetailContent(cx, app, currentUserID, func(fn func(string)) { insertEmoji = fn })
+				},
+			},
+		},
+	}
+
+	rightHeaderNodes := []core.Node{
+		core.Text{
+			ContentFunc: func() string {
+				if app.RightPanelMode.Get() == "emoji" {
+					return "表情"
+				}
+				return "会话详情"
+			},
+			Style: core.Style{FontSize: 14, FontWeight: core.FontWeightSemibold},
+		},
+	}
+
+	rightNodes := []core.Node{
+		core.Dynamic(func(cx *core.Scope) core.Node {
+			if app.RightPanelMode.Get() == "emoji" {
+				return telegramEmojiPanel(cx, func(glyph string) {
+					if insertEmoji != nil {
+						insertEmoji(glyph)
+					}
+				})
+			}
+			return inspectorPanel(cx, app, currentUserName, currentUserID)
+		}),
+	}
+
+	toggleRightPanel := func() {
+		open := !app.ShowInspector.Get()
+		if !open && app.RightPanelMode.Get() == "emoji" {
+			app.RightPanelMode.Set("inspector")
+			app.ShowInspector.Set(true)
+			return
+		}
+		if open {
+			app.RightPanelMode.Set("inspector")
+		}
+		app.ShowInspector.Set(open)
+	}
+
+	renderPlainShell := func() core.Node {
+		return ui.SidebarShell{
+			DefaultWidth:      290,
+			MinWidth:          240,
+			MaxWidth:          400,
+			RightOpen:         app.ShowInspector.Get,
+			OnRightOpenChange: func(open bool) {
+				if !open && app.RightPanelMode.Get() == "emoji" {
+					app.RightPanelMode.Set("inspector")
+					app.ShowInspector.Set(true)
+					return
+				}
+				if open {
+					app.RightPanelMode.Set("inspector")
+				}
+				app.ShowInspector.Set(open)
+			},
+			RightToggleLabel:  "群组详情",
+			RightDefaultWidth: 300,
+			RightMinWidth:     240,
+			RightMaxWidth:     420,
+			Sidebar:           sidebarNodes,
+			Header:            headerNodes,
+			Actions:           actionsNodes,
+			Content:           []core.Node{wallpaperNode, chatBodyNode},
+			RightHeader:       rightHeaderNodes,
+			Right:             rightNodes,
+		}
+	}
+
+	renderInsetShell := func() core.Node {
+		const insetMargin core.Points = 8
+		const sidebarWidth core.Points = 290
+		insetSidebarChildren := make([]core.Node, 0, len(sidebarNodes)+1)
+		if runtime.GOOS == "darwin" {
+			insetSidebarChildren = append(insetSidebarChildren, core.View{
+				Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOn},
+				StyleFunc: func() core.Style {
+					return core.Style{
+						Height:     core.Pt(max(0, ui.ShellHeaderHeight(cx)-insetMargin)),
+						FlexShrink: 0,
+					}
+				},
+			})
+		}
+		insetSidebarChildren = append(insetSidebarChildren, sidebarNodes...)
+
+		return core.View{
+			Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Overflow: core.Hidden},
+			Children: []core.Node{
+				wallpaperNode,
+				core.View{
+					Style: core.Style{
+						Direction:  core.Row,
+						FlexGrow:   1,
+						FlexShrink: 1,
+						MinHeight:  core.Pt(0),
+						Margin:     core.Edges{Left: sidebarWidth + insetMargin},
+					},
+					Children: []core.Node{
+						core.View{
+							Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), MinHeight: core.Pt(0)},
+							Children: []core.Node{
+								core.View{
+									Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOn},
+									Style: core.Style{
+										Direction:      core.Row,
+										AlignItems:     core.AlignCenter,
+										JustifyContent: core.JustifySpaceBetween,
+										Height:         core.Pt(ui.ShellHeaderHeight(cx)),
+										Padding:        core.Symmetric(0, 14),
+										Gap:            8,
+									},
+									Children: []core.Node{
+										core.View{
+											Style:    core.Style{Direction: core.Row, AlignItems: core.AlignCenter, FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)},
+											Children: headerNodes,
+										},
+										core.View{
+											Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6},
+											Children: append(append([]core.Node{}, actionsNodes...), ui.IconButton{
+												Icon:    lucide.PanelRight,
+												Label:   "群组详情",
+												Variant: ui.IconButtonGhost,
+												OnPress: toggleRightPanel,
+											}),
+										},
+									},
+								},
+								chatBodyNode,
+							},
+						},
+						core.Show{
+							When: app.ShowInspector.Get,
+							Then: func(cx *core.Scope) core.Node {
+								return core.View{
+									Style: core.Style{
+										Width:           core.Pt(300),
+										Margin:          core.Edges{Top: insetMargin, Right: insetMargin, Bottom: insetMargin},
+										CornerRadius:    14,
+										Borders:         core.All(1),
+										Overflow:        core.Hidden,
+										BackdropFilters: []core.Filter{core.Blur(24)},
+										GlassEffect:     core.GlassRegular,
+									},
+									StyleFunc: func() core.Style {
+										return core.Style{
+											Background:  ui.Alpha(app.Theme.Surface(), 0.78),
+											BorderColor: app.Theme.Border(),
+										}
+									},
+									Children: []core.Node{
+										core.View{
+											Style: core.Style{
+												Direction:      core.Row,
+												AlignItems:     core.AlignCenter,
+												JustifyContent: core.JustifySpaceBetween,
+												Height:         core.Pt(44),
+												Padding:        core.Symmetric(0, 14),
+												Borders:        core.Edges{Bottom: 1},
+											},
+											StyleFunc: func() core.Style { return core.Style{BorderColor: app.Theme.Line()} },
+											Children:  rightHeaderNodes,
+										},
+										core.View{
+											Style:    core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+											Children: rightNodes,
+										},
+									},
 								}
-								return appearance.RenderWallpaperLayer(cx, app, *wp, false)
-							}),
-						},
-					},
-					core.View{
-						Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
-						Children: []core.Node{
-							core.Show{
-								When: func() bool { return app.SelectedChat.Get() == nil },
-								Then: func(cx *core.Scope) core.Node {
-									return core.View{
-										Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 10, Padding: core.All(32)},
-										Children: []core.Node{
-											core.Icon{SVG: lucide.MessageSquare(), Style: core.Style{FontSize: 40, Color: colors.Muted()}},
-											core.Text{Content: "选择一个会话开始浏览与沟通", Style: core.Style{FontSize: 15, FontWeight: core.FontWeightMedium, Color: colors.Muted()}},
-											core.Text{Content: "支持群聊、私聊消息查看、发送、回复与撤回", Style: core.Style{FontSize: 12, Color: colors.Faint()}},
-										},
-									}
-								},
-								Else: func(cx *core.Scope) core.Node {
-									return chatDetailContent(cx, app, currentUserID, func(fn func(string)) { insertEmoji = fn })
-								},
 							},
 						},
 					},
 				},
-				RightHeader: []core.Node{
-					core.Text{
-						ContentFunc: func() string {
-							if app.RightPanelMode.Get() == "emoji" {
-								return "表情"
-							}
-							return "会话详情"
+				// Floating inset sidebar card
+				core.View{
+					TestID: "inset-sidebar-card",
+					Style: core.Style{
+						Position:        core.Absolute,
+						Top:             core.Pt(insetMargin),
+						Left:            core.Pt(insetMargin),
+						Bottom:          core.Pt(insetMargin),
+						Width:           core.Pt(sidebarWidth),
+						CornerRadius:    14,
+						Borders:         core.All(1),
+						Overflow:        core.Hidden,
+						BackdropFilters: []core.Filter{core.Blur(24)},
+						GlassEffect:     core.GlassRegular,
+						Shadows: []core.BoxShadow{
+							{Offset: core.Point{Y: 2}, Blur: 8, Color: core.RGBA(0x000000, 0.08)},
+							{Offset: core.Point{Y: 8}, Blur: 24, Color: core.RGBA(0x000000, 0.12)},
 						},
-						Style: core.Style{FontSize: 14, FontWeight: core.FontWeightSemibold},
 					},
-				},
-				Right: []core.Node{
-					core.Dynamic(func(cx *core.Scope) core.Node {
-						if app.RightPanelMode.Get() == "emoji" {
-							return telegramEmojiPanel(cx, func(glyph string) {
-								if insertEmoji != nil {
-									insertEmoji(glyph)
-								}
-							})
+					StyleFunc: func() core.Style {
+						return core.Style{
+							Background:  ui.Alpha(app.Theme.Surface(), 0.78),
+							BorderColor: app.Theme.Border(),
 						}
-						return inspectorPanel(cx, app, currentUserName, currentUserID)
-					}),
+					},
+					Children: insetSidebarChildren,
 				},
+			},
+		}
+	}
+
+	if desktop.IsAvailable(cx) {
+		cx.Effect(func() {
+			desktop.SetTitleBar(cx, desktop.TitleBarHidden, ui.HeaderHeight)
+			if app.InsetLayout() {
+				desktop.SetWindowControls(cx, desktop.WindowControls{Offset: core.Point{X: 8, Y: 8}})
+			} else {
+				desktop.SetWindowControls(cx, desktop.WindowControls{})
+			}
+		})
+		cx.Cleanup(func() {
+			desktop.SetWindowControls(cx, desktop.WindowControls{})
+		})
+	}
+
+	return core.View{
+		Style: core.Style{FlexGrow: 1, FlexShrink: 1},
+		Children: []core.Node{
+			core.Show{
+				When: app.InsetLayout,
+				Then: func(*core.Scope) core.Node { return renderInsetShell() },
+				Else: func(*core.Scope) core.Node { return renderPlainShell() },
 			},
 
 			// Telegram-style Left Menu Drawer
@@ -581,6 +773,7 @@ func telegramMenuDrawer(
 											ui.Switch{
 												Checked: app.IsDark,
 												Size:    ui.SizeSmall,
+												Variant: ui.SwitchSystem,
 												Label:   "深色模式",
 												OnChange: func(on bool) {
 													if on {

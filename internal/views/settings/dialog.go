@@ -39,16 +39,18 @@ func Dialog(cx *core.Scope, app *state.AppState) core.Node {
 		Label:  "设置",
 		TestID: "settings-dialog",
 		Style: core.Style{
-			Width:        core.Pt(420),
-			MaxWidth:     core.Pct(92),
-			Height:       core.Pt(560),
-			MaxHeight:    core.Pct(85),
-			CornerRadius: 12,
-			Borders:      core.All(1),
+			Width:           core.Pt(420),
+			MaxWidth:        core.Pct(92),
+			Height:          core.Pt(560),
+			MaxHeight:       core.Pct(85),
+			CornerRadius:    12,
+			Borders:         core.All(1),
+			BackdropFilters: []core.Filter{core.Blur(24)},
+			GlassEffect:     core.GlassRegular,
 		},
 		StyleFunc: func() core.Style {
 			return core.Style{
-				Background:  app.Theme.Surface(),
+				Background:  ui.Alpha(app.Theme.Surface(), 0.78),
 				BorderColor: app.Theme.Border(),
 			}
 		},
@@ -64,7 +66,7 @@ func Dialog(cx *core.Scope, app *state.AppState) core.Node {
 				},
 				StyleFunc: func() core.Style {
 					return core.Style{
-						Background:  app.Theme.Surface(),
+						Background:  ui.Alpha(app.Theme.Surface(), 0.65),
 						BorderColor: app.Theme.Line(),
 					}
 				},
@@ -344,6 +346,7 @@ func rootMenu(cx *core.Scope, app *state.AppState, router *Router, onClose func(
 					ui.Switch{
 						Checked: app.IsDark,
 						Size:    ui.SizeSmall,
+						Variant: ui.SwitchSystem,
 						Label:   "深色模式",
 						OnChange: func(on bool) {
 							if on {

@@ -124,6 +124,62 @@ func Page(cx *core.Scope, app *state.AppState, onOpenGallery func()) core.Node {
 				},
 			},
 
+			// Window Layout Section
+			core.View{
+				Style: core.Style{Gap: 10},
+				Children: []core.Node{
+					core.Text{
+						Content:   "窗口布局",
+						Style:     core.Style{FontSize: 12, FontWeight: core.FontWeightMedium},
+						StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
+					},
+					core.View{
+						Style: core.Style{
+							Direction:      core.Row,
+							AlignItems:     core.AlignCenter,
+							JustifyContent: core.JustifySpaceBetween,
+							Padding:        core.All(14),
+							CornerRadius:   10,
+							Gap:            12,
+							Borders:        core.All(1),
+						},
+						StyleFunc: func() core.Style {
+							return core.Style{
+								Background:  app.Theme.Inset(),
+								BorderColor: app.Theme.Line(),
+							}
+						},
+						Children: []core.Node{
+							core.View{
+								Style: core.Style{Gap: 2, FlexShrink: 1},
+								Children: []core.Node{
+									core.Text{
+										Content:   "内嵌卡片布局 (Inset)",
+										Style:     core.Style{FontSize: 13, FontWeight: core.FontWeightMedium},
+										StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Text()} },
+									},
+									core.Text{
+										Content:   "将侧边栏显示为带圆角与边距的悬浮玻璃卡片",
+										Style:     core.Style{FontSize: 11},
+										StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
+									},
+								},
+							},
+							ui.Switch{
+								Checked: app.InsetLayout,
+								Size:    ui.SizeSmall,
+								Variant: ui.SwitchSystem,
+								Label:   "内嵌卡片布局",
+								TestID:  "switch-layout-inset",
+								OnChange: func(on bool) {
+									app.SetInsetLayout(on)
+								},
+							},
+						},
+					},
+				},
+			},
+
 			// Chat Style Section
 			core.View{
 				Style: core.Style{Gap: 10},
@@ -173,6 +229,7 @@ func Page(cx *core.Scope, app *state.AppState, onOpenGallery func()) core.Node {
 									ui.Switch{
 										Checked: app.ShowChatAvatar,
 										Size:    ui.SizeSmall,
+										Variant: ui.SwitchSystem,
 										Label:   "显示头像",
 										TestID:  "switch-chat-show-avatar",
 										OnChange: func(on bool) {
@@ -386,6 +443,7 @@ func Page(cx *core.Scope, app *state.AppState, onOpenGallery func()) core.Node {
 									ui.Switch{
 										Checked: func() bool { return app.WallpaperConfig.Get().Blur },
 										Size:    ui.SizeSmall,
+										Variant: ui.SwitchSystem,
 										Label:   "模糊效果",
 										TestID:  "switch-wallpaper-blur",
 										OnChange: func(on bool) {

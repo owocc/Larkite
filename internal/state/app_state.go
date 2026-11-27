@@ -341,6 +341,19 @@ func (s *AppState) ChatMessageAlignment() models.MessageAlignment {
 	return s.ChatStyleConfig.Get().Normalize().MessageAlignment
 }
 
+// SetInsetLayout updates and persists whether the main workspace uses SidebarShellInset.
+func (s *AppState) SetInsetLayout(inset bool) {
+	cfg := s.ChatStyleConfig.Get()
+	cfg.InsetLayout = inset
+	s.ChatStyleConfig.Set(cfg)
+	s.Store.SaveChatStyleConfig(cfg)
+}
+
+// InsetLayout reports whether the main workspace uses SidebarShellInset.
+func (s *AppState) InsetLayout() bool {
+	return s.ChatStyleConfig.Get().InsetLayout
+}
+
 // UpdateDeveloperConfig updates and persists developer mode settings.
 func (s *AppState) UpdateDeveloperConfig(cfg models.DeveloperConfig) {
 	s.DeveloperConfig.Set(cfg)

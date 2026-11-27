@@ -129,6 +129,7 @@ func toggleRow(
 			ui.Switch{
 				Checked:  checked,
 				OnChange: onChange,
+				Variant:  ui.SwitchSystem,
 				Label:    title,
 				TestID:   testID,
 			},

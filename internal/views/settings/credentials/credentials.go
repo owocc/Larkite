@@ -305,6 +305,7 @@ func EditPage(cx *core.Scope, app *state.AppState, credID string, onBack func())
 					ui.Switch{
 						Checked:  draftDefault.Get,
 						Size:     ui.SizeSmall,
+						Variant:  ui.SwitchSystem,
 						Label:    "设为默认凭证",
 						OnChange: draftDefault.Set,
 					},

@@ -65,4 +65,19 @@ func TestAppearanceChatStyleShowAvatarSwitch(t *testing.T) {
 	if got := appState.ChatMessageAlignment(); got != models.MessageAlignmentLeftRight {
 		t.Fatalf("expected ChatMessageAlignment to become left_right, got %q", got)
 	}
+
+	if appState.InsetLayout() {
+		t.Fatalf("expected InsetLayout to default to false")
+	}
+	if !app.Exists("switch-layout-inset") {
+		t.Fatalf("expected switch-layout-inset to exist")
+	}
+	app.Press("switch-layout-inset")
+	app.Settle()
+	if !appState.InsetLayout() {
+		t.Fatalf("expected InsetLayout to become true after pressing switch")
+	}
+	if got := appState.Store.LoadChatStyleConfig().InsetLayout; !got {
+		t.Fatalf("expected persisted InsetLayout to be true")
+	}
 }
