@@ -95,15 +95,6 @@ func Page(cx *core.Scope, app *state.AppState, onOpenGallery func()) core.Node {
 							listDivider(app),
 							switchSettingRow(
 								app,
-								"显示头像",
-								"在对话消息旁显示发送者头像",
-								app.ShowChatAvatar,
-								"switch-chat-show-avatar",
-								app.SetShowChatAvatar,
-							),
-							listDivider(app),
-							switchSettingRow(
-								app,
 								"内嵌卡片布局 (Inset)",
 								"将侧边栏显示为带圆角与边距的悬浮卡片",
 								app.InsetLayout,
@@ -414,7 +405,6 @@ func previewMessageRow(
 	return components.MessageRow(cx, components.MessageRowProps{
 		Theme:         app.Theme,
 		BubbleMode:    app.BubbleMode,
-		ShowAvatar:    app.ShowChatAvatar,
 		IsSelf:        isSelf,
 		SenderName:    senderName,
 		TimeText:      timeText,

@@ -81,6 +81,18 @@ func messageBubbleContent(
 			}
 			return messagePostNode(cx, app, m.MessageID, parsed, onAccent, textCol, colors)
 
+		case "interactive":
+			card := m.ParseInteractiveContent()
+			if card == nil {
+				return core.Text{
+					Content:    m.ParseContent(),
+					Selectable: core.SelectableOn,
+					Style:      core.Style{FontSize: 13},
+					StyleFunc:  func() core.Style { return core.Style{Color: textCol()} },
+				}
+			}
+			return messageInteractiveCard(cx, app, m.MessageID, card, onAccent, textCol, colors)
+
 		default:
 			txt := m.ParseContent()
 			firstURL := services.ExtractFirstURL(txt)
@@ -140,6 +152,152 @@ func messagePostNode(
 		})
 	}
 
+	children = append(children, renderPostRows(cx, app, messageID, post.Rows, onAccent, textCol)...)
+
+	for _, att := range post.Files {
+		name := att.FileName
+		if name == "" {
+			if att.IsFolder {
+				name = "文件夹"
+			} else {
+				name = "附件文件"
+			}
+		}
+		children = append(children, messageFileCard(cx, app, messageID, att.FileKey, name, att.IsFolder, onAccent, textCol))
+	}
+
+	if len(children) == 0 {
+		return core.Text{
+			Content:   "[富文本消息]",
+			Style:     core.Style{FontSize: 13},
+			StyleFunc: func() core.Style { return core.Style{Color: textCol()} },
+		}
+	}
+	return core.View{
+		Style:    core.Style{Gap: 6},
+		Children: children,
+	}
+}
+
+func messageInteractiveCard(
+	cx *core.Scope,
+	app *state.AppState,
+	messageID string,
+	card *models.ParsedInteractive,
+	onAccent func() bool,
+	textCol func() core.Color,
+	colors ui.Colors,
+) core.Node {
+	cardTextCol := func() core.Color {
+		if onAccent() {
+			return textCol()
+		}
+		return app.Theme.Text()
+	}
+
+	var cardChildren []core.Node
+	if card.Title != "" {
+		cardChildren = append(cardChildren, core.View{
+			TestID: "msg-card-header-" + messageID,
+			Style: core.Style{
+				Padding: core.Symmetric(8, 12),
+				Borders: core.Edges{Bottom: 1},
+			},
+			StyleFunc: func() core.Style {
+				if onAccent() {
+					tc := textCol()
+					return core.Style{
+						Background:   ui.Alpha(tc, 0.14),
+						BorderColors: core.EdgeColors{Bottom: ui.Alpha(tc, 0.2)},
+					}
+				}
+				return core.Style{
+					Background:   app.Theme.AccentTint(),
+					BorderColors: core.EdgeColors{Bottom: colors.Border()},
+				}
+			},
+			Children: []core.Node{
+				core.Text{
+					TestID:     "msg-card-title-" + messageID,
+					Content:    card.Title,
+					Selectable: core.SelectableOn,
+					Style:      core.Style{FontSize: 13, FontWeight: core.FontWeightSemibold},
+					StyleFunc: func() core.Style {
+						if onAccent() {
+							return core.Style{Color: textCol()}
+						}
+						return core.Style{Color: app.Theme.Accent()}
+					},
+				},
+			},
+		})
+	}
+
+	bodyChildren := renderPostRows(cx, app, messageID, card.Rows, onAccent, cardTextCol)
+	if len(card.Actions) > 0 {
+		var actionButtons []core.Node
+		for _, act := range card.Actions {
+			a := act
+			actionButtons = append(actionButtons, ui.Button{
+				Text:    a.Text,
+				Variant: ui.ButtonSecondary,
+				Size:    ui.SizeSmall,
+				OnPress: func() {
+					if a.URL != "" {
+						cx.OpenURL(a.URL, nil)
+					}
+				},
+			})
+		}
+		bodyChildren = append(bodyChildren, core.View{
+			Style:    core.Style{Direction: core.Row, Wrap: core.Wrap, Gap: 6, Margin: core.Edges{Top: 4}},
+			Children: actionButtons,
+		})
+	}
+
+	if len(bodyChildren) > 0 {
+		cardChildren = append(cardChildren, core.View{
+			TestID:   "msg-card-body-" + messageID,
+			Style:    core.Style{Padding: core.Symmetric(8, 12), Gap: 4},
+			Children: bodyChildren,
+		})
+	}
+
+	return core.View{
+		TestID: "msg-card-" + messageID,
+		Style: core.Style{
+			MinWidth:     core.Pt(220),
+			MaxWidth:     core.Pt(380),
+			CornerRadius: 10,
+			BorderWidth:  1,
+			Overflow:     core.Hidden,
+		},
+		StyleFunc: func() core.Style {
+			if onAccent() {
+				tc := textCol()
+				return core.Style{
+					Background:  ui.Alpha(tc, 0.1),
+					BorderColor: ui.Alpha(tc, 0.25),
+				}
+			}
+			return core.Style{
+				Background:  colors.Surface(),
+				BorderColor: colors.Border(),
+			}
+		},
+		Children: cardChildren,
+	}
+}
+
+func renderPostRows(
+	cx *core.Scope,
+	app *state.AppState,
+	messageID string,
+	rows [][]models.PostElement,
+	onAccent func() bool,
+	textCol func() core.Color,
+) []core.Node {
+	var children []core.Node
 	var pendingBlocks []textview.Block
 	flushBlocks := func() {
 		if len(pendingBlocks) == 0 {
@@ -156,7 +314,7 @@ func messagePostNode(
 		pendingBlocks = nil
 	}
 
-	for _, row := range post.Rows {
+	for _, row := range rows {
 		if len(row) == 1 && row[0].Tag == "md" {
 			flushBlocks()
 			mdDoc := textview.Parse(row[0].Text)
@@ -182,59 +340,50 @@ func messagePostNode(
 		}
 
 		var inlines []textview.Inline
+		flushParagraph := func() {
+			if len(inlines) > 0 {
+				pendingBlocks = append(pendingBlocks, textview.Paragraph{Content: inlines})
+				inlines = nil
+			}
+		}
+
 		for _, elem := range row {
 			switch elem.Tag {
 			case "img":
-				if len(inlines) > 0 {
-					pendingBlocks = append(pendingBlocks, textview.Paragraph{Content: inlines})
-					inlines = nil
-				}
+				flushParagraph()
 				flushBlocks()
 				if elem.ImageKey != "" {
 					children = append(children, messageImageNode(cx, app, messageID, elem.ImageKey, onAccent(), textCol))
 				}
 			case "media":
-				if len(inlines) > 0 {
-					pendingBlocks = append(pendingBlocks, textview.Paragraph{Content: inlines})
-					inlines = nil
-				}
+				flushParagraph()
 				flushBlocks()
 				if elem.FileKey != "" {
 					children = append(children, messageFileCard(cx, app, messageID, elem.FileKey, "视频文件", false, onAccent, textCol))
+				}
+			case "text":
+				lines := strings.Split(elem.Text, "\n")
+				for i, line := range lines {
+					if i > 0 {
+						flushParagraph()
+					}
+					if line != "" {
+						part := elem
+						part.Text = line
+						inlines = append(inlines, postElemToInlines(part)...)
+					} else if i > 0 && i < len(lines)-1 {
+						// Preserve explicit blank lines (e.g. "\n\n") as spacing
+						pendingBlocks = append(pendingBlocks, textview.Paragraph{Content: textWithFluentEmojis(" ")})
+					}
 				}
 			default:
 				inlines = append(inlines, postElemToInlines(elem)...)
 			}
 		}
-		if len(inlines) > 0 {
-			pendingBlocks = append(pendingBlocks, textview.Paragraph{Content: inlines})
-		}
+		flushParagraph()
 	}
 	flushBlocks()
-
-	for _, att := range post.Files {
-		name := att.FileName
-		if name == "" {
-			if att.IsFolder {
-				name = "文件夹"
-			} else {
-				name = "附件文件"
-			}
-		}
-		children = append(children, messageFileCard(cx, app, messageID, att.FileKey, name, att.IsFolder, onAccent, textCol))
-	}
-
-	if len(children) == 0 {
-		return core.Text{
-			Content:   "[富文本消息]",
-			Style:     core.Style{FontSize: 13},
-			StyleFunc: func() core.Style { return core.Style{Color: textCol()} },
-		}
-	}
-	return core.View{
-		Style:    core.Style{Gap: 6},
-		Children: children,
-	}
+	return children
 }
 
 func postElemToInlines(elem models.PostElement) []textview.Inline {
@@ -1087,10 +1236,13 @@ func messageBubble(
 		}
 	}
 
+	isCard := m.MsgType == "interactive" && m.ParseInteractiveContent() != nil
+
 	return components.MessageRow(cx, components.MessageRowProps{
 		Theme:            app.Theme,
 		BubbleMode:       app.BubbleMode,
-		ShowAvatar:       app.ShowChatAvatar,
+		NoBubble:         isCard,
+		ShowAvatar:       isGroupChat,
 		IsSelf:           isSelf,
 		IsGroupChat:      isGroupChat,
 		ClusterPos:       posMemo.Get,

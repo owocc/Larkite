@@ -322,19 +322,6 @@ func (s *AppState) ChatAnimationsEnabled() bool {
 	return s.PowerSavingConfig.Get().ChatAnimations
 }
 
-// SetShowChatAvatar updates and persists whether avatars are shown in chat messages.
-func (s *AppState) SetShowChatAvatar(show bool) {
-	cfg := s.ChatStyleConfig.Get()
-	cfg.ShowAvatar = show
-	s.ChatStyleConfig.Set(cfg)
-	s.Store.SaveChatStyleConfig(cfg)
-}
-
-// ShowChatAvatar reports whether avatars are shown in chat messages.
-func (s *AppState) ShowChatAvatar() bool {
-	return s.ChatStyleConfig.Get().ShowAvatar
-}
-
 // SetChatMessageAlignment updates and persists the chat message alignment mode.
 func (s *AppState) SetChatMessageAlignment(align models.MessageAlignment) {
 	cfg := s.ChatStyleConfig.Get()

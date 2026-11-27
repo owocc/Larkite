@@ -13,6 +13,7 @@ type MessageRowProps struct {
 
 	// Reactive layout and grouping flags.
 	BubbleMode       func() bool
+	NoBubble         bool
 	ShowAvatar       func() bool
 	IsSelf           bool
 	IsGroupChat      func() bool
@@ -138,15 +139,15 @@ func renderBubbleMessageRow(
 	wrap func(*core.Scope, core.Node) core.Node,
 ) core.Node {
 	hasTail := func() bool { return clusterPos().HasTail() }
-	onAccent := func() bool { return p.IsSelf }
+	onAccent := func() bool { return p.IsSelf && !p.NoBubble }
 	textCol := func() core.Color {
-		if p.IsSelf {
+		if onAccent() {
 			return p.Theme.OnAccent()
 		}
 		return p.Theme.Text()
 	}
 	timeCol := func() core.Color {
-		if p.IsSelf {
+		if onAccent() {
 			return ui.Alpha(p.Theme.OnAccent(), 0.72)
 		}
 		return p.Theme.Faint()
@@ -190,45 +191,54 @@ func renderBubbleMessageRow(
 		},
 	})
 
-	bubbleNode := core.View{
-		TestID: p.ContentTestID,
-		Style:  core.Style{Position: core.Relative, MaxWidth: core.Pct(100), MinWidth: core.Pt(0)},
-		Children: []core.Node{
-			core.Canvas{
-				TestID: p.ShapeTestID,
-				LabelFunc: func() string {
-					if hasTail() {
-						return "tail"
-					}
-					return "no-tail"
+	var bubbleNode core.Node
+	if p.NoBubble {
+		bubbleNode = core.View{
+			TestID: p.ContentTestID,
+			Style:  core.Style{Gap: 4, MaxWidth: core.Pct(100), MinWidth: core.Pt(0)},
+			Children: innerChildren,
+		}
+	} else {
+		bubbleNode = core.View{
+			TestID: p.ContentTestID,
+			Style:  core.Style{Position: core.Relative, MaxWidth: core.Pct(100), MinWidth: core.Pt(0)},
+			Children: []core.Node{
+				core.Canvas{
+					TestID: p.ShapeTestID,
+					LabelFunc: func() string {
+						if hasTail() {
+							return "tail"
+						}
+						return "no-tail"
+					},
+					Style: core.Style{
+						Position:      core.Absolute,
+						Top:           core.Pt(0),
+						Right:         core.Pt(0),
+						Bottom:        core.Pt(0),
+						Left:          core.Pt(0),
+						PointerEvents: core.PointerEventsNone,
+					},
+					Draw: func(d *core.Drawing, size core.Size) {
+						pos := clusterPos()
+						if p.IsSelf {
+							DrawChatBubble(d, size, true, pos, p.Theme.AccentFill(), 0, false)
+						} else {
+							DrawChatBubble(d, size, false, pos, p.Theme.Surface(), 0, false)
+						}
+					},
 				},
-				Style: core.Style{
-					Position:      core.Absolute,
-					Top:           core.Pt(0),
-					Right:         core.Pt(0),
-					Bottom:        core.Pt(0),
-					Left:          core.Pt(0),
-					PointerEvents: core.PointerEventsNone,
-				},
-				Draw: func(d *core.Drawing, size core.Size) {
-					pos := clusterPos()
-					if p.IsSelf {
-						DrawChatBubble(d, size, true, pos, p.Theme.AccentFill(), 0, false)
-					} else {
-						DrawChatBubble(d, size, false, pos, p.Theme.Surface(), 0, false)
-					}
+				core.View{
+					Style: core.Style{
+						Gap:      4,
+						MaxWidth: core.Pct(100),
+						MinWidth: core.Pt(0),
+						Padding:  BubbleContentPadding(p.IsSelf, padV, padH),
+					},
+					Children: innerChildren,
 				},
 			},
-			core.View{
-				Style: core.Style{
-					Gap:      4,
-					MaxWidth: core.Pct(100),
-					MinWidth: core.Pt(0),
-					Padding:  BubbleContentPadding(p.IsSelf, padV, padH),
-				},
-				Children: innerChildren,
-			},
-		},
+		}
 	}
 
 	contentAlign := core.AlignStart

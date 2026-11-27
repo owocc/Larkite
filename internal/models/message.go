@@ -342,6 +342,188 @@ func (m MessageItem) FileInfo() (string, string) {
 	return key, name
 }
 
+// InteractiveAction represents a clickable button action in a Feishu interactive card.
+type InteractiveAction struct {
+	Text string
+	URL  string
+}
+
+// ParsedInteractive represents a parsed Feishu "interactive" card message.
+type ParsedInteractive struct {
+	Title          string
+	HeaderTemplate string
+	Rows           [][]PostElement
+	Actions        []InteractiveAction
+}
+
+func parsePostElement(elem map[string]any, mentions []MessageMention) PostElement {
+	tag, _ := elem["tag"].(string)
+	pe := PostElement{Tag: tag}
+	pe.Text, _ = elem["text"].(string)
+	pe.Text = replaceMentions(pe.Text, mentions)
+	pe.Href, _ = elem["href"].(string)
+	pe.UserID, _ = elem["user_id"].(string)
+	pe.UserName, _ = elem["user_name"].(string)
+	if pe.UserName == "" && pe.UserID != "" {
+		for _, mention := range mentions {
+			if mention.ID == pe.UserID || mention.Key == pe.UserID {
+				pe.UserName = mention.Name
+				break
+			}
+		}
+	}
+	pe.ImageKey, _ = elem["image_key"].(string)
+	pe.FileKey, _ = elem["file_key"].(string)
+	pe.Language, _ = elem["language"].(string)
+	pe.EmojiType, _ = elem["emoji_type"].(string)
+	if stylesRaw, ok := elem["style"].([]any); ok {
+		for _, s := range stylesRaw {
+			if str, ok := s.(string); ok && str != "" {
+				pe.Styles = append(pe.Styles, str)
+			}
+		}
+	}
+	return pe
+}
+
+// ParseInteractiveContent parses a Feishu "interactive" card message body into
+// title, rich-text rows, and optional button actions. Supports both IM-returned
+// 2D element arrays (e.g. {"title": ..., "elements": [[...]]}) and standard
+// Feishu card JSON (header + elements / body.elements).
+func (m MessageItem) ParseInteractiveContent() *ParsedInteractive {
+	if m.Body == nil || m.Body.Content == "" {
+		return nil
+	}
+	var raw map[string]any
+	if json.Unmarshal([]byte(m.Body.Content), &raw) != nil {
+		return nil
+	}
+
+	out := &ParsedInteractive{}
+	if title, ok := raw["title"].(string); ok && title != "" {
+		out.Title = replaceMentions(title, m.Mentions)
+	}
+	if header, ok := raw["header"].(map[string]any); ok {
+		if tmpl, ok := header["template"].(string); ok {
+			out.HeaderTemplate = tmpl
+		}
+		if titleObj, ok := header["title"].(map[string]any); ok {
+			if t, ok := titleObj["content"].(string); ok && t != "" {
+				out.Title = replaceMentions(t, m.Mentions)
+			}
+		}
+	}
+
+	elementsRaw, _ := raw["elements"].([]any)
+	if len(elementsRaw) == 0 {
+		if bodyObj, ok := raw["body"].(map[string]any); ok {
+			elementsRaw, _ = bodyObj["elements"].([]any)
+		}
+	}
+
+	for _, item := range elementsRaw {
+		// Format 1: 2D array of inline PostElement objects (IM API interactive card format)
+		if line, ok := item.([]any); ok {
+			var row []PostElement
+			for _, elemAny := range line {
+				if elem, ok := elemAny.(map[string]any); ok {
+					row = append(row, parsePostElement(elem, m.Mentions))
+				}
+			}
+			if len(row) > 0 {
+				out.Rows = append(out.Rows, row)
+			}
+			continue
+		}
+
+		// Format 2: 1D array of card block objects (div, markdown, hr, note, action, img)
+		elem, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		tag, _ := elem["tag"].(string)
+		switch tag {
+		case "markdown":
+			if content, ok := elem["content"].(string); ok && content != "" {
+				out.Rows = append(out.Rows, []PostElement{{Tag: "md", Text: replaceMentions(content, m.Mentions)}})
+			}
+		case "div":
+			if textObj, ok := elem["text"].(map[string]any); ok {
+				if content, ok := textObj["content"].(string); ok && content != "" {
+					textTag, _ := textObj["tag"].(string)
+					if textTag == "lark_md" {
+						out.Rows = append(out.Rows, []PostElement{{Tag: "md", Text: replaceMentions(content, m.Mentions)}})
+					} else {
+						out.Rows = append(out.Rows, []PostElement{{Tag: "text", Text: replaceMentions(content, m.Mentions)}})
+					}
+				}
+			}
+			if fields, ok := elem["fields"].([]any); ok {
+				for _, fAny := range fields {
+					fMap, ok := fAny.(map[string]any)
+					if !ok {
+						continue
+					}
+					if textObj, ok := fMap["text"].(map[string]any); ok {
+						if content, ok := textObj["content"].(string); ok && content != "" {
+							out.Rows = append(out.Rows, []PostElement{{Tag: "md", Text: replaceMentions(content, m.Mentions)}})
+						}
+					}
+				}
+			}
+		case "hr":
+			out.Rows = append(out.Rows, []PostElement{{Tag: "hr"}})
+		case "img":
+			if imgKey, ok := elem["img_key"].(string); ok && imgKey != "" {
+				out.Rows = append(out.Rows, []PostElement{{Tag: "img", ImageKey: imgKey}})
+			}
+		case "note":
+			if noteElems, ok := elem["elements"].([]any); ok {
+				var row []PostElement
+				for _, neAny := range noteElems {
+					ne, ok := neAny.(map[string]any)
+					if !ok {
+						continue
+					}
+					if c, ok := ne["content"].(string); ok && c != "" {
+						row = append(row, PostElement{Tag: "text", Text: replaceMentions(c, m.Mentions)})
+					}
+				}
+				if len(row) > 0 {
+					out.Rows = append(out.Rows, row)
+				}
+			}
+		case "action":
+			if actions, ok := elem["actions"].([]any); ok {
+				for _, actAny := range actions {
+					act, ok := actAny.(map[string]any)
+					if !ok {
+						continue
+					}
+					var btnText, btnURL string
+					if txtObj, ok := act["text"].(map[string]any); ok {
+						btnText, _ = txtObj["content"].(string)
+					}
+					btnURL, _ = act["url"].(string)
+					if btnURL == "" {
+						if multiURL, ok := act["multi_url"].(map[string]any); ok {
+							btnURL, _ = multiURL["url"].(string)
+						}
+					}
+					if btnText != "" {
+						out.Actions = append(out.Actions, InteractiveAction{Text: btnText, URL: btnURL})
+					}
+				}
+			}
+		}
+	}
+
+	if out.Title == "" && len(out.Rows) == 0 && len(out.Actions) == 0 {
+		return nil
+	}
+	return out
+}
+
 // ParsePostContent parses a Feishu "post" message body into structured rows and attachments.
 func (m MessageItem) ParsePostContent() *ParsedPost {
 	if m.Body == nil || m.Body.Content == "" {
@@ -368,33 +550,7 @@ func (m MessageItem) ParsePostContent() *ParsedPost {
 				if !ok {
 					continue
 				}
-				tag, _ := elem["tag"].(string)
-				pe := PostElement{Tag: tag}
-				pe.Text, _ = elem["text"].(string)
-				pe.Text = replaceMentions(pe.Text, m.Mentions)
-				pe.Href, _ = elem["href"].(string)
-				pe.UserID, _ = elem["user_id"].(string)
-				pe.UserName, _ = elem["user_name"].(string)
-				if pe.UserName == "" && pe.UserID != "" {
-					for _, mention := range m.Mentions {
-						if mention.ID == pe.UserID || mention.Key == pe.UserID {
-							pe.UserName = mention.Name
-							break
-						}
-					}
-				}
-				pe.ImageKey, _ = elem["image_key"].(string)
-				pe.FileKey, _ = elem["file_key"].(string)
-				pe.Language, _ = elem["language"].(string)
-				pe.EmojiType, _ = elem["emoji_type"].(string)
-				if stylesRaw, ok := elem["style"].([]any); ok {
-					for _, s := range stylesRaw {
-						if str, ok := s.(string); ok && str != "" {
-							pe.Styles = append(pe.Styles, str)
-						}
-					}
-				}
-				row = append(row, pe)
+				row = append(row, parsePostElement(elem, m.Mentions))
 			}
 			if len(row) > 0 {
 				out.Rows = append(out.Rows, row)

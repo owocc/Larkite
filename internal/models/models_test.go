@@ -119,6 +119,30 @@ func TestBuildPostContent(t *testing.T) {
 	}
 }
 
+func TestParseInteractiveContent(t *testing.T) {
+	msg := MessageItem{
+		MessageID: "om_x100b7fad60a878a4b0f35d533b46861",
+		MsgType:   "interactive",
+		Body: &MessageBody{
+			Content: `{"title":"授权操作通知","elements":[[{"tag":"text","text":"授权应用"},{"tag":"text","text":"：larkite\n"},{"tag":"a","href":"https://applink.feishu.cn/client/passport/account_center?path=apply_authorization","text":"撤销对该应用的历史授权"}]]}`,
+		},
+	}
+
+	card := msg.ParseInteractiveContent()
+	if card == nil {
+		t.Fatalf("expected non-nil ParsedInteractive")
+	}
+	if card.Title != "授权操作通知" {
+		t.Fatalf("Title = %q, want 授权操作通知", card.Title)
+	}
+	if len(card.Rows) != 1 || len(card.Rows[0]) != 3 {
+		t.Fatalf("expected 1 row with 3 elements, got %+v", card.Rows)
+	}
+	if card.Rows[0][2].Tag != "a" || card.Rows[0][2].Text != "撤销对该应用的历史授权" {
+		t.Fatalf("unexpected link element: %+v", card.Rows[0][2])
+	}
+}
+
 func TestParsePostContentAndMediaHelpers(t *testing.T) {
 	postMsg := MessageItem{
 		MsgType: "post",

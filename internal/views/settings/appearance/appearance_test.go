@@ -32,26 +32,8 @@ func TestAppearancePageControlsAndPreview(t *testing.T) {
 	if !app.Exists("appearance-theme-preview") {
 		t.Fatalf("expected appearance-theme-preview to exist")
 	}
-
-	// ShowChatAvatar switch
-	if !appState.ShowChatAvatar() {
-		t.Fatalf("expected ShowChatAvatar to default to true")
-	}
-	if !app.Exists("switch-chat-show-avatar") {
-		t.Fatalf("expected switch-chat-show-avatar to exist")
-	}
-	app.Press("switch-chat-show-avatar")
-	app.Settle()
-	if appState.ShowChatAvatar() {
-		t.Fatalf("expected ShowChatAvatar to become false after pressing switch")
-	}
-	if got := appState.Store.LoadChatStyleConfig().ShowAvatar; got {
-		t.Fatalf("expected persisted ShowAvatar to be false")
-	}
-	app.Press("switch-chat-show-avatar")
-	app.Settle()
-	if !appState.ShowChatAvatar() {
-		t.Fatalf("expected ShowChatAvatar to become true after pressing switch again")
+	if app.Exists("switch-chat-show-avatar") {
+		t.Fatalf("expected switch-chat-show-avatar to be removed")
 	}
 
 	// Bubble Mode switch controls message alignment and live preview

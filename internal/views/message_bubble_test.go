@@ -145,20 +145,7 @@ func TestMessageBubbleTailAndGroupingUI(t *testing.T) {
 	expectTail("m6", false)
 	expectTail("m7", true)
 
-	// Disabling ShowChatAvatar hides avatars on all messages; re-enabling restores them
-	appState.SetShowChatAvatar(false)
-	app.Settle()
-	if app.Exists("msg-avatar-m3") || app.Exists("msg-avatar-m4") {
-		t.Fatalf("expected avatars to be hidden when ShowChatAvatar is false")
-	}
-
-	appState.SetShowChatAvatar(true)
-	app.Settle()
-	if !app.Exists("msg-avatar-m3") || !app.Exists("msg-avatar-m4") {
-		t.Fatalf("expected avatars to reappear when ShowChatAvatar is true")
-	}
-
-	// Switching to a P2P (private) chat hides sender names on all messages
+	// Switching to a P2P (private) chat hides sender names and avatars on all messages
 	appState.SelectedChat.Set(&models.ChatItem{
 		ChatID:   "oc_p2p",
 		ChatMode: "p2p",
@@ -167,6 +154,9 @@ func TestMessageBubbleTailAndGroupingUI(t *testing.T) {
 	app.Settle()
 	if app.Exists("msg-sender-m1") || app.Exists("msg-sender-m4") {
 		t.Fatalf("expected no sender header in P2P private chat")
+	}
+	if app.Exists("msg-avatar-m1") || app.Exists("msg-avatar-m3") || app.Exists("msg-avatar-m4") {
+		t.Fatalf("expected no avatars in P2P private chat")
 	}
 
 	// Default alignment places self bubbles on the right and incoming bubbles on the left
@@ -181,7 +171,7 @@ func TestMessageBubbleTailAndGroupingUI(t *testing.T) {
 	}
 
 	// Switching to MessageAlignmentLeftOnly renders flat Discord-style rows without bubble boxes.
-	// In P2P (private) chat, sender nicknames remain hidden just like in Bubble Mode.
+	// In P2P (private) chat, sender nicknames and avatars remain hidden just like in Bubble Mode.
 	appState.SetChatMessageAlignment(models.MessageAlignmentLeftOnly)
 	app.Settle()
 	if app.Exists("msg-bubble-shape-m1") || app.Exists("msg-bubble-shape-m7") {
@@ -190,14 +180,11 @@ func TestMessageBubbleTailAndGroupingUI(t *testing.T) {
 	if app.Exists("msg-sender-m1") || app.Exists("msg-sender-m4") || app.Exists("msg-sender-m5") {
 		t.Fatalf("expected no sender header in P2P private chat when Bubble Mode is off")
 	}
-	if !app.Exists("msg-avatar-m1") || !app.Exists("msg-avatar-m4") || !app.Exists("msg-avatar-m5") {
-		t.Fatalf("expected avatars on first-in-group messages (including self) in flat mode")
-	}
-	if app.Exists("msg-avatar-m2") || app.Exists("msg-avatar-m3") || app.Exists("msg-avatar-m6") || app.Exists("msg-avatar-m7") {
-		t.Fatalf("expected consecutive messages in flat mode to omit repeated avatars")
+	if app.Exists("msg-avatar-m1") || app.Exists("msg-avatar-m4") || app.Exists("msg-avatar-m5") {
+		t.Fatalf("expected no avatars in P2P private chat when Bubble Mode is off")
 	}
 
-	// Switching back to a group chat in flat mode shows sender headers on first-in-group messages (including self)
+	// Switching back to a group chat in flat mode shows sender headers and avatars on first-in-group messages (including self)
 	appState.SelectedChat.Set(&models.ChatItem{
 		ChatID:   "oc_group",
 		ChatMode: "group",
@@ -209,6 +196,12 @@ func TestMessageBubbleTailAndGroupingUI(t *testing.T) {
 	}
 	if app.Exists("msg-sender-m2") || app.Exists("msg-sender-m3") || app.Exists("msg-sender-m6") || app.Exists("msg-sender-m7") {
 		t.Fatalf("expected consecutive messages in flat group mode to omit repeated sender headers")
+	}
+	if !app.Exists("msg-avatar-m1") || !app.Exists("msg-avatar-m4") || !app.Exists("msg-avatar-m5") {
+		t.Fatalf("expected avatars on first-in-group messages (including self) in flat group mode")
+	}
+	if app.Exists("msg-avatar-m2") || app.Exists("msg-avatar-m3") || app.Exists("msg-avatar-m6") || app.Exists("msg-avatar-m7") {
+		t.Fatalf("expected consecutive messages in flat group mode to omit repeated avatars")
 	}
 	selfBubbleLeft := app.Find("msg-bubble-m7")
 	otherBubbleLeft := app.Find("msg-bubble-m1")
@@ -455,5 +448,46 @@ func TestMessageBubbleSystemCentered(t *testing.T) {
 	rightMargin := 420 - (pill.Origin.X + pill.Size.Width)
 	if diff := leftMargin - rightMargin; diff < -2 || diff > 2 {
 		t.Fatalf("expected system message to be horizontally centered (left=%v, right=%v)", leftMargin, rightMargin)
+	}
+}
+
+func TestMessageInteractiveCard(t *testing.T) {
+	base := time.Date(2026, 11, 27, 22, 25, 42, 0, time.Local)
+	var appState *state.AppState
+
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		appState = state.NewAppState(cx)
+		appState.Messages.Set([]models.MessageItem{
+			{
+				MessageID:  "card1",
+				MsgType:    "interactive",
+				CreateTime: fmt.Sprintf("%d", base.UnixMilli()),
+				Sender:     &models.MessageSender{ID: "cli_app", SenderName: "Account Security Center"},
+				Body: &models.MessageBody{
+					Content: `{"title":"授权操作通知","elements":[[{"tag":"text","text":"授权应用"},{"tag":"text","text":"：larkite\n"},{"tag":"text","text":"授权设备"},{"tag":"text","text":"：Chrome / macOS\n\n如非本人操作，请"},{"tag":"a","href":"https://applink.feishu.cn/client/passport/account_center?path=apply_authorization","text":"撤销对该应用的历史授权"},{"tag":"text","text":"以确保数据安全。"}]]}`,
+				},
+			},
+		})
+		return core.View{
+			Style: core.Style{Width: core.Pt(420), Height: core.Pt(400)},
+			Children: []core.Node{
+				core.Each(appState.Messages.Get, func(m models.MessageItem) string { return m.MessageID },
+					func(cx *core.Scope, item func() models.MessageItem, index func() int) core.Node {
+						return messageBubble(cx, appState, item, index, func() string { return "self" })
+					},
+				),
+			},
+		}
+	})
+
+	if app.Exists("msg-bubble-shape-card1") {
+		t.Fatalf("expected interactive card to render directly without an outer chat bubble")
+	}
+	if !app.Exists("msg-card-card1") || !app.Exists("msg-card-header-card1") || !app.Exists("msg-card-body-card1") {
+		t.Fatalf("expected interactive card container, header, and body to render")
+	}
+	titleNode := app.Find("msg-card-title-card1")
+	if titleNode == nil || titleNode.Text != "授权操作通知" {
+		t.Fatalf("unexpected card title: %+v", titleNode)
 	}
 }

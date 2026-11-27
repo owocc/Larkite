@@ -10,14 +10,12 @@ const (
 
 // ChatStyleConfig controls chat conversation and layout appearance preferences.
 type ChatStyleConfig struct {
-	ShowAvatar       bool             `json:"show_avatar"`
 	MessageAlignment MessageAlignment `json:"message_alignment"`
 	InsetLayout      bool             `json:"inset_layout"`
 }
 
 func DefaultChatStyleConfig() ChatStyleConfig {
 	return ChatStyleConfig{
-		ShowAvatar:       true,
 		MessageAlignment: MessageAlignmentLeftRight,
 	}
 }
