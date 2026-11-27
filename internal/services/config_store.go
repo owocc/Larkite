@@ -140,11 +140,11 @@ func (s *ConfigStore) LoadChatStyleConfig() models.ChatStyleConfig {
 	if raw, ok := s.storage.GetItem(keyChatStyleConfig); ok && raw != "" {
 		_ = json.Unmarshal([]byte(raw), &cfg)
 	}
-	return cfg
+	return cfg.Normalize()
 }
 
 func (s *ConfigStore) SaveChatStyleConfig(cfg models.ChatStyleConfig) {
-	if b, err := json.Marshal(cfg); err == nil {
+	if b, err := json.Marshal(cfg.Normalize()); err == nil {
 		_ = s.storage.SetItem(keyChatStyleConfig, string(b))
 	}
 }

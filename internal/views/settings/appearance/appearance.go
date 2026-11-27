@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/larkite/larkite/internal/models"
 	"github.com/larkite/larkite/internal/services"
 	"github.com/larkite/larkite/internal/state"
 	"github.com/nsgo-dev/nsgo/core"
@@ -176,6 +177,33 @@ func Page(cx *core.Scope, app *state.AppState, onOpenGallery func()) core.Node {
 										TestID:  "switch-chat-show-avatar",
 										OnChange: func(on bool) {
 											app.SetShowChatAvatar(on)
+										},
+									},
+								},
+							},
+							core.View{
+								Style: core.Style{Gap: 10},
+								Children: []core.Node{
+									core.View{
+										Style: core.Style{Gap: 2},
+										Children: []core.Node{
+											core.Text{
+												Content:   "消息对齐",
+												Style:     core.Style{FontSize: 13, FontWeight: core.FontWeightMedium},
+												StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Text()} },
+											},
+											core.Text{
+												Content:   "设置自己发送的消息靠右显示，或所有消息统一靠左显示",
+												Style:     core.Style{FontSize: 11},
+												StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
+											},
+										},
+									},
+									core.View{
+										Style: core.Style{Direction: core.Row, Gap: 10},
+										Children: []core.Node{
+											chatAlignPreviewCard(cx, app, "仅左侧显示", models.MessageAlignmentLeftOnly, true, "btn-chat-align-left-only"),
+											chatAlignPreviewCard(cx, app, "左右都显示", models.MessageAlignmentLeftRight, false, "btn-chat-align-left-right"),
 										},
 									},
 								},
@@ -366,6 +394,157 @@ func Page(cx *core.Scope, app *state.AppState, onOpenGallery func()) core.Node {
 									},
 								},
 							},
+						},
+					},
+				},
+			},
+		},
+	}
+}
+
+func chatAlignPreviewCard(
+	cx *core.Scope,
+	app *state.AppState,
+	label string,
+	mode models.MessageAlignment,
+	leftOnly bool,
+	testID string,
+) core.Node {
+	hovered := core.NewSignal(cx, false)
+	isActive := func() bool { return app.ChatMessageAlignment() == mode }
+
+	previewRow := func(self bool, barWidthPct float32) core.Node {
+		dot := core.View{
+			Style: core.Style{Width: core.Pt(11), Height: core.Pt(11), CornerRadius: 6, FlexShrink: 0},
+			StyleFunc: func() core.Style {
+				return core.Style{Background: ui.Alpha(app.Theme.Muted(), 0.35)}
+			},
+		}
+		bar := core.View{
+			Style: core.Style{Width: core.Pct(barWidthPct), Height: core.Pt(14), CornerRadius: 4},
+			StyleFunc: func() core.Style {
+				if self {
+					return core.Style{Background: ui.Alpha(app.Theme.Accent(), 0.38)}
+				}
+				return core.Style{Background: ui.Alpha(app.Theme.Muted(), 0.25)}
+			},
+		}
+		justify := core.JustifyStart
+		children := []core.Node{dot, bar}
+		if self && !leftOnly {
+			justify = core.JustifyEnd
+			children = []core.Node{bar, dot}
+		}
+		return core.View{
+			Style: core.Style{
+				Direction:      core.Row,
+				AlignItems:     core.AlignCenter,
+				JustifyContent: justify,
+				Gap:            6,
+			},
+			Children: children,
+		}
+	}
+
+	return core.View{
+		Role:   core.RoleButton,
+		TestID: testID,
+		Label:  label,
+		OnMouseEnter: func(core.MouseEvent) {
+			hovered.Set(true)
+		},
+		OnMouseLeave: func(core.MouseEvent) {
+			hovered.Set(false)
+		},
+		OnPress: func(core.PressEvent) {
+			app.SetChatMessageAlignment(mode)
+		},
+		Style: core.Style{
+			FlexGrow:     1,
+			FlexShrink:   1,
+			FlexBasis:    core.Pt(0),
+			CornerRadius: 10,
+			Borders:      core.All(1),
+			Overflow:     core.Hidden,
+		},
+		StyleFunc: func() core.Style {
+			bg := app.Theme.Background()
+			border := app.Theme.Line()
+			if isActive() {
+				border = app.Theme.Accent()
+			} else if hovered.Get() {
+				bg = app.Theme.Hover()
+			}
+			return core.Style{
+				Background:  bg,
+				BorderColor: border,
+			}
+		},
+		Children: []core.Node{
+			core.View{
+				Style: core.Style{Padding: core.All(12), Gap: 7},
+				Children: []core.Node{
+					previewRow(false, 62),
+					previewRow(true, 76),
+					previewRow(false, 42),
+				},
+			},
+			core.View{
+				Style: core.Style{
+					Direction:  core.Row,
+					AlignItems: core.AlignCenter,
+					Padding:    core.Symmetric(8, 10),
+					Borders:    core.Edges{Top: 1},
+					Gap:        8,
+				},
+				StyleFunc: func() core.Style {
+					bg := core.Color(0)
+					if isActive() {
+						bg = ui.Alpha(app.Theme.Accent(), 0.14)
+					}
+					return core.Style{
+						Background:  bg,
+						BorderColor: app.Theme.Line(),
+					}
+				},
+				Children: []core.Node{
+					core.View{
+						Style: core.Style{
+							Width:          core.Pt(14),
+							Height:         core.Pt(14),
+							CornerRadius:   7,
+							AlignItems:     core.AlignCenter,
+							JustifyContent: core.JustifyCenter,
+							FlexShrink:     0,
+						},
+						StyleFunc: func() core.Style {
+							if isActive() {
+								return core.Style{Background: app.Theme.Accent()}
+							}
+							return core.Style{
+								Borders:     core.All(1.5),
+								BorderColor: app.Theme.Muted(),
+							}
+						},
+						Children: []core.Node{
+							core.Show{
+								When: isActive,
+								Then: func(cx *core.Scope) core.Node {
+									return core.View{
+										Style: core.Style{Width: core.Pt(6), Height: core.Pt(6), CornerRadius: 3},
+										StyleFunc: func() core.Style {
+											return core.Style{Background: app.Theme.OnAccent()}
+										},
+									}
+								},
+							},
+						},
+					},
+					core.Text{
+						Content: label,
+						Style:   core.Style{FontSize: 12, FontWeight: core.FontWeightMedium},
+						StyleFunc: func() core.Style {
+							return core.Style{Color: app.Theme.Text()}
 						},
 					},
 				},

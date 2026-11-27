@@ -759,6 +759,8 @@ func messageBubble(
 		return computeBubbleClusterPosition(app.Messages.Get(), index())
 	})
 	hasTail := func() bool { return posMemo.Get().hasTail() }
+	isLeft := func() bool { return !isSelf || app.ChatMessageAlignment() == models.MessageAlignmentLeftOnly }
+	tailOnRight := func() bool { return isSelf && app.ChatMessageAlignment() != models.MessageAlignmentLeftOnly }
 	isGroupChat := func() bool {
 		c := app.SelectedChat.Get()
 		return c != nil && !c.IsP2P()
@@ -770,11 +772,6 @@ func messageBubble(
 	if isSelf {
 		textCol = app.Theme.OnAccent()
 		timeCol = ui.Alpha(textCol, 0.7)
-	}
-
-	bubblePadding := core.Edges{Top: 8, Bottom: 8, Left: 12 + core.Points(bubbleTailWidth), Right: 12}
-	if isSelf {
-		bubblePadding = core.Edges{Top: 8, Bottom: 8, Left: 12, Right: 12 + core.Points(bubbleTailWidth)}
 	}
 
 	bubbleNode := core.View{
@@ -800,14 +797,20 @@ func messageBubble(
 				Draw: func(d *core.Drawing, size core.Size) {
 					pos := posMemo.Get()
 					if isSelf {
-						drawChatBubble(d, size, true, pos, app.Theme.AccentFill(), 0, false)
+						drawChatBubble(d, size, tailOnRight(), pos, app.Theme.AccentFill(), 0, false)
 					} else {
 						drawChatBubble(d, size, false, pos, app.Theme.Surface(), app.Theme.Border(), true)
 					}
 				},
 			},
 			core.View{
-				Style: core.Style{Padding: bubblePadding, Gap: 4},
+				Style: core.Style{Gap: 4},
+				StyleFunc: func() core.Style {
+					if tailOnRight() {
+						return core.Style{Padding: core.Edges{Top: 8, Bottom: 8, Left: 12, Right: 12 + core.Points(bubbleTailWidth)}}
+					}
+					return core.Style{Padding: core.Edges{Top: 8, Bottom: 8, Left: 12 + core.Points(bubbleTailWidth), Right: 12}}
+				},
 				Children: []core.Node{
 					core.Show{
 						When: showSenderHeader,
@@ -868,17 +871,9 @@ func messageBubble(
 		},
 	}
 
-	rowAlign := core.AlignStart
-	justify := core.JustifyStart
-	if isSelf {
-		rowAlign = core.AlignEnd
-		justify = core.JustifyEnd
-	}
-
-	var rowChildren []core.Node
-	if !isSelf {
-		rowChildren = append(rowChildren, core.Show{
-			When: app.ShowChatAvatar,
+	rowChildren := []core.Node{
+		core.Show{
+			When: func() bool { return isLeft() && app.ShowChatAvatar() },
 			Then: func(cx *core.Scope) core.Node {
 				return core.View{
 					Style: core.Style{Width: core.Pt(32), FlexShrink: 0, AlignItems: core.AlignCenter, JustifyContent: core.JustifyEnd},
@@ -899,29 +894,38 @@ func messageBubble(
 					},
 				}
 			},
-		})
-	}
-	rowChildren = append(rowChildren, core.View{
-		Style: core.Style{AlignItems: rowAlign, MaxWidth: core.Pct(78), FlexShrink: 1, Gap: 3},
-		Children: []core.Node{
-			bubbleNode,
-			actionsNode,
 		},
-	})
+		core.View{
+			Style: core.Style{MaxWidth: core.Pct(78), FlexShrink: 1, Gap: 3},
+			StyleFunc: func() core.Style {
+				if tailOnRight() {
+					return core.Style{AlignItems: core.AlignEnd}
+				}
+				return core.Style{AlignItems: core.AlignStart}
+			},
+			Children: []core.Node{
+				bubbleNode,
+				actionsNode,
+			},
+		},
+	}
 
 	return core.View{
 		TestID: "msg-row-" + m.MessageID,
 		Style: core.Style{
-			Direction:      core.Row,
-			AlignItems:     core.AlignEnd,
-			JustifyContent: justify,
-			Gap:            8,
+			Direction:  core.Row,
+			AlignItems: core.AlignEnd,
+			Gap:        8,
 		},
 		StyleFunc: func() core.Style {
-			if index() > 0 && posMemo.Get().isFirstInGroup() {
-				return core.Style{Margin: core.Edges{Top: 8}}
+			st := core.Style{JustifyContent: core.JustifyStart}
+			if tailOnRight() {
+				st.JustifyContent = core.JustifyEnd
 			}
-			return core.Style{}
+			if index() > 0 && posMemo.Get().isFirstInGroup() {
+				st.Margin = core.Edges{Top: 8}
+			}
+			return st
 		},
 		Children: rowChildren,
 	}

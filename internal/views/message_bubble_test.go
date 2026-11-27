@@ -167,4 +167,28 @@ func TestMessageBubbleTailAndGroupingUI(t *testing.T) {
 	if app.Exists("msg-sender-m1") || app.Exists("msg-sender-m4") {
 		t.Fatalf("expected no sender header in P2P private chat")
 	}
+
+	// Default alignment places self bubbles on the right and incoming bubbles on the left
+	selfBubbleDefault := app.Find("msg-bubble-m7")
+	otherBubbleDefault := app.Find("msg-bubble-m1")
+	if selfBubbleDefault == nil || otherBubbleDefault == nil {
+		t.Fatalf("missing bubbles for alignment check")
+	}
+	if selfBubbleDefault.Bounds().Origin.X <= otherBubbleDefault.Bounds().Origin.X {
+		t.Fatalf("expected self bubble (%v) to be to the right of incoming bubble (%v)",
+			selfBubbleDefault.Bounds().Origin.X, otherBubbleDefault.Bounds().Origin.X)
+	}
+
+	// Switching to MessageAlignmentLeftOnly aligns self bubbles to the left with incoming bubbles
+	appState.SetChatMessageAlignment(models.MessageAlignmentLeftOnly)
+	app.Settle()
+	selfBubbleLeft := app.Find("msg-bubble-m7")
+	otherBubbleLeft := app.Find("msg-bubble-m1")
+	if selfBubbleLeft == nil || otherBubbleLeft == nil {
+		t.Fatalf("missing bubbles after switching to left-only alignment")
+	}
+	if selfBubbleLeft.Bounds().Origin.X != otherBubbleLeft.Bounds().Origin.X {
+		t.Fatalf("expected self bubble (%v) and incoming bubble (%v) to align on the left",
+			selfBubbleLeft.Bounds().Origin.X, otherBubbleLeft.Bounds().Origin.X)
+	}
 }

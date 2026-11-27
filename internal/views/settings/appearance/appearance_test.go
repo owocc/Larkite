@@ -3,6 +3,7 @@ package appearance
 import (
 	"testing"
 
+	"github.com/larkite/larkite/internal/models"
 	"github.com/larkite/larkite/internal/state"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
@@ -44,5 +45,24 @@ func TestAppearanceChatStyleShowAvatarSwitch(t *testing.T) {
 	}
 	if got := appState.Store.LoadChatStyleConfig().ShowAvatar; !got {
 		t.Fatalf("expected persisted ShowAvatar to be true")
+	}
+
+	if got := appState.ChatMessageAlignment(); got != models.MessageAlignmentLeftRight {
+		t.Fatalf("expected default ChatMessageAlignment to be left_right, got %q", got)
+	}
+
+	app.Press("btn-chat-align-left-only")
+	app.Settle()
+	if got := appState.ChatMessageAlignment(); got != models.MessageAlignmentLeftOnly {
+		t.Fatalf("expected ChatMessageAlignment to become left_only, got %q", got)
+	}
+	if got := appState.Store.LoadChatStyleConfig().MessageAlignment; got != models.MessageAlignmentLeftOnly {
+		t.Fatalf("expected persisted MessageAlignment to be left_only, got %q", got)
+	}
+
+	app.Press("btn-chat-align-left-right")
+	app.Settle()
+	if got := appState.ChatMessageAlignment(); got != models.MessageAlignmentLeftRight {
+		t.Fatalf("expected ChatMessageAlignment to become left_right, got %q", got)
 	}
 }

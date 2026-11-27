@@ -309,6 +309,20 @@ func (s *AppState) ShowChatAvatar() bool {
 	return s.ChatStyleConfig.Get().ShowAvatar
 }
 
+// SetChatMessageAlignment updates and persists the chat message alignment mode.
+func (s *AppState) SetChatMessageAlignment(align models.MessageAlignment) {
+	cfg := s.ChatStyleConfig.Get()
+	cfg.MessageAlignment = align
+	cfg = cfg.Normalize()
+	s.ChatStyleConfig.Set(cfg)
+	s.Store.SaveChatStyleConfig(cfg)
+}
+
+// ChatMessageAlignment reports the configured chat message alignment mode.
+func (s *AppState) ChatMessageAlignment() models.MessageAlignment {
+	return s.ChatStyleConfig.Get().Normalize().MessageAlignment
+}
+
 func (s *AppState) ApplyTheme(mode services.ThemeMode) {
 	s.ThemeMode.Set(mode)
 	s.Store.SaveThemeMode(mode)
