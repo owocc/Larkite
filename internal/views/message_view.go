@@ -8,6 +8,7 @@ import (
 
 	"github.com/larkite/larkite/internal/assets/fluentemoji"
 	"github.com/larkite/larkite/internal/models"
+	"github.com/larkite/larkite/internal/services"
 	"github.com/larkite/larkite/internal/state"
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/base/textview"
@@ -67,23 +68,38 @@ func messageBubbleContent(
 
 		default:
 			txt := m.ParseContent()
-			if textContainsFluentEmoji(txt) {
+			firstURL := services.ExtractFirstURL(txt)
+
+			var textNode core.Node
+			if firstURL != "" || textContainsFluentEmoji(txt) {
 				var blocks []textview.Block
 				for _, line := range strings.Split(txt, "\n") {
-					blocks = append(blocks, textview.Paragraph{Content: textWithFluentEmojis(line)})
+					blocks = append(blocks, textview.Paragraph{Content: textWithLinksAndFluentEmojis(line)})
 				}
-				return textview.TextView{
+				textNode = textview.TextView{
 					Document:   textview.Document{Blocks: blocks},
 					Selectable: true,
 					OpenLinks:  true,
 					CustomSpan: fluentEmojiCustomSpan,
 					StyleOf:    bubbleTextViewStyleOf(cx, isSelf, textCol),
 				}
+			} else {
+				textNode = core.Text{
+					Content:    txt,
+					Selectable: core.SelectableOn,
+					Style:      core.Style{FontSize: 13, LineHeight: 19, Color: textCol},
+				}
 			}
-			return core.Text{
-				Content:    txt,
-				Selectable: core.SelectableOn,
-				Style:      core.Style{FontSize: 13, LineHeight: 19, Color: textCol},
+
+			if firstURL == "" {
+				return textNode
+			}
+			return core.View{
+				Style: core.Style{Gap: 6, MaxWidth: core.Pct(100), MinWidth: core.Pt(0), Overflow: core.Hidden},
+				Children: []core.Node{
+					textNode,
+					linkPreviewCard(cx, app, m.MessageID, firstURL, isSelf, textCol),
+				},
 			}
 		}
 	})
@@ -263,6 +279,127 @@ func textWithFluentEmojis(text string) []textview.Inline {
 		}
 	}
 	return out
+}
+
+func textWithLinksAndFluentEmojis(text string) []textview.Inline {
+	urls := services.ExtractURLs(text)
+	if len(urls) == 0 {
+		return textWithFluentEmojis(text)
+	}
+	var out []textview.Inline
+	rest := text
+	for _, u := range urls {
+		idx := strings.Index(rest, u)
+		if idx < 0 {
+			continue
+		}
+		if idx > 0 {
+			out = append(out, textWithFluentEmojis(rest[:idx])...)
+		}
+		out = append(out, textview.Link{
+			URL:     u,
+			Content: []textview.Inline{textview.Text{Text: u}},
+		})
+		rest = rest[idx+len(u):]
+	}
+	if rest != "" {
+		out = append(out, textWithFluentEmojis(rest)...)
+	}
+	return out
+}
+
+func linkPreviewCard(
+	cx *core.Scope,
+	app *state.AppState,
+	messageID, rawURL string,
+	isSelf bool,
+	textCol core.Color,
+) core.Node {
+	app.LoadLinkPreview(rawURL)
+
+	return core.Dynamic(func(cx *core.Scope) core.Node {
+		_ = app.LinkPreviewRev.Get()
+		p, _ := app.GetLinkPreview(rawURL)
+		if p == nil || (p.Title == "" && p.Description == "" && len(p.ImageData) == 0) {
+			return nil
+		}
+
+		barCol := app.Theme.Accent()
+		bgCol := ui.Alpha(app.Theme.Accent(), 0.12)
+		siteCol := app.Theme.Accent()
+		titleCol := app.Theme.Text()
+		descCol := app.Theme.Muted()
+		if isSelf {
+			barCol = ui.Alpha(textCol, 0.85)
+			bgCol = ui.Alpha(textCol, 0.14)
+			siteCol = textCol
+			titleCol = textCol
+			descCol = ui.Alpha(textCol, 0.82)
+		}
+
+		var textNodes []core.Node
+		if p.SiteName != "" {
+			textNodes = append(textNodes, core.Text{
+				TestID:   "msg-link-preview-site-" + messageID,
+				Content:  p.SiteName,
+				MaxLines: 1,
+				Style:    core.Style{FontSize: 12, FontWeight: core.FontWeightSemibold, Color: siteCol},
+			})
+		}
+		if p.Title != "" {
+			textNodes = append(textNodes, core.Text{
+				TestID:   "msg-link-preview-title-" + messageID,
+				Content:  p.Title,
+				MaxLines: 2,
+				Style:    core.Style{FontSize: 13, FontWeight: core.FontWeightSemibold, LineHeight: 18, Color: titleCol},
+			})
+		}
+		if p.Description != "" {
+			textNodes = append(textNodes, core.Text{
+				TestID:   "msg-link-preview-desc-" + messageID,
+				Content:  p.Description,
+				MaxLines: 2,
+				Style:    core.Style{FontSize: 12, LineHeight: 16, Color: descCol},
+			})
+		}
+
+		rowChildren := []core.Node{
+			core.View{
+				Style:    core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 2, Overflow: core.Hidden},
+				Children: textNodes,
+			},
+		}
+		if len(p.ImageData) > 0 {
+			rowChildren = append(rowChildren, core.Image{
+				TestID:     "msg-link-preview-img-" + messageID,
+				Source:     core.ImageSource{Data: p.ImageData},
+				ResizeMode: core.Cover,
+				Style:      core.Style{Width: core.Pt(64), Height: core.Pt(64), CornerRadius: 6, FlexShrink: 0},
+			})
+		}
+
+		return core.View{
+			TestID:  "msg-link-preview-" + messageID,
+			Role:    core.RoleButton,
+			NoFocus: true,
+			OnPress: func(core.PressEvent) {
+				cx.OpenURL(rawURL, nil)
+			},
+			Style: core.Style{
+				Direction:    core.Row,
+				AlignItems:   core.AlignCenter,
+				MaxWidth:     core.Pct(100),
+				Overflow:     core.Hidden,
+				Gap:          10,
+				Padding:      core.Edges{Top: 6, Bottom: 6, Left: 10, Right: 8},
+				CornerRadius: 6,
+				Borders:      core.Edges{Left: 3},
+				BorderColors: core.EdgeColors{Left: barCol},
+				Background:   bgCol,
+			},
+			Children: rowChildren,
+		}
+	})
 }
 
 func fluentEmojiCustomSpan(n textview.Custom) core.Span {
@@ -776,7 +913,7 @@ func messageBubble(
 
 	bubbleNode := core.View{
 		TestID: "msg-bubble-" + m.MessageID,
-		Style:  core.Style{Position: core.Relative},
+		Style:  core.Style{Position: core.Relative, MaxWidth: core.Pct(100), MinWidth: core.Pt(0)},
 		Children: []core.Node{
 			core.Canvas{
 				TestID: "msg-bubble-shape-" + m.MessageID,
@@ -804,7 +941,7 @@ func messageBubble(
 				},
 			},
 			core.View{
-				Style: core.Style{Gap: 4},
+				Style: core.Style{Gap: 4, MaxWidth: core.Pct(100), MinWidth: core.Pt(0)},
 				StyleFunc: func() core.Style {
 					if tailOnRight() {
 						return core.Style{Padding: core.Edges{Top: 8, Bottom: 8, Left: 12, Right: 12 + core.Points(bubbleTailWidth)}}
@@ -843,43 +980,79 @@ func messageBubble(
 	hovered := core.NewSignal(cx, false)
 
 	menuItems := []core.Node{
-		ui.MenuItem{
-			TestID: "msg-menu-reply-" + m.MessageID,
-			Text:   "回复",
-			Icon:   lucide.Reply,
-			OnSelect: func() {
-				v := item()
-				app.ReplyingTo.Set(&v)
+		core.Show{
+			When: func() bool { return !item().Deleted },
+			Then: func(cx *core.Scope) core.Node {
+				return ui.MenuItem{
+					TestID: "msg-menu-reply-" + m.MessageID,
+					Text:   "回复",
+					Icon:   lucide.Reply,
+					OnSelect: func() {
+						v := item()
+						app.ReplyingTo.Set(&v)
+					},
+				}
 			},
 		},
-		ui.MenuItem{
-			TestID: "msg-menu-copy-" + m.MessageID,
-			Text:   "复制文本",
-			Icon:   lucide.Copy,
-			OnSelect: func() {
-				if text := item().ParseContent(); text != "" {
-					cx.SetClipboard(text)
+		core.Show{
+			When: func() bool { return !item().Deleted },
+			Then: func(cx *core.Scope) core.Node {
+				return ui.MenuItem{
+					TestID: "msg-menu-copy-" + m.MessageID,
+					Text:   "复制文本",
+					Icon:   lucide.Copy,
+					OnSelect: func() {
+						if text := item().ParseContent(); text != "" {
+							cx.SetClipboard(text)
+						}
+					},
+				}
+			},
+		},
+		core.Show{
+			When: app.CopyRawMessageEnabled,
+			Then: func(cx *core.Scope) core.Node {
+				return ui.MenuItem{
+					TestID: "msg-menu-copy-raw-" + m.MessageID,
+					Text:   "复制原始内容",
+					Icon:   lucide.Braces,
+					OnSelect: func() {
+						if raw := item().RawJSON(); raw != "" {
+							cx.SetClipboard(raw)
+							app.Notify("已复制", "已复制原始消息内容到剪贴板", ui.ToastSuccess)
+						}
+					},
 				}
 			},
 		},
 	}
 	if isSelf {
 		menuItems = append(menuItems,
-			ui.MenuItem{
-				TestID: "msg-menu-recall-" + m.MessageID,
-				Text:   "撤回",
-				Icon:   lucide.Undo2,
-				OnSelect: func() {
-					app.RecallMessage(item().MessageID)
+			core.Show{
+				When: func() bool { return !item().Deleted },
+				Then: func(cx *core.Scope) core.Node {
+					return ui.MenuItem{
+						TestID: "msg-menu-recall-" + m.MessageID,
+						Text:   "撤回",
+						Icon:   lucide.Undo2,
+						OnSelect: func() {
+							app.RecallMessage(item().MessageID)
+						},
+					}
 				},
 			},
-			ui.MenuItem{
-				TestID:  "msg-menu-delete-" + m.MessageID,
-				Text:    "删除",
-				Icon:    lucide.Trash,
-				Variant: ui.MenuItemDanger,
-				OnSelect: func() {
-					app.DeleteLocalMessage(item().MessageID)
+			core.Show{
+				When: func() bool { return !item().Deleted },
+				Then: func(cx *core.Scope) core.Node {
+					return ui.MenuItem{
+						TestID:  "msg-menu-delete-" + m.MessageID,
+						Text:    "删除",
+						Icon:    lucide.Trash,
+						Variant: ui.MenuItemDanger,
+						OnSelect: func() {
+							app.DeleteLocalMessage(item().MessageID)
+						},
+					}
 				},
 			},
 		)
@@ -887,7 +1060,7 @@ func messageBubble(
 
 	bubbleWithReply := core.View{
 		TestID: "msg-hover-area-" + m.MessageID,
-		Style:  core.Style{Position: core.Relative},
+		Style:  core.Style{Position: core.Relative, MaxWidth: core.Pct(100), MinWidth: core.Pt(0)},
 		OnMouseEnter: func(core.MouseEvent) {
 			hovered.Set(true)
 		},
@@ -936,10 +1109,11 @@ func messageBubble(
 	}
 
 	bubbleWithMenu := core.Show{
-		When: func() bool { return !item().Deleted },
+		When: func() bool { return !item().Deleted || app.CopyRawMessageEnabled() },
 		Then: func(cx *core.Scope) core.Node {
 			return ui.ContextMenu{
 				TestID:   "msg-context-menu-" + m.MessageID,
+				Style:    core.Style{MaxWidth: core.Pct(100), MinWidth: core.Pt(0)},
 				Trigger:  bubbleWithReply,
 				Children: menuItems,
 			}
@@ -974,7 +1148,7 @@ func messageBubble(
 			},
 		},
 		core.View{
-			Style: core.Style{MaxWidth: core.Pct(78), FlexShrink: 1, Gap: 3},
+			Style: core.Style{MaxWidth: core.Pct(80), MinWidth: core.Pt(0), FlexShrink: 1, Gap: 3},
 			StyleFunc: func() core.Style {
 				if tailOnRight() {
 					return core.Style{AlignItems: core.AlignEnd}

@@ -25,6 +25,7 @@ const (
 	keyWallpaperConfig   = "Larkite_WallpaperConfig"
 	keyPowerSavingConfig = "Larkite_PowerSavingConfig"
 	keyChatStyleConfig   = "Larkite_ChatStyleConfig"
+	keyDeveloperConfig   = "Larkite_DeveloperConfig"
 )
 
 // ChatCache persists the chat list, resolved member names, and last message previews.
@@ -146,6 +147,20 @@ func (s *ConfigStore) LoadChatStyleConfig() models.ChatStyleConfig {
 func (s *ConfigStore) SaveChatStyleConfig(cfg models.ChatStyleConfig) {
 	if b, err := json.Marshal(cfg.Normalize()); err == nil {
 		_ = s.storage.SetItem(keyChatStyleConfig, string(b))
+	}
+}
+
+func (s *ConfigStore) LoadDeveloperConfig() models.DeveloperConfig {
+	cfg := models.DefaultDeveloperConfig()
+	if raw, ok := s.storage.GetItem(keyDeveloperConfig); ok && raw != "" {
+		_ = json.Unmarshal([]byte(raw), &cfg)
+	}
+	return cfg
+}
+
+func (s *ConfigStore) SaveDeveloperConfig(cfg models.DeveloperConfig) {
+	if b, err := json.Marshal(cfg); err == nil {
+		_ = s.storage.SetItem(keyDeveloperConfig, string(b))
 	}
 }
 

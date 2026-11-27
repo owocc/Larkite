@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/larkite/larkite/internal/models"
+	"github.com/larkite/larkite/internal/services"
 	"github.com/larkite/larkite/internal/state"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
@@ -255,10 +256,13 @@ func TestMessageBubbleContextMenu(t *testing.T) {
 	}
 	app.HoverOut()
 
-	// Right-clicking incoming message opens context menu with reply & copy only
+	// Right-clicking incoming message opens context menu with reply & copy only (no copy-raw by default)
 	app.RightClick("msg-bubble-m1")
 	if !app.Exists("msg-menu-reply-m1") || !app.Exists("msg-menu-copy-m1") {
 		t.Fatalf("expected reply and copy menu items on right-click for incoming message")
+	}
+	if app.Exists("msg-menu-copy-raw-m1") {
+		t.Fatalf("expected no copy-raw menu item when developer copy raw message is disabled")
 	}
 	if app.Exists("msg-menu-recall-m1") || app.Exists("msg-menu-delete-m1") {
 		t.Fatalf("expected no recall or delete menu items for incoming message")
@@ -267,6 +271,18 @@ func TestMessageBubbleContextMenu(t *testing.T) {
 	if got := appState.ReplyingTo.Get(); got == nil || got.MessageID != "m1" {
 		t.Fatalf("expected ReplyingTo to be m1, got %+v", got)
 	}
+
+	// Enabling DeveloperConfig.CopyRawMessageEnabled shows copy-raw menu item
+	devCfg := appState.DeveloperConfig.Get()
+	devCfg.CopyRawMessageEnabled = true
+	appState.UpdateDeveloperConfig(devCfg)
+	app.Settle()
+
+	app.RightClick("msg-bubble-m1")
+	if !app.Exists("msg-menu-copy-raw-m1") {
+		t.Fatalf("expected copy-raw menu item when developer copy raw message is enabled")
+	}
+	app.Press("msg-menu-copy-raw-m1")
 
 	// Right-clicking self message opens context menu with reply, copy, recall, and delete
 	app.RightClick("msg-bubble-m2")
@@ -281,17 +297,88 @@ func TestMessageBubbleContextMenu(t *testing.T) {
 		t.Fatalf("expected m2 to be deleted from local messages, got %+v", msgs)
 	}
 
-	// Recalled message should not have a context menu or hover reply
+	// Recalled message: when CopyRawMessageEnabled is true, only copy-raw menu item is available;
+	// when disabled, no context menu or hover reply is shown.
 	msgs := append([]models.MessageItem(nil), appState.Messages.Get()...)
 	msgs[0].Deleted = true
 	appState.Messages.Set(msgs)
 	app.Settle()
 
+	app.RightClick("msg-bubble-m1")
+	if !app.Exists("msg-menu-copy-raw-m1") {
+		t.Fatalf("expected copy-raw menu item on recalled message when developer option is enabled")
+	}
+	if app.Exists("msg-menu-reply-m1") || app.Exists("msg-menu-copy-m1") {
+		t.Fatalf("expected no reply or copy-text menu items on recalled message")
+	}
+	app.Press("msg-menu-copy-raw-m1")
+
+	devCfg.CopyRawMessageEnabled = false
+	appState.UpdateDeveloperConfig(devCfg)
+	app.Settle()
+
 	if app.Exists("msg-context-menu-m1") {
-		t.Fatalf("expected context menu to be removed for recalled message")
+		t.Fatalf("expected context menu to be removed for recalled message when copy-raw is disabled")
 	}
 	app.Hover("msg-bubble-m1")
 	if app.Exists("msg-hover-reply-m1") {
 		t.Fatalf("expected no hover reply pill on recalled message")
+	}
+}
+
+func TestMessageBubbleLinkPreview(t *testing.T) {
+	base := time.Date(2026, 11, 27, 18, 45, 0, 0, time.Local)
+	var appState *state.AppState
+	pngHeader := []byte{0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a}
+
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		appState = state.NewAppState(cx)
+		appState.SetLinkPreview("https://github.com/telegramdesktop/tdesktop", &services.LinkPreview{
+			URL:         "https://github.com/telegramdesktop/tdesktop",
+			SiteName:    "GitHub",
+			Title:       "GitHub - telegramdesktop/tdesktop: Telegram Desktop messaging app",
+			Description: "Telegram Desktop messaging app.",
+		})
+		appState.SetLinkPreview("https://core.telegram.org/widgets/share", &services.LinkPreview{
+			URL:         "https://core.telegram.org/widgets/share",
+			SiteName:    "core.telegram.org",
+			Title:       "Sharing Button",
+			Description: "A Telegram Sharing Button",
+			ImageData:   pngHeader,
+		})
+		appState.Messages.Set([]models.MessageItem{
+			testMessage("m1", "u1", "https://github.com/telegramdesktop/tdesktop", base),
+			testMessage("m2", "u1", "https://core.telegram.org/widgets/share", base.Add(time.Minute)),
+			testMessage("m3", "u1", "no url here", base.Add(2*time.Minute)),
+		})
+
+		return core.View{
+			Style: core.Style{Width: core.Pt(420), Height: core.Pt(700), Gap: 6},
+			Children: []core.Node{
+				core.Each(appState.Messages.Get, func(m models.MessageItem) string { return m.MessageID },
+					func(cx *core.Scope, item func() models.MessageItem, index func() int) core.Node {
+						return messageBubble(cx, appState, item, index, func() string { return "self" })
+					},
+				),
+			},
+		}
+	})
+
+	if !app.Exists("msg-link-preview-m1") || !app.Exists("msg-link-preview-site-m1") || !app.Exists("msg-link-preview-title-m1") || !app.Exists("msg-link-preview-desc-m1") {
+		t.Fatalf("expected SEO link preview card for m1")
+	}
+	if app.Exists("msg-link-preview-img-m1") {
+		t.Fatalf("expected no thumbnail image for m1 without ImageData")
+	}
+	if !app.Exists("msg-link-preview-m2") || !app.Exists("msg-link-preview-img-m2") {
+		t.Fatalf("expected SEO link preview card with thumbnail image for m2")
+	}
+	if app.Exists("msg-link-preview-m3") {
+		t.Fatalf("expected no link preview card for plain text message m3")
+	}
+
+	// Message bubble width must not exceed 4/5 (80%) of the 420pt chat container
+	if b := app.Find("msg-bubble-m1").Bounds(); b.Size.Width > 420*0.8+1 {
+		t.Fatalf("expected bubble width (%v) <= 80%% of container (336)", b.Size.Width)
 	}
 }

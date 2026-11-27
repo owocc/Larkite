@@ -76,6 +76,18 @@ func (m MessageItem) FormattedTime() string {
 	return m.CreatedAt().Format("15:04")
 }
 
+// RawJSON returns the pretty-printed JSON representation of the raw message item.
+func (m MessageItem) RawJSON() string {
+	b, err := json.MarshalIndent(m, "", "  ")
+	if err == nil {
+		return string(b)
+	}
+	if m.Body != nil {
+		return m.Body.Content
+	}
+	return ""
+}
+
 // ParseContent extracts a human-readable message body from Feishu's JSON content string.
 func (m MessageItem) ParseContent() string {
 	if m.Deleted {

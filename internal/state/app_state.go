@@ -23,6 +23,7 @@ type AppState struct {
 	Client    *services.FeishuClient
 	OAuthSrv  *services.OAuthCallbackServer
 	Store     *services.ConfigStore
+	LinkCache *services.LinkPreviewStore
 	Toaster   *ui.Toaster
 	Theme     ui.Colors
 
@@ -39,6 +40,7 @@ type AppState struct {
 	WallpaperConfig      *core.Signal[models.WallpaperConfig]
 	PowerSavingConfig    *core.Signal[models.PowerSavingConfig]
 	ChatStyleConfig      *core.Signal[models.ChatStyleConfig]
+	DeveloperConfig      *core.Signal[models.DeveloperConfig]
 	IsAddingAccount      *core.Signal[bool]
 	IsAuthenticating     *core.Signal[bool]
 	IsLocalServerRunning *core.Signal[bool]
@@ -88,6 +90,13 @@ type AppState struct {
 	resourceLoading map[string]bool
 	resourceErr     map[string]string
 
+	// Link preview cache (URL -> SEO metadata + thumbnail)
+	LinkPreviewRev     *core.Signal[int]
+	linkPreviewMu      sync.RWMutex
+	linkPreviewCache   map[string]*services.LinkPreview
+	linkPreviewLoading map[string]bool
+	linkPreviewFailed  map[string]bool
+
 	// Wallpaper asset cache
 	wallpaperMu           sync.RWMutex
 	wallpaperDataCache    map[string][]byte
@@ -116,6 +125,7 @@ func NewAppState(cx *core.Scope) *AppState {
 	wallpaperConfig := store.LoadWallpaperConfig()
 	powerSavingConfig := store.LoadPowerSavingConfig()
 	chatStyleConfig := store.LoadChatStyleConfig()
+	developerConfig := store.LoadDeveloperConfig()
 
 	// Backfill immutable CredentialID bindings for legacy accounts that only stored Config.AppID.
 	credsChanged := false
@@ -194,11 +204,14 @@ func NewAppState(cx *core.Scope) *AppState {
 	}
 	client.SetBrand(initialBrand)
 
+	linkCache, _ := services.OpenDefaultLinkPreviewStore()
+
 	s := &AppState{
 		RootScope:            cx,
 		Client:               client,
 		OAuthSrv:             services.NewOAuthCallbackServer(),
 		Store:                store,
+		LinkCache:            linkCache,
 		Toaster:              ui.NewToaster(cx),
 		Theme:                ui.ColorsOf(cx),
 		Config:               core.NewSignal(cx, cfg),
@@ -213,6 +226,7 @@ func NewAppState(cx *core.Scope) *AppState {
 		WallpaperConfig:      core.NewSignal(cx, wallpaperConfig),
 		PowerSavingConfig:    core.NewSignal(cx, powerSavingConfig),
 		ChatStyleConfig:      core.NewSignal(cx, chatStyleConfig),
+		DeveloperConfig:      core.NewSignal(cx, developerConfig),
 		IsAddingAccount:      core.NewSignal(cx, false),
 		IsAuthenticating:     core.NewSignal(cx, false),
 		IsLocalServerRunning: core.NewSignal(cx, false),
@@ -250,6 +264,10 @@ func NewAppState(cx *core.Scope) *AppState {
 		resourceCache:        make(map[string][]byte),
 		resourceLoading:      make(map[string]bool),
 		resourceErr:          make(map[string]string),
+		LinkPreviewRev:       core.NewSignal(cx, 0),
+		linkPreviewCache:     make(map[string]*services.LinkPreview),
+		linkPreviewLoading:   make(map[string]bool),
+		linkPreviewFailed:    make(map[string]bool),
 		wallpaperDataCache:    make(map[string][]byte),
 		wallpaperBlurredCache: make(map[string][]byte),
 		wallpaperSVGCache:     make(map[string]cachedWallpaperSVG),
@@ -321,6 +339,17 @@ func (s *AppState) SetChatMessageAlignment(align models.MessageAlignment) {
 // ChatMessageAlignment reports the configured chat message alignment mode.
 func (s *AppState) ChatMessageAlignment() models.MessageAlignment {
 	return s.ChatStyleConfig.Get().Normalize().MessageAlignment
+}
+
+// UpdateDeveloperConfig updates and persists developer mode settings.
+func (s *AppState) UpdateDeveloperConfig(cfg models.DeveloperConfig) {
+	s.DeveloperConfig.Set(cfg)
+	s.Store.SaveDeveloperConfig(cfg)
+}
+
+// CopyRawMessageEnabled reports whether copying raw message JSON from the context menu is enabled.
+func (s *AppState) CopyRawMessageEnabled() bool {
+	return s.DeveloperConfig.Get().CopyRawMessageEnabled
 }
 
 func (s *AppState) ApplyTheme(mode services.ThemeMode) {
@@ -1803,6 +1832,76 @@ func (s *AppState) LoadMessageResource(messageID, fileKey, resourceType string) 
 		s.resourceMu.Unlock()
 		s.RootScope.Post(func() {
 			s.ResourceRev.Update(func(n int) int { return n + 1 })
+		})
+	}()
+}
+
+// GetLinkPreview returns a cached link preview and whether it is currently loading.
+func (s *AppState) GetLinkPreview(rawURL string) (*services.LinkPreview, bool) {
+	if rawURL == "" {
+		return nil, false
+	}
+	s.linkPreviewMu.RLock()
+	defer s.linkPreviewMu.RUnlock()
+	return s.linkPreviewCache[rawURL], s.linkPreviewLoading[rawURL]
+}
+
+// SetLinkPreview caches a link preview for rawURL and notifies listeners.
+func (s *AppState) SetLinkPreview(rawURL string, p *services.LinkPreview) {
+	if rawURL == "" {
+		return
+	}
+	s.linkPreviewMu.Lock()
+	delete(s.linkPreviewLoading, rawURL)
+	delete(s.linkPreviewFailed, rawURL)
+	s.linkPreviewCache[rawURL] = p
+	s.linkPreviewMu.Unlock()
+	s.LinkPreviewRev.Update(func(n int) int { return n + 1 })
+}
+
+// LoadLinkPreview asynchronously fetches SEO metadata and preview image for rawURL.
+func (s *AppState) LoadLinkPreview(rawURL string) {
+	if rawURL == "" {
+		return
+	}
+	s.linkPreviewMu.Lock()
+	if _, ok := s.linkPreviewCache[rawURL]; ok || s.linkPreviewLoading[rawURL] || s.linkPreviewFailed[rawURL] {
+		s.linkPreviewMu.Unlock()
+		return
+	}
+	s.linkPreviewLoading[rawURL] = true
+	s.linkPreviewMu.Unlock()
+
+	go func() {
+		if s.LinkCache != nil {
+			if cached, ok := s.LinkCache.Get(rawURL); ok && cached != nil {
+				s.linkPreviewMu.Lock()
+				delete(s.linkPreviewLoading, rawURL)
+				s.linkPreviewCache[rawURL] = cached
+				s.linkPreviewMu.Unlock()
+				s.RootScope.Post(func() {
+					s.LinkPreviewRev.Update(func(n int) int { return n + 1 })
+				})
+				return
+			}
+		}
+
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		defer cancel()
+		p, err := s.Client.FetchLinkPreview(ctx, rawURL)
+		if err == nil && p != nil && s.LinkCache != nil {
+			_ = s.LinkCache.Put(p)
+		}
+		s.linkPreviewMu.Lock()
+		delete(s.linkPreviewLoading, rawURL)
+		if err != nil || p == nil {
+			s.linkPreviewFailed[rawURL] = true
+		} else {
+			s.linkPreviewCache[rawURL] = p
+		}
+		s.linkPreviewMu.Unlock()
+		s.RootScope.Post(func() {
+			s.LinkPreviewRev.Update(func(n int) int { return n + 1 })
 		})
 	}()
 }

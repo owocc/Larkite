@@ -14,6 +14,7 @@ const (
 	pageCredentials      pageID = "credentials"
 	pageCredentialEdit   pageID = "credential_edit"
 	pageCredentialDelete pageID = "credential_delete"
+	pageDeveloper        pageID = "developer"
 )
 
 // Route represents a single entry in the Settings navigation stack.

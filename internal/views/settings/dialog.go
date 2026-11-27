@@ -10,6 +10,7 @@ import (
 	"github.com/larkite/larkite/internal/views/settings/appearance"
 	"github.com/larkite/larkite/internal/views/settings/components"
 	"github.com/larkite/larkite/internal/views/settings/credentials"
+	"github.com/larkite/larkite/internal/views/settings/developer"
 	"github.com/larkite/larkite/internal/views/settings/network"
 	"github.com/larkite/larkite/internal/views/settings/powersaving"
 	"github.com/nsgo-dev/nsgo/base"
@@ -169,6 +170,12 @@ func Dialog(cx *core.Scope, app *state.AppState) core.Node {
 							return credentials.DeleteConfirmPage(cx, app, router.Current().Param, router.Pop)
 						},
 					},
+					core.Show{
+						When: func() bool { return router.Current().Page == pageDeveloper },
+						Then: func(cx *core.Scope) core.Node {
+							return developer.Page(cx, app)
+						},
+					},
 				},
 			},
 		},
@@ -299,6 +306,11 @@ func rootMenu(cx *core.Scope, app *state.AppState, router *Router, onClose func(
 						return credentials.Summary(app.Credentials.Get())
 					}, "nav-settings-credentials", func() {
 						router.Push(pageCredentials, "应用凭证", "")
+					}),
+					components.NavRow(cx, app, lucide.Terminal, "开发者模式", func() string {
+						return developer.Summary(app.DeveloperConfig.Get())
+					}, "nav-settings-developer", func() {
+						router.Push(pageDeveloper, "开发者模式", "")
 					}),
 				},
 			},
