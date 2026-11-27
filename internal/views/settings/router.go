@@ -29,10 +29,10 @@ type Router struct {
 	stack *core.Signal[[]Route]
 }
 
-// NewRouter initializes a Settings stack router rooted at the main Settings menu.
+// NewRouter initializes a Settings stack router rooted at the default Settings category.
 func NewRouter(cx *core.Scope) *Router {
 	return &Router{
-		stack: core.NewSignalFunc(cx, []Route{{Page: pageRoot, Title: "设置"}}, nil),
+		stack: core.NewSignalFunc(cx, []Route{{Page: pageAccount, Title: "账号与多账号"}}, nil),
 	}
 }
 
@@ -40,9 +40,20 @@ func NewRouter(cx *core.Scope) *Router {
 func (r *Router) Current() Route {
 	s := r.stack.Get()
 	if len(s) == 0 {
-		return Route{Page: pageRoot, Title: "设置"}
+		return Route{Page: pageAccount, Title: "账号与多账号"}
 	}
 	return s[len(s)-1]
+}
+
+// IsCategory reports whether the root of the navigation stack matches the given category page.
+func (r *Router) IsCategory(page pageID) bool {
+	s := r.stack.Get()
+	return len(s) > 0 && s[0].Page == page
+}
+
+// Select switches the root Settings category, clearing any nested subpages.
+func (r *Router) Select(page pageID, title, param string) {
+	r.stack.Set([]Route{{Page: page, Title: title, Param: param}})
 }
 
 // CanGoBack reports whether the stack has a previous route to pop back to.
@@ -70,7 +81,7 @@ func (r *Router) Pop() {
 	r.stack.Set(next)
 }
 
-// Reset clears the navigation stack back to the root Settings menu.
+// Reset clears the navigation stack back to the default Settings category.
 func (r *Router) Reset() {
-	r.stack.Set([]Route{{Page: pageRoot, Title: "设置"}})
+	r.stack.Set([]Route{{Page: pageAccount, Title: "账号与多账号"}})
 }

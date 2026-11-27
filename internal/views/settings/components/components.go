@@ -63,20 +63,49 @@ func NavRow(
 	testID string,
 	onPress func(),
 ) core.Node {
+	return SidebarNavRow(cx, app, icon, label, valueFunc, testID, nil, onPress)
+}
+
+// SidebarNavRow renders a clickable Telegram-style settings menu item that can
+// highlight as a pill when selected in the master-detail sidebar.
+func SidebarNavRow(
+	cx *core.Scope,
+	app *state.AppState,
+	icon func() *core.SVG,
+	label string,
+	valueFunc func() string,
+	testID string,
+	selected func() bool,
+	onPress func(),
+) core.Node {
+	isSelected := func() bool {
+		return selected != nil && selected()
+	}
+
 	children := []core.Node{
 		core.View{
-			Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 14, FlexShrink: 1},
+			Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12, FlexShrink: 1},
 			Children: []core.Node{
 				core.Icon{
-					SVG:       icon(),
-					Style:     core.Style{FontSize: 18},
-					StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
+					SVG:   icon(),
+					Style: core.Style{FontSize: 18},
+					StyleFunc: func() core.Style {
+						if isSelected() {
+							return core.Style{Color: app.Theme.OnBrand()}
+						}
+						return core.Style{Color: app.Theme.Muted()}
+					},
 				},
 				core.Text{
-					Content:   label,
-					MaxLines:  1,
-					Style:     core.Style{FontSize: 13, FontWeight: core.FontWeightMedium},
-					StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Text()} },
+					Content:  label,
+					MaxLines: 1,
+					Style:    core.Style{FontSize: 13, FontWeight: core.FontWeightMedium},
+					StyleFunc: func() core.Style {
+						if isSelected() {
+							return core.Style{Color: app.Theme.OnBrand()}
+						}
+						return core.Style{Color: app.Theme.Text()}
+					},
 				},
 			},
 		},
@@ -88,13 +117,23 @@ func NavRow(
 			ContentFunc: valueFunc,
 			MaxLines:    1,
 			Style:       core.Style{FontSize: 12},
-			StyleFunc:   func() core.Style { return core.Style{Color: app.Theme.Accent()} },
+			StyleFunc: func() core.Style {
+				if isSelected() {
+					return core.Style{Color: app.Theme.OnBrand()}
+				}
+				return core.Style{Color: app.Theme.Accent()}
+			},
 		})
 	}
 	trailing = append(trailing, core.Icon{
-		SVG:       lucide.ChevronRight(),
-		Style:     core.Style{FontSize: 16},
-		StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
+		SVG:   lucide.ChevronRight(),
+		Style: core.Style{FontSize: 16},
+		StyleFunc: func() core.Style {
+			if isSelected() {
+				return core.Style{Color: app.Theme.OnBrand()}
+			}
+			return core.Style{Color: app.Theme.Muted()}
+		},
 	})
 
 	children = append(children, core.View{
@@ -121,10 +160,15 @@ func NavRow(
 			Direction:      core.Row,
 			AlignItems:     core.AlignCenter,
 			JustifyContent: core.JustifySpaceBetween,
-			Padding:        core.Symmetric(11, 18),
-			Gap:            12,
+			Padding:        core.Symmetric(10, 14),
+			Margin:         core.Symmetric(1, 8),
+			CornerRadius:   999,
+			Gap:            10,
 		},
 		StyleFunc: func() core.Style {
+			if isSelected() {
+				return core.Style{Background: app.Theme.Accent()}
+			}
 			if hovered.Get() {
 				return core.Style{Background: app.Theme.Hover()}
 			}

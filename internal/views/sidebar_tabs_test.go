@@ -1,10 +1,12 @@
 package views
 
 import (
+	"fmt"
 	"runtime"
 	"testing"
 
 	"github.com/larkite/larkite/internal/models"
+	"github.com/larkite/larkite/internal/services"
 	"github.com/larkite/larkite/internal/state"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
@@ -47,10 +49,13 @@ func TestSidebarBottomTabsAndFiltering(t *testing.T) {
 		t.Fatalf("expected sidebar-bottom-tabs near bottom of 640px sidebar, got Y=%v", tabsY)
 	}
 
-	for _, id := range []string{"sidebar-tab-all", "sidebar-tab-contacts", "sidebar-tab-groups", "sidebar-tab-me"} {
+	for _, id := range []string{"sidebar-tab-all", "sidebar-tab-contacts", "sidebar-tab-groups", "sidebar-tab-me", "sidebar-header-title", "btn-sidebar-plus"} {
 		if app.Find(id) == nil {
 			t.Fatalf("expected %s to exist", id)
 		}
+	}
+	if got := app.Find("sidebar-header-title").Text; got != "全部" {
+		t.Fatalf("expected initial sidebar-header-title 全部, got %q", got)
 	}
 
 	// Default "全部" shows all 4 chats.
@@ -61,6 +66,9 @@ func TestSidebarBottomTabsAndFiltering(t *testing.T) {
 	// "联系人" shows P2P + external P2P (2 chats).
 	app.Press("sidebar-tab-contacts")
 	app.Settle()
+	if got := app.Find("sidebar-header-title").Text; got != "联系人" {
+		t.Fatalf("expected sidebar-header-title 联系人, got %q", got)
+	}
 	if appState.FilterMode.Get() != models.ChatFilterP2P {
 		t.Fatalf("expected FilterMode ChatFilterP2P, got %v", appState.FilterMode.Get())
 	}
@@ -90,17 +98,42 @@ func TestSidebarBottomTabsAndFiltering(t *testing.T) {
 		}
 	}
 
-	// "我的" shows sidebar-me-view and hides search input.
+	// "我的" shows sidebar-me-view with all settings menus, hides search input, and shows settings in the right panel.
 	app.Press("sidebar-tab-me")
 	app.Settle()
 	if app.Find("sidebar-me-view") == nil {
 		t.Fatal("expected sidebar-me-view to appear when 我的 tab is selected")
 	}
+	if app.Find("settings-right-panel") == nil {
+		t.Fatal("expected settings-right-panel to appear on the right when 我的 tab is selected")
+	}
+	for _, navID := range []string{
+		"nav-settings-account",
+		"nav-settings-appearance",
+		"nav-settings-power-saving",
+		"nav-settings-network",
+		"nav-settings-credentials",
+		"nav-settings-developer",
+	} {
+		if app.Find(navID) == nil {
+			t.Fatalf("expected %s in sidebar-me-view", navID)
+		}
+	}
 	if len(app.QueryMounted("sidebar-search-input")) != 0 {
 		t.Fatal("expected sidebar-search-input to be hidden when 我的 tab is selected")
 	}
+	if len(app.QueryMounted("settings-dialog")) != 0 {
+		t.Fatal("expected no settings-dialog popup modal")
+	}
 
-	// Switching back to "全部" restores search input and all chats.
+	// Selecting a settings category updates the right panel.
+	app.Press("nav-settings-power-saving")
+	app.Settle()
+	if app.Find("switch-power-chat-animations") == nil {
+		t.Fatal("expected power saving controls in right panel after selecting nav-settings-power-saving")
+	}
+
+	// Switching back to "全部" restores search input, chat pane, and hides settings-right-panel.
 	app.Press("sidebar-tab-all")
 	app.Settle()
 	if app.Find("sidebar-search-input") == nil {
@@ -109,7 +142,30 @@ func TestSidebarBottomTabsAndFiltering(t *testing.T) {
 	if len(app.QueryMounted("sidebar-me-view")) != 0 {
 		t.Fatal("expected sidebar-me-view to be hidden when 全部 tab is selected")
 	}
+	if len(app.QueryMounted("settings-right-panel")) != 0 {
+		t.Fatal("expected settings-right-panel to be hidden when 全部 tab is selected")
+	}
 	if got := len(appState.FilteredChats()); got != 4 {
 		t.Fatalf("expected 4 chats in all mode, got %d", got)
+	}
+
+	// Switching theme updates unselected sidebar tab icon draw ops dynamically.
+	appState.ApplyTheme(services.ThemeDark)
+	app.Settle()
+	contactsTab := app.Find("sidebar-tab-contacts")
+	if contactsTab == nil || len(contactsTab.Children) == 0 || len(contactsTab.Children[0].Ops) == 0 {
+		t.Fatalf("expected sidebar-tab-contacts to have drawn icon child")
+	}
+	darkOps := fmt.Sprintf("%+v", contactsTab.Children[0].Ops)
+
+	appState.ApplyTheme(services.ThemeLight)
+	app.Settle()
+	contactsTab = app.Find("sidebar-tab-contacts")
+	if contactsTab == nil || len(contactsTab.Children) == 0 || len(contactsTab.Children[0].Ops) == 0 {
+		t.Fatalf("expected sidebar-tab-contacts to have drawn icon child")
+	}
+	lightOps := fmt.Sprintf("%+v", contactsTab.Children[0].Ops)
+	if darkOps == lightOps {
+		t.Fatalf("expected sidebar tab icon draw ops to update on theme switch, stayed %s", lightOps)
 	}
 }

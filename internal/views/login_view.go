@@ -7,6 +7,7 @@ import (
 
 	"github.com/larkite/larkite/internal/models"
 	"github.com/larkite/larkite/internal/state"
+	"github.com/larkite/larkite/internal/views/settings"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/ui"
@@ -137,12 +138,17 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 		}
 	}
 
+	settingsRouter := settings.NewRouter(cx)
+
 	return core.View{
 		Style:     core.Style{FlexGrow: 1, FlexShrink: 1},
 		StyleFunc: func() core.Style { return core.Style{Background: app.Theme.Background()} },
 		Children: []core.Node{
-			ui.ScrollView{
-				Style: core.Style{FlexGrow: 1, FlexShrink: 1},
+			core.Show{
+				When: func() bool { return !app.ShowSettings.Get() },
+				Then: func(cx *core.Scope) core.Node {
+					return ui.ScrollView{
+						Style: core.Style{FlexGrow: 1, FlexShrink: 1},
 		ContentStyle: core.Style{
 			Padding:    core.Symmetric(32, 24),
 			PaddingEnv: core.EnvAll(core.EnvSafeArea),
@@ -438,6 +444,60 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 				},
 			},
 		},
+	}
+				},
+				Else: func(cx *core.Scope) core.Node {
+					return core.View{
+						Style: core.Style{Direction: core.Row, FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+						Children: []core.Node{
+							core.View{
+								Style: core.Style{
+									Width:   core.Pt(280),
+									Borders: core.Edges{Right: 1},
+								},
+								StyleFunc: func() core.Style {
+									return core.Style{
+										Background:  app.Theme.Surface(),
+										BorderColor: app.Theme.Line(),
+									}
+								},
+								Children: []core.Node{
+									core.View{
+										Style: core.Style{
+											Direction:  core.Row,
+											AlignItems: core.AlignCenter,
+											Height:     core.Pt(48),
+											Padding:    core.Symmetric(0, 12),
+										},
+										Children: []core.Node{
+											ui.Button{
+												Text:    "返回登录",
+												Icon:    lucide.ChevronLeft,
+												Variant: ui.ButtonGhost,
+												Size:    ui.SizeSmall,
+												TestID:  "btn-settings-close",
+												OnPress: func() { app.ShowSettings.Set(false) },
+											},
+										},
+									},
+									ui.ScrollView{
+										Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+										Children: []core.Node{
+											settings.Menu(cx, app, settingsRouter, func() { app.ShowSettings.Set(false) }),
+										},
+									},
+								},
+							},
+							core.View{
+								Style:     core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), MinHeight: core.Pt(0)},
+								StyleFunc: func() core.Style { return core.Style{Background: app.Theme.Surface()} },
+								Children: []core.Node{
+									settings.ContentPanel(cx, app, settingsRouter, func() { app.ShowSettings.Set(false) }),
+								},
+							},
+						},
+					}
+				},
 			},
 		},
 	}

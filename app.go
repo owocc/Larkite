@@ -5,7 +5,6 @@ import (
 	"github.com/larkite/larkite/internal/state"
 	"github.com/larkite/larkite/internal/theme"
 	"github.com/larkite/larkite/internal/views"
-	"github.com/larkite/larkite/internal/views/settings"
 	"github.com/nsgo-dev/nsgo"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
@@ -31,7 +30,6 @@ func Root(cx *core.Scope) core.Node {
 					return views.MainView(cx, app)
 				},
 			},
-			settings.Dialog(cx, app),
 			ui.Toasts{Toaster: app.Toaster, Placement: ui.ToastTop},
 		},
 	}

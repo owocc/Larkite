@@ -43,3 +43,6 @@ var ContactFilled = loadSVG("contact-filled.svg")
 
 // GroupFilled returns the custom filled group icon from assets/icons/group-filled.svg.
 var GroupFilled = loadSVG("group-filled.svg")
+
+// Plus returns the custom plus icon from assets/icons/plus.svg.
+var Plus = loadSVG("plus.svg")

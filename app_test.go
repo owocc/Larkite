@@ -28,29 +28,31 @@ func TestLoginScreenAndTabs(t *testing.T) {
 	app.Press("text:Direct Token")
 	app.Find("id:btn-direct-login")
 
-	// Open Settings window button should be pressable and show renamed "应用凭证"
+	// Open inline Settings view (no modal dialog) and select "应用凭证"
 	app.Press("id:btn-open-settings")
+	app.Find("id:settings-right-panel")
 	app.Find("id:nav-settings-credentials")
 	app.Find("text:应用凭证")
 	app.Press("id:nav-settings-credentials")
 	app.Find("id:btn-add-credential")
 
-	// Clicking "新增凭证" pushes onto the Settings stack router; top back button pops back step by step
+	// Clicking "新增凭证" pushes onto the right panel stack router; back button pops back to credentials list
 	app.Press("id:btn-add-credential")
 	app.Find("text:新增应用凭证")
 	app.Find("id:btn-save-credential")
 	app.Press("id:btn-settings-back")
 	app.Find("id:btn-add-credential")
 	app.Find("id:settings-dialog-title")
-	app.Press("id:btn-settings-back")
-	app.Find("id:nav-settings-credentials")
 
-	// Navigate to Power Saving & Animations settings and toggle options
+	// Navigate to Power Saving & Animations settings and toggle options; summary updates in left menu
 	app.Press("id:nav-settings-power-saving")
-	app.Find("text:电池与动画")
+	app.Find("text:动画与节能选项")
 	app.Find("id:switch-power-chat-animations")
 	app.Find("id:switch-power-interface-animations")
 	app.Press("id:switch-power-interface-animations")
-	app.Press("id:btn-settings-back")
 	app.Find("text:部分开启")
+
+	// Close inline settings back to login view
+	app.Press("id:btn-settings-close")
+	app.Find("id:btn-direct-login")
 }

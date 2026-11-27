@@ -3,14 +3,13 @@ package views
 import (
 	"encoding/json"
 	"fmt"
-	"log"
 	"runtime"
 	"strings"
 
 	"github.com/larkite/larkite/assets"
 	"github.com/larkite/larkite/internal/models"
-	"github.com/larkite/larkite/internal/services"
 	"github.com/larkite/larkite/internal/state"
+	"github.com/larkite/larkite/internal/views/settings"
 	"github.com/larkite/larkite/internal/views/settings/appearance"
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
@@ -117,8 +116,8 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 	addChatInput := core.NewSignal(cx, "")
 	addChatError := core.NewSignal(cx, "")
 	isOpeningChat := core.NewSignal(cx, false)
-	menuOpen := core.NewSignal(cx, false)
 	meTabOpen := core.NewSignal(cx, false)
+	settingsRouter := settings.NewRouter(cx)
 	var chatScrollRef core.Ref
 	showChatScrollTop := core.NewSignal(cx, false)
 	var insertEmoji func(string)
@@ -155,6 +154,18 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 			return sidebarTabAll
 		}
 	}
+	activeSidebarTitle := func() string {
+		switch activeSidebarTab() {
+		case sidebarTabContacts:
+			return "联系人"
+		case sidebarTabGroups:
+			return "群聊"
+		case sidebarTabMe:
+			return "我的"
+		default:
+			return "全部"
+		}
+	}
 	onSelectSidebarTab := func(tab sidebarTab) {
 		switch tab {
 		case sidebarTabMe:
@@ -181,39 +192,19 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 				return core.View{
 					Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
 					Children: []core.Node{
-						// Search header (Telegram-style: hamburger menu button + search bar)
+						// Search header
 						core.View{
-							StyleFunc: func() core.Style {
-								// Only macOS needs top space in the sidebar for window traffic lights;
-								// Windows and Linux pull the search bar right to the top edge.
-								topPad := core.Points(0)
-								if runtime.GOOS != "darwin" {
-									topPad = 10
-								}
-								return core.Style{
-									Padding: core.Edges{Top: topPad, Left: 10, Right: 10, Bottom: 8},
-									Gap:     8,
-								}
+							Style: core.Style{
+								Padding: core.Edges{Top: 2, Left: 10, Right: 10, Bottom: 8},
+								Gap:     8,
 							},
 							Children: []core.Node{
-								core.View{
-									Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8},
-									Children: []core.Node{
-										ui.IconButton{
-											Icon:    lucide.Menu,
-											Label:   "打开菜单",
-											Variant: ui.IconButtonGhost,
-											TestID:  "btn-sidebar-menu",
-											OnPress: func() { menuOpen.Set(!menuOpen.Get()) },
-										},
-										searchInput{
-											Value:       app.SearchQuery.Get,
-											OnChange:    app.SearchQuery.Set,
-											Placeholder: "搜索群名称、描述或 Chat ID...",
-											TestID:      "sidebar-search-input",
-											Style:       core.Style{FlexGrow: 1, FlexShrink: 1},
-										},
-									},
+								searchInput{
+									Value:       app.SearchQuery.Get,
+									OnChange:    app.SearchQuery.Set,
+									Placeholder: "搜索群名称、描述或 Chat ID...",
+									TestID:      "sidebar-search-input",
+									Style:       core.Style{Width: core.Pct(100)},
 								},
 							},
 						},
@@ -307,7 +298,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 				}
 			},
 			Else: func(cx *core.Scope) core.Node {
-				return sidebarMeView(cx, app, addChatError, currentUserName, currentUserAvatar)
+				return sidebarMeView(cx, app, settingsRouter, addChatError)
 			},
 				},
 			},
@@ -555,17 +546,54 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 		}
 
 		sidebarChildren := make([]core.Node, 0, len(sidebarNodes)+2)
-		if runtime.GOOS == "darwin" {
-			sidebarChildren = append(sidebarChildren, core.View{
-				Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOn},
-				StyleFunc: func() core.Style {
-					return core.Style{
-						Height:     core.Pt(max(0, ui.ShellHeaderHeight(cx)-insetMargin)),
-						FlexShrink: 0,
-					}
+		sidebarChildren = append(sidebarChildren, core.View{
+			Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOn},
+			StyleFunc: func() core.Style {
+				headerHeight := core.Points(44)
+				if runtime.GOOS == "darwin" {
+					headerHeight = max(36, ui.ShellHeaderHeight(cx)-insetMargin)
+				}
+				return core.Style{
+					Height:         core.Pt(headerHeight),
+					FlexShrink:     0,
+					Direction:      core.Row,
+					AlignItems:     core.AlignCenter,
+					JustifyContent: core.JustifyEnd,
+					Padding:        core.Edges{Left: 10, Right: 10},
+				}
+			},
+			Children: []core.Node{
+				core.View{
+					Style: core.Style{
+						Position:       core.Absolute,
+						Left:           core.Pt(0),
+						Right:          core.Pt(0),
+						Top:            core.Pt(0),
+						Bottom:         core.Pt(0),
+						AlignItems:     core.AlignCenter,
+						JustifyContent: core.JustifyCenter,
+						PointerEvents:  core.PointerEventsNone,
+					},
+					Children: []core.Node{
+						core.Text{
+							ContentFunc: activeSidebarTitle,
+							TestID:      "sidebar-header-title",
+							MaxLines:    1,
+							Style:       core.Style{FontSize: 14, FontWeight: core.FontWeightSemibold},
+							StyleFunc:   func() core.Style { return core.Style{Color: app.Theme.Text()} },
+						},
+					},
 				},
-			})
-		}
+				ui.IconButton{
+					Icon:    assets.Plus,
+					Label:   "新建",
+					Variant: ui.IconButtonGhost,
+					Size:    28,
+					TestID:  "btn-sidebar-plus",
+					OnPress: func() {},
+				},
+			},
+		})
 		sidebarChildren = append(sidebarChildren, sidebarNodes...)
 
 		bottomTabsStyle := core.Style{
@@ -587,6 +615,15 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 			GlassEffect:      core.GlassRegular,
 			GlassInteractive: true,
 		}
+		sidebarTabIcon := func(tab sidebarTab, svg func() *core.SVG) core.Node {
+			return ui.Icon(svg, 22, func() core.Color {
+				if activeSidebarTab() == tab {
+					return app.Theme.Accent()
+				}
+				return app.Theme.Text()
+			})
+		}
+
 		sidebarChildren = append(sidebarChildren, core.View{
 			Style: core.Style{
 				Position: core.Absolute,
@@ -610,27 +647,25 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 						Height:       core.Pt(42),
 						Padding:      core.All(0),
 						CornerRadius: 999,
-						Color:        colors.Text(),
-						Selected:     &core.Style{Color: colors.Accent()},
 					},
 					Options: []ui.Option[sidebarTab]{
 						{
 							Value:   sidebarTabAll,
 							Label:   "全部",
 							TestID:  "sidebar-tab-all",
-							Content: ui.Icon(assets.MessagesFilled, 22, ui.Inherited),
+							Content: sidebarTabIcon(sidebarTabAll, assets.MessagesFilled),
 						},
 						{
 							Value:   sidebarTabContacts,
 							Label:   "联系人",
 							TestID:  "sidebar-tab-contacts",
-							Content: ui.Icon(assets.ContactFilled, 22, ui.Inherited),
+							Content: sidebarTabIcon(sidebarTabContacts, assets.ContactFilled),
 						},
 						{
 							Value:   sidebarTabGroups,
 							Label:   "群聊",
 							TestID:  "sidebar-tab-groups",
-							Content: ui.Icon(assets.GroupFilled, 22, ui.Inherited),
+							Content: sidebarTabIcon(sidebarTabGroups, assets.GroupFilled),
 						},
 						{
 							Value:  sidebarTabMe,
@@ -718,182 +753,225 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 			inspectorStyle.Borders = core.Edges{Left: 1}
 		}
 
+		settingsPanelStyle := core.Style{
+			Position: core.Absolute,
+			Top:      core.Pt(insetMargin),
+			Left:     core.Pt(sidebarWidth + insetMargin),
+			Right:    core.Pt(insetMargin),
+			Bottom:   core.Pt(insetMargin),
+			ZIndex:   2,
+			Overflow: core.Hidden,
+		}
+		if inset {
+			settingsPanelStyle.Left = core.Pt(sidebarWidth + insetMargin*2)
+			settingsPanelStyle.CornerRadius = 14
+			settingsPanelStyle.Borders = core.All(1)
+			settingsPanelStyle.Shadows = []core.BoxShadow{
+				{Offset: core.Point{Y: 2}, Blur: 8, Color: app.Theme.ShadowSubtle()},
+			}
+		}
+
 		return core.View{
 			Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Overflow: core.Hidden},
 			Children: []core.Node{
-				// Layer 1: Background wallpaper
-				wallpaperNode,
-
-				// Layer 2: Message list
-				core.View{
-					TestID: "chat-message-layer",
-					Style: core.Style{
-						Direction:  core.Row,
-						FlexGrow:   1,
-						FlexShrink: 1,
-						MinHeight:  core.Pt(0),
-						ZIndex:     2,
-					},
-					StyleFunc: func() core.Style {
-						rightOffset := core.Points(0)
-						if app.ShowInspector.Get() {
-							rightOffset = 300 + insetMargin
-						}
-						return core.Style{
-							Margin: core.Edges{Left: sidebarWidth + insetMargin, Right: rightOffset},
-						}
-					},
-					Children: []core.Node{
-						core.View{
-							TestID: "chat-pane",
-							Style:  core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), MinHeight: core.Pt(0)},
-							Children: []core.Node{
-								chatBodyNode,
-							},
-						},
-					},
-				},
-
-				// Layer 2: Full-width progressive blur overlays (blur Layer 2 messages, stay below Layer 3 header/input)
 				core.Show{
-					When: func() bool { return app.SelectedChat.Get() != nil },
+					When: meTabOpen.Get,
 					Then: func(cx *core.Scope) core.Node {
 						return core.View{
-							TestID: "chat-blur-layer",
-							Style: core.Style{
-								Position:      core.Absolute,
-								Top:           core.Pt(0),
-								Left:          core.Pt(0),
-								Right:         core.Pt(0),
-								Bottom:        core.Pt(0),
-								ZIndex:        2,
-								PointerEvents: core.PointerEventsNone,
-							},
-							Children: []core.Node{
-								core.View{
-									TestID: "chat-top-progressive-blur",
-									Style: core.Style{
-										Position:        core.Absolute,
-										Top:             core.Pt(0),
-										Left:            core.Pt(0),
-										Right:           core.Pt(0),
-										Height:          core.Pt(ui.ShellHeaderHeight(cx) + 20),
-										PointerEvents:   core.PointerEventsNone,
-										BackdropFilters: []core.Filter{core.Blur(16)},
-										Mask:            &topBlurMask,
-									},
-								},
-								core.View{
-									TestID: "chat-bottom-progressive-blur",
-									Style: core.Style{
-										Position:        core.Absolute,
-										Bottom:          core.Pt(0),
-										Left:            core.Pt(0),
-										Right:           core.Pt(0),
-										Height:          core.Pt(84),
-										PointerEvents:   core.PointerEventsNone,
-										BackdropFilters: []core.Filter{core.Blur(16)},
-										Mask:            &bottomBlurMask,
-									},
-								},
-							},
-						}
-					},
-				},
-
-				// Layer 3: Floating Header & Input Composer
-				core.View{
-					TestID: "chat-chrome-layer",
-					Style: core.Style{
-						Position:      core.Absolute,
-						Top:           core.Pt(0),
-						Left:          core.Pt(sidebarWidth + insetMargin),
-						Bottom:        core.Pt(0),
-						ZIndex:        3,
-						PointerEvents: core.PointerEventsBoxNone,
-					},
-					StyleFunc: func() core.Style {
-						rightOffset := core.Points(0)
-						if app.ShowInspector.Get() {
-							rightOffset = 300 + insetMargin
-						}
-						return core.Style{Right: core.Pt(rightOffset)}
-					},
-					Children: []core.Node{
-						core.View{
-							TestID:  "chat-header",
-							Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOn},
-							Style: core.Style{
-								Position:       core.Absolute,
-								Top:            core.Pt(8),
-								Left:           core.Pt(12),
-								Right:          core.Pt(12),
-								ZIndex:         3,
-								Direction:      core.Row,
-								AlignItems:     core.AlignCenter,
-								JustifyContent: core.JustifySpaceBetween,
-								MinHeight:      core.Pt(max(40, ui.ShellHeaderHeight(cx)-8)),
-								Gap:            10,
-							},
-							Children: []core.Node{
-								core.View{
-									TestID:    "chat-header-title",
-									Desktop:   core.DesktopViewProps{WindowDrag: core.WindowDragOn},
-									Style:     core.Style{MinWidth: core.Pt(0), MinHeight: core.Pt(40), Gap: 8},
-									StyleFunc: floatingHeaderPillStyle(core.Edges{Top: 4, Bottom: 4, Left: 4, Right: 14}, 1),
-									Children:  headerNodes,
-								},
-								core.View{
-									TestID:    "chat-header-actions",
-									Desktop:   core.DesktopViewProps{WindowDrag: core.WindowDragOn},
-									Style:     core.Style{Height: core.Pt(40), Gap: 0},
-									StyleFunc: floatingHeaderPillStyle(core.All(0), 0),
-									Children:  actionsNodes,
-								},
-							},
-						},
-						core.Show{
-							When: func() bool { return app.SelectedChat.Get() != nil },
-							Then: func(cx *core.Scope) core.Node {
-								return telegramComposer(cx, app, func(fn func(string)) { insertEmoji = fn })
-							},
-						},
-					},
-				},
-
-				// Layer 3: Right detail / emoji inspector panel (same ZIndex as header & composer, above progressive blur)
-				core.Show{
-					When: app.ShowInspector.Get,
-					Then: func(cx *core.Scope) core.Node {
-						return core.View{
-							Style: inspectorStyle,
+							Style: settingsPanelStyle,
 							StyleFunc: func() core.Style {
-								borderCol := app.Theme.Border()
-								if !inset {
-									borderCol = app.Theme.Line()
+								style := core.Style{Background: app.Theme.Surface()}
+								if inset {
+									style.BorderColor = app.Theme.Border()
 								}
-								return core.Style{
-									Background:  app.Theme.Surface(),
-									BorderColor: borderCol,
-								}
+								return style
 							},
 							Children: []core.Node{
+								settings.ContentPanel(cx, app, settingsRouter, nil),
+							},
+						}
+					},
+					Else: func(cx *core.Scope) core.Node {
+						return core.View{
+							Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+							Children: []core.Node{
+								// Layer 1: Background wallpaper
+								wallpaperNode,
+
+								// Layer 2: Message list
 								core.View{
-									Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOn},
+									TestID: "chat-message-layer",
 									Style: core.Style{
-										Direction:      core.Row,
-										AlignItems:     core.AlignCenter,
-										JustifyContent: core.JustifySpaceBetween,
-										Height:         core.Pt(44),
-										Padding:        core.Symmetric(0, 14),
-										Borders:        core.Edges{Bottom: 1},
+										Direction:  core.Row,
+										FlexGrow:   1,
+										FlexShrink: 1,
+										MinHeight:  core.Pt(0),
+										ZIndex:     2,
 									},
-									StyleFunc: func() core.Style { return core.Style{BorderColor: app.Theme.Line()} },
-									Children:  rightHeaderNodes,
+									StyleFunc: func() core.Style {
+										rightOffset := core.Points(0)
+										if app.ShowInspector.Get() {
+											rightOffset = 300 + insetMargin
+										}
+										return core.Style{
+											Margin: core.Edges{Left: sidebarWidth + insetMargin, Right: rightOffset},
+										}
+									},
+									Children: []core.Node{
+										core.View{
+											TestID: "chat-pane",
+											Style:  core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), MinHeight: core.Pt(0)},
+											Children: []core.Node{
+												chatBodyNode,
+											},
+										},
+									},
 								},
+
+								// Layer 2: Full-width progressive blur overlays (blur Layer 2 messages, stay below Layer 3 header/input)
+								core.Show{
+									When: func() bool { return app.SelectedChat.Get() != nil },
+									Then: func(cx *core.Scope) core.Node {
+										return core.View{
+											TestID: "chat-blur-layer",
+											Style: core.Style{
+												Position:      core.Absolute,
+												Top:           core.Pt(0),
+												Left:          core.Pt(0),
+												Right:         core.Pt(0),
+												Bottom:        core.Pt(0),
+												ZIndex:        2,
+												PointerEvents: core.PointerEventsNone,
+											},
+											Children: []core.Node{
+												core.View{
+													TestID: "chat-top-progressive-blur",
+													Style: core.Style{
+														Position:        core.Absolute,
+														Top:             core.Pt(0),
+														Left:            core.Pt(0),
+														Right:           core.Pt(0),
+														Height:          core.Pt(ui.ShellHeaderHeight(cx) + 20),
+														PointerEvents:   core.PointerEventsNone,
+														BackdropFilters: []core.Filter{core.Blur(16)},
+														Mask:            &topBlurMask,
+													},
+												},
+												core.View{
+													TestID: "chat-bottom-progressive-blur",
+													Style: core.Style{
+														Position:        core.Absolute,
+														Bottom:          core.Pt(0),
+														Left:            core.Pt(0),
+														Right:           core.Pt(0),
+														Height:          core.Pt(84),
+														PointerEvents:   core.PointerEventsNone,
+														BackdropFilters: []core.Filter{core.Blur(16)},
+														Mask:            &bottomBlurMask,
+													},
+												},
+											},
+										}
+									},
+								},
+
+								// Layer 3: Floating Header & Input Composer
 								core.View{
-									Style:    core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
-									Children: rightNodes,
+									TestID: "chat-chrome-layer",
+									Style: core.Style{
+										Position:      core.Absolute,
+										Top:           core.Pt(0),
+										Left:          core.Pt(sidebarWidth + insetMargin),
+										Bottom:        core.Pt(0),
+										ZIndex:        3,
+										PointerEvents: core.PointerEventsBoxNone,
+									},
+									StyleFunc: func() core.Style {
+										rightOffset := core.Points(0)
+										if app.ShowInspector.Get() {
+											rightOffset = 300 + insetMargin
+										}
+										return core.Style{Right: core.Pt(rightOffset)}
+									},
+									Children: []core.Node{
+										core.View{
+											TestID:  "chat-header",
+											Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOn},
+											Style: core.Style{
+												Position:       core.Absolute,
+												Top:            core.Pt(8),
+												Left:           core.Pt(12),
+												Right:          core.Pt(12),
+												ZIndex:         3,
+												Direction:      core.Row,
+												AlignItems:     core.AlignCenter,
+												JustifyContent: core.JustifySpaceBetween,
+												MinHeight:      core.Pt(max(40, ui.ShellHeaderHeight(cx)-8)),
+												Gap:            10,
+											},
+											Children: []core.Node{
+												core.View{
+													TestID:    "chat-header-title",
+													Desktop:   core.DesktopViewProps{WindowDrag: core.WindowDragOn},
+													Style:     core.Style{MinWidth: core.Pt(0), MinHeight: core.Pt(40), Gap: 8},
+													StyleFunc: floatingHeaderPillStyle(core.Edges{Top: 4, Bottom: 4, Left: 4, Right: 14}, 1),
+													Children:  headerNodes,
+												},
+												core.View{
+													TestID:    "chat-header-actions",
+													Desktop:   core.DesktopViewProps{WindowDrag: core.WindowDragOn},
+													Style:     core.Style{Height: core.Pt(40), Gap: 0},
+													StyleFunc: floatingHeaderPillStyle(core.All(0), 0),
+													Children:  actionsNodes,
+												},
+											},
+										},
+										core.Show{
+											When: func() bool { return app.SelectedChat.Get() != nil },
+											Then: func(cx *core.Scope) core.Node {
+												return telegramComposer(cx, app, func(fn func(string)) { insertEmoji = fn })
+											},
+										},
+									},
+								},
+
+								// Layer 3: Right detail / emoji inspector panel (same ZIndex as header & composer, above progressive blur)
+								core.Show{
+									When: app.ShowInspector.Get,
+									Then: func(cx *core.Scope) core.Node {
+										return core.View{
+											Style: inspectorStyle,
+											StyleFunc: func() core.Style {
+												borderCol := app.Theme.Border()
+												if !inset {
+													borderCol = app.Theme.Line()
+												}
+												return core.Style{
+													Background:  app.Theme.Surface(),
+													BorderColor: borderCol,
+												}
+											},
+											Children: []core.Node{
+												core.View{
+													Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOn},
+													Style: core.Style{
+														Direction:      core.Row,
+														AlignItems:     core.AlignCenter,
+														JustifyContent: core.JustifySpaceBetween,
+														Height:         core.Pt(44),
+														Padding:        core.Symmetric(0, 14),
+														Borders:        core.Edges{Bottom: 1},
+													},
+													StyleFunc: func() core.Style { return core.Style{BorderColor: app.Theme.Line()} },
+													Children:  rightHeaderNodes,
+												},
+												core.View{
+													Style:    core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+													Children: rightNodes,
+												},
+											},
+										}
+									},
 								},
 							},
 						}
@@ -943,9 +1021,6 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 				Else: func(*core.Scope) core.Node { return renderWorkspaceShell(false) },
 			},
 
-			// Telegram-style Left Menu Drawer
-			telegramMenuDrawer(cx, app, menuOpen, addChatError, currentUserName, currentUserAvatar),
-
 			// Modals
 			DebugDialog(cx, app),
 			addChatDialog(cx, app, addChatInput, addChatError, isOpeningChat),
@@ -956,9 +1031,8 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 func sidebarMeView(
 	cx *core.Scope,
 	app *state.AppState,
+	router *settings.Router,
 	addChatError *core.Signal[string],
-	currentUserName func() string,
-	currentUserAvatar func() string,
 ) core.Node {
 	topPad := core.Points(0)
 	if runtime.GOOS != "darwin" {
@@ -967,317 +1041,24 @@ func sidebarMeView(
 	return ui.ScrollView{
 		TestID:       "sidebar-me-view",
 		Style:        core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
-		ContentStyle: core.Style{Padding: core.Edges{Top: topPad, Left: 8, Right: 8, Bottom: 72}, Gap: 4},
+		ContentStyle: core.Style{Padding: core.Edges{Top: topPad, Bottom: 72}},
 		Children: []core.Node{
-			core.View{
-				Style: core.Style{
-					Direction:  core.Row,
-					AlignItems: core.AlignCenter,
-					Padding:    core.Edges{Top: 10, Left: 10, Right: 10, Bottom: 14},
-					Gap:        12,
-					Borders:    core.Edges{Bottom: 1},
-					Margin:     core.Edges{Bottom: 4},
-				},
-				StyleFunc: func() core.Style {
-					return core.Style{BorderColor: app.Theme.Line()}
-				},
-				Children: []core.Node{
-					core.Dynamic(func(cx *core.Scope) core.Node {
-						return ui.Avatar{
-							Name:  currentUserName(),
-							Image: avatarSource(currentUserAvatar()),
-							Size:  46,
-						}
-					}),
-					core.View{
-						Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 2},
-						Children: []core.Node{
-							core.Text{
-								ContentFunc: currentUserName,
-								MaxLines:    1,
-								Style:       core.Style{FontSize: 15, FontWeight: core.FontWeightSemibold},
-								StyleFunc:   func() core.Style { return core.Style{Color: app.Theme.Text()} },
-							},
-							core.Text{
-								ContentFunc: func() string {
-									if sess := app.Session.Get(); sess != nil {
-										return sess.TokenType.DisplayName()
-									}
-									return ""
-								},
-								MaxLines:  1,
-								Style:     core.Style{FontSize: 12},
-								StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
-							},
-						},
-					},
-				},
-			},
-			menuDrawerItem(cx, app, lucide.Plus, "发起私聊 / 打开会话", func() {
-				addChatError.Set("")
-				app.ShowAddChatDialog.Set(true)
-			}),
-			menuDrawerItem(cx, app, lucide.RefreshCw, "刷新会话列表", func() {
-				app.LoadChats(true)
-			}),
-			menuDrawerItem(cx, app, lucide.UserPlus, "添加 / 切换账号", func() {
-				app.IsAddingAccount.Set(true)
-			}),
-			menuDrawerItem(cx, app, lucide.Terminal, "OpenAPI 调试台", func() {
-				app.ShowDebug.Set(true)
-			}),
-			menuDrawerItem(cx, app, lucide.Settings, "设置", func() {
-				app.ShowSettings.Set(true)
-			}),
-			core.View{
-				Style: core.Style{
-					Direction:      core.Row,
-					AlignItems:     core.AlignCenter,
-					JustifyContent: core.JustifySpaceBetween,
-					Padding:        core.Symmetric(10, 12),
-					CornerRadius:   8,
-				},
-				Children: []core.Node{
-					core.View{
-						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 14},
-						Children: []core.Node{
-							core.Icon{
-								SVG:       lucide.Moon(),
-								Style:     core.Style{FontSize: 18},
-								StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
-							},
-							core.Text{
-								Content:   "深色模式",
-								Style:     core.Style{FontSize: 13, FontWeight: core.FontWeightMedium},
-								StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Text()} },
-							},
-						},
-					},
-					ui.Switch{
-						Checked: app.IsDark,
-						Size:    ui.SizeSmall,
-						Variant: ui.SwitchSystem,
-						Label:   "深色模式",
-						OnChange: func(on bool) {
-							if on {
-								app.ApplyTheme(services.ThemeDark)
-							} else {
-								app.ApplyTheme(services.ThemeLight)
-							}
-						},
-					},
-				},
-			},
-			core.View{
-				Style:     core.Style{Height: core.Pt(1), Margin: core.Symmetric(4, 8)},
-				StyleFunc: func() core.Style { return core.Style{Background: app.Theme.Line()} },
-			},
-			menuDrawerItem(cx, app, lucide.LogOut, "退出当前账号", func() {
-				app.LogoutCurrentAccount()
-			}),
-		},
-	}
-}
-
-func telegramMenuDrawer(
-	cx *core.Scope,
-	app *state.AppState,
-	menuOpen *core.Signal[bool],
-	addChatError *core.Signal[string],
-	currentUserName func() string,
-	currentUserAvatar func() string,
-) core.Node {
-	return core.Show{
-		When: menuOpen.Get,
-		Then: func(cx *core.Scope) core.Node {
-			return core.View{
-				Style: core.Style{
-					Position: core.Absolute,
-					Top:      core.Pt(0),
-					Left:     core.Pt(0),
-					Right:    core.Pt(0),
-					Bottom:   core.Pt(0),
-					ZIndex:   20,
-				},
-				Children: []core.Node{
-					// Dimmed backdrop
-					core.View{
-						NoFocus: true,
-						OnPress: func(core.PressEvent) {
-							menuOpen.Set(false)
-						},
-						Style: core.Style{
-							Position:   core.Absolute,
-							Top:        core.Pt(0),
-							Left:       core.Pt(0),
-							Right:      core.Pt(0),
-							Bottom:     core.Pt(0),
-							Background: app.Theme.Scrim(),
-						},
-					},
-					// Left drawer panel
-					core.View{
-						Style: core.Style{
-							Position:   core.Absolute,
-							Top:        core.Pt(0),
-							Left:       core.Pt(0),
-							Bottom:     core.Pt(0),
-							Width:      core.Pt(272),
-							Borders:    core.Edges{Right: 1},
-							PaddingEnv: core.EnvEdges{Top: core.EnvSafeArea, Left: core.EnvSafeArea, Bottom: core.EnvSafeArea},
-							Shadows: []core.BoxShadow{
-								{Offset: core.Point{X: 4, Y: 0}, Blur: 20, Color: app.Theme.ShadowStrong()},
-							},
-						},
-						StyleFunc: func() core.Style {
-							return core.Style{
-								Background:  app.Theme.Surface(),
-								BorderColor: app.Theme.Line(),
-							}
-						},
-						Children: []core.Node{
-							// User Profile Header
-							core.View{
-								Style: core.Style{
-									Padding: core.Edges{Top: 22, Left: 18, Right: 18, Bottom: 16},
-									Gap:     12,
-									Borders: core.Edges{Bottom: 1},
-								},
-								StyleFunc: func() core.Style {
-									return core.Style{BorderColor: app.Theme.Line()}
-								},
-								Children: []core.Node{
-									ui.Avatar{
-										Name:  currentUserName(),
-										Image: avatarSource(currentUserAvatar()),
-										Size:  52,
-									},
-									core.View{
-										Style: core.Style{Gap: 2},
-										Children: []core.Node{
-											core.Text{
-												ContentFunc: currentUserName,
-												MaxLines:    1,
-												Style:       core.Style{FontSize: 15, FontWeight: core.FontWeightSemibold},
-												StyleFunc:   func() core.Style { return core.Style{Color: app.Theme.Text()} },
-											},
-											core.Text{
-												ContentFunc: func() string {
-													if sess := app.Session.Get(); sess != nil {
-														return sess.TokenType.DisplayName()
-													}
-													return ""
-												},
-												MaxLines:  1,
-												Style:     core.Style{FontSize: 12},
-												StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
-											},
-										},
-									},
-								},
-							},
-							// Menu Items
-							ui.ScrollView{
-								Style:        core.Style{FlexGrow: 1, FlexShrink: 1},
-								ContentStyle: core.Style{Padding: core.Symmetric(8, 8), Gap: 2},
-								Children: []core.Node{
-									menuDrawerItem(cx, app, lucide.Plus, "发起私聊 / 打开会话", func() {
-										menuOpen.Set(false)
-										addChatError.Set("")
-										app.ShowAddChatDialog.Set(true)
-									}),
-									menuDrawerItem(cx, app, lucide.RefreshCw, "刷新会话列表", func() {
-										menuOpen.Set(false)
-										app.LoadChats(true)
-									}),
-									menuDrawerItem(cx, app, lucide.UserPlus, "添加 / 切换账号", func() {
-										menuOpen.Set(false)
-										app.IsAddingAccount.Set(true)
-									}),
-									menuDrawerItem(cx, app, lucide.Terminal, "OpenAPI 调试台", func() {
-										menuOpen.Set(false)
-										app.ShowDebug.Set(true)
-									}),
-									menuDrawerItem(cx, app, lucide.Settings, "设置", func() {
-										menuOpen.Set(false)
-										log.Printf("[Larkite] MainView menu settings pressed")
-										app.ShowSettings.Set(true)
-									}),
-									// Night mode toggle row
-									core.View{
-										Style: core.Style{
-											Direction:      core.Row,
-											AlignItems:     core.AlignCenter,
-											JustifyContent: core.JustifySpaceBetween,
-											Padding:        core.Symmetric(10, 12),
-											CornerRadius:   8,
-										},
-										Children: []core.Node{
-											core.View{
-												Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 14},
-												Children: []core.Node{
-													core.Icon{
-														SVG:       lucide.Moon(),
-														Style:     core.Style{FontSize: 18},
-														StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
-													},
-													core.Text{
-														Content:   "深色模式",
-														Style:     core.Style{FontSize: 13, FontWeight: core.FontWeightMedium},
-														StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Text()} },
-													},
-												},
-											},
-											ui.Switch{
-												Checked: app.IsDark,
-												Size:    ui.SizeSmall,
-												Variant: ui.SwitchSystem,
-												Label:   "深色模式",
-												OnChange: func(on bool) {
-													if on {
-														app.ApplyTheme(services.ThemeDark)
-													} else {
-														app.ApplyTheme(services.ThemeLight)
-													}
-												},
-											},
-										},
-									},
-									core.View{
-										Style:     core.Style{Height: core.Pt(1), Margin: core.Symmetric(4, 8)},
-										StyleFunc: func() core.Style { return core.Style{Background: app.Theme.Line()} },
-									},
-									menuDrawerItem(cx, app, lucide.LogOut, "退出当前账号", func() {
-										menuOpen.Set(false)
-										app.LogoutCurrentAccount()
-									}),
-								},
-							},
-							// Bottom Footer
-							core.View{
-								Style: core.Style{
-									Padding: core.Symmetric(12, 18),
-									Borders: core.Edges{Top: 1},
-									Gap:     2,
-								},
-								StyleFunc: func() core.Style { return core.Style{BorderColor: app.Theme.Line()} },
-								Children: []core.Node{
-									core.Text{
-										Content:   "Larkite",
-										Style:     core.Style{FontSize: 12, FontWeight: core.FontWeightSemibold},
-										StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
-									},
-									core.Text{
-										Content:   "v0.1.0 · 跨平台飞书客户端",
-										Style:     core.Style{FontSize: 11},
-										StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Faint()} },
-									},
-								},
-							},
-						},
-					},
-				},
-			}
+			settings.Menu(
+				cx,
+				app,
+				router,
+				nil,
+				menuDrawerItem(cx, app, lucide.Plus, "发起私聊 / 打开会话", func() {
+					addChatError.Set("")
+					app.ShowAddChatDialog.Set(true)
+				}),
+				menuDrawerItem(cx, app, lucide.RefreshCw, "刷新会话列表", func() {
+					app.LoadChats(true)
+				}),
+				menuDrawerItem(cx, app, lucide.Terminal, "OpenAPI 调试台", func() {
+					app.ShowDebug.Set(true)
+				}),
+			),
 		},
 	}
 }
