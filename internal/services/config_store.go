@@ -9,15 +9,17 @@ import (
 )
 
 const (
-	keyThemeMode       = "Larkite_ThemeMode"
-	keyAppConfig       = "Larkite_AppConfig"
-	keyNetworkConfig   = "Larkite_NetworkConfig"
-	keyAccounts        = "Larkite_Accounts"
-	keyActiveAccountID = "Larkite_ActiveAccountId"
-	keySecretPrefix    = "Larkite_AppSecret"
-	keyP2PChatsPrefix  = "Larkite_P2PChats_"
-	keyChatCachePrefix = "Larkite_ChatCache_"
-	keyMsgCachePrefix  = "Larkite_MsgCache_"
+	keyThemeMode        = "Larkite_ThemeMode"
+	keyAppConfig        = "Larkite_AppConfig"
+	keyCredentials      = "Larkite_AppCredentials"
+	keyNetworkConfig    = "Larkite_NetworkConfig"
+	keyAccounts         = "Larkite_Accounts"
+	keyActiveAccountID  = "Larkite_ActiveAccountId"
+	keySecretPrefix     = "Larkite_AppSecret"
+	keyCredSecretPrefix = "Larkite_CredSecret"
+	keyP2PChatsPrefix   = "Larkite_P2PChats_"
+	keyChatCachePrefix  = "Larkite_ChatCache_"
+	keyMsgCachePrefix   = "Larkite_MsgCache_"
 )
 
 // ChatCache persists the chat list, resolved member names, and last message previews.
@@ -48,6 +50,14 @@ func NewConfigStore(cx *core.Scope) *ConfigStore {
 	return &ConfigStore{
 		storage: cx.Storage(),
 		secrets: cx.Secrets(),
+	}
+}
+
+// NewConfigStoreWith creates a ConfigStore with explicit storage and secrets backends.
+func NewConfigStoreWith(storage core.Storage, secrets core.Secrets) *ConfigStore {
+	return &ConfigStore{
+		storage: storage,
+		secrets: secrets,
 	}
 }
 
@@ -94,6 +104,99 @@ func (s *ConfigStore) SaveConfig(cfg models.AppConfig) {
 	if b, err := json.Marshal(sanitized); err == nil {
 		_ = s.storage.SetItem(keyAppConfig, string(b))
 	}
+}
+
+// LoadCredentials loads all saved application credentials, migrating any legacy
+// single AppConfig on first run and ensuring at most one default credential.
+func (s *ConfigStore) LoadCredentials() []models.AppCredential {
+	var creds []models.AppCredential
+	raw, ok := s.storage.GetItem(keyCredentials)
+	if ok && raw != "" {
+		_ = json.Unmarshal([]byte(raw), &creds)
+	} else {
+		// Migrate legacy single AppConfig if present.
+		legacy := s.LoadConfig()
+		if legacy.AppID != "" {
+			now := time.Now()
+			creds = []models.AppCredential{{
+				ID:          models.NewCredentialID(),
+				Name:        "默认应用凭证",
+				AppID:       legacy.AppID,
+				AppSecret:   legacy.AppSecret,
+				RedirectURI: legacy.RedirectURI,
+				Scopes:      legacy.Scopes,
+				Port:        legacy.Port,
+				IsDefault:   true,
+				CreatedAt:   now,
+				UpdatedAt:   now,
+			}}
+			s.SaveCredentials(creds)
+			return creds
+		}
+	}
+
+	hasDefault := false
+	for i := range creds {
+		if creds[i].ID == "" {
+			creds[i].ID = models.NewCredentialID()
+		}
+		if creds[i].Port == 0 {
+			creds[i].Port = 8989
+		}
+		if creds[i].RedirectURI == "" {
+			creds[i].RedirectURI = "http://127.0.0.1:8989/callback"
+		}
+		if creds[i].Scopes == "" {
+			creds[i].Scopes = models.DefaultScopesString()
+		}
+		if sec := s.readSecret(keyCredSecretPrefix + "_" + creds[i].ID); sec != "" {
+			creds[i].AppSecret = sec
+		}
+		if creds[i].IsDefault {
+			if hasDefault {
+				creds[i].IsDefault = false
+			} else {
+				hasDefault = true
+			}
+		}
+	}
+	if !hasDefault && len(creds) > 0 {
+		creds[0].IsDefault = true
+	}
+	return creds
+}
+
+// SaveCredentials persists all application credentials and stores their secrets securely.
+func (s *ConfigStore) SaveCredentials(creds []models.AppCredential) {
+	sanitized := make([]models.AppCredential, len(creds))
+	var defaultCfg *models.AppConfig
+	for i, c := range creds {
+		if c.AppSecret != "" {
+			s.writeSecret(keyCredSecretPrefix+"_"+c.ID, c.AppSecret)
+		}
+		if c.IsDefault && defaultCfg == nil {
+			cfg := c.ToAppConfig()
+			defaultCfg = &cfg
+		}
+		c.AppSecret = ""
+		sanitized[i] = c
+	}
+	if b, err := json.Marshal(sanitized); err == nil {
+		_ = s.storage.SetItem(keyCredentials, string(b))
+	}
+	if defaultCfg != nil {
+		s.SaveConfig(*defaultCfg)
+	}
+}
+
+// DeleteCredentialSecret removes any stored secret for a deleted credential.
+func (s *ConfigStore) DeleteCredentialSecret(credID string) {
+	if credID == "" {
+		return
+	}
+	acct := keyCredSecretPrefix + "_" + credID
+	_ = s.secrets.Delete(acct)
+	s.storage.RemoveItem("secret_" + acct)
 }
 
 func (s *ConfigStore) LoadNetworkConfig() models.NetworkConfig {

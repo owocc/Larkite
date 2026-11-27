@@ -28,6 +28,20 @@ func TestLoginScreenAndTabs(t *testing.T) {
 	app.Press("text:Direct Token")
 	app.Find("id:btn-direct-login")
 
-	// Open Settings window button should be pressable
+	// Open Settings window button should be pressable and show renamed "应用凭证"
 	app.Press("id:btn-open-settings")
+	app.Find("id:nav-settings-credentials")
+	app.Find("text:应用凭证")
+	app.Press("id:nav-settings-credentials")
+	app.Find("id:btn-add-credential")
+
+	// Clicking "新增凭证" pushes onto the Settings stack router; top back button pops back step by step
+	app.Press("id:btn-add-credential")
+	app.Find("text:新增应用凭证")
+	app.Find("id:btn-save-credential")
+	app.Press("id:btn-settings-back")
+	app.Find("id:btn-add-credential")
+	app.Find("id:settings-dialog-title")
+	app.Press("id:btn-settings-back")
+	app.Find("id:nav-settings-credentials")
 }

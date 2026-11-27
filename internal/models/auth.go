@@ -1,6 +1,10 @@
 package models
 
-import "time"
+import (
+	"fmt"
+	"sync/atomic"
+	"time"
+)
 
 // TokenType represents the authentication token mode.
 type TokenType string
@@ -39,6 +43,63 @@ func DefaultAppConfig() AppConfig {
 		RedirectURI: "http://127.0.0.1:8989/callback",
 		Scopes:      DefaultScopesString(),
 		Port:        8989,
+	}
+}
+
+var credSeq atomic.Uint64
+
+// NewCredentialID generates a unique identifier for an AppCredential.
+func NewCredentialID() string {
+	seq := credSeq.Add(1)
+	return fmt.Sprintf("cred_%d_%d", time.Now().UnixNano(), seq)
+}
+
+// AppCredential stores a named application credential profile that can be marked
+// as default and bound immutably to logged-in accounts.
+type AppCredential struct {
+	ID          string    `json:"id"`
+	Name        string    `json:"name"`
+	AppID       string    `json:"app_id"`
+	AppSecret   string    `json:"app_secret,omitempty"`
+	RedirectURI string    `json:"redirect_uri"`
+	Scopes      string    `json:"scopes"`
+	Port        int       `json:"port"`
+	IsDefault   bool      `json:"is_default"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+// DisplayName returns the credential's human-readable label.
+func (c AppCredential) DisplayName() string {
+	if c.Name != "" {
+		return c.Name
+	}
+	if c.AppID != "" {
+		return c.AppID
+	}
+	return "未命名凭证"
+}
+
+// ToAppConfig converts the credential into a runtime AppConfig with defaults filled.
+func (c AppCredential) ToAppConfig() AppConfig {
+	port := c.Port
+	if port == 0 {
+		port = 8989
+	}
+	redirect := c.RedirectURI
+	if redirect == "" {
+		redirect = "http://127.0.0.1:8989/callback"
+	}
+	scopes := c.Scopes
+	if scopes == "" {
+		scopes = DefaultScopesString()
+	}
+	return AppConfig{
+		AppID:       c.AppID,
+		AppSecret:   c.AppSecret,
+		RedirectURI: redirect,
+		Scopes:      scopes,
+		Port:        port,
 	}
 }
 

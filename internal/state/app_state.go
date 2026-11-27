@@ -3,6 +3,7 @@ package state
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log"
 	"net/url"
 	"sort"
@@ -27,6 +28,7 @@ type AppState struct {
 
 	// Auth & Config
 	Config               *core.Signal[models.AppConfig]
+	Credentials          *core.Signal[[]models.AppCredential]
 	NetworkConfig        *core.Signal[models.NetworkConfig]
 	Session              *core.Signal[*models.UserSession]
 	Accounts             *core.Signal[[]models.AccountSession]
@@ -87,10 +89,67 @@ type AppState struct {
 // NewAppState initializes reactive signals and restores persisted session/config.
 func NewAppState(cx *core.Scope) *AppState {
 	store := services.NewConfigStore(cx)
+	creds := store.LoadCredentials()
 	cfg := store.LoadConfig()
+	for _, c := range creds {
+		if c.IsDefault {
+			cfg = c.ToAppConfig()
+			break
+		}
+	}
 	netCfg := store.LoadNetworkConfig()
 	accounts, activeID := store.LoadAccounts()
 	themeMode := store.LoadThemeMode()
+
+	// Backfill immutable CredentialID bindings for legacy accounts that only stored Config.AppID.
+	credsChanged := false
+	accountsChanged := false
+	for i := range accounts {
+		if accounts[i].CredentialID == "" && accounts[i].Config.AppID != "" {
+			var matchedID string
+			for _, c := range creds {
+				if c.AppID == accounts[i].Config.AppID {
+					matchedID = c.ID
+					break
+				}
+			}
+			if matchedID == "" {
+				now := time.Now()
+				newCred := models.AppCredential{
+					ID:          models.NewCredentialID(),
+					Name:        accounts[i].Config.AppID,
+					AppID:       accounts[i].Config.AppID,
+					AppSecret:   accounts[i].Config.AppSecret,
+					RedirectURI: accounts[i].Config.RedirectURI,
+					Scopes:      accounts[i].Config.Scopes,
+					Port:        accounts[i].Config.Port,
+					IsDefault:   len(creds) == 0,
+					CreatedAt:   now,
+					UpdatedAt:   now,
+				}
+				if newCred.Port == 0 {
+					newCred.Port = 8989
+				}
+				if newCred.RedirectURI == "" {
+					newCred.RedirectURI = "http://127.0.0.1:8989/callback"
+				}
+				if newCred.Scopes == "" {
+					newCred.Scopes = models.DefaultScopesString()
+				}
+				creds = append(creds, newCred)
+				matchedID = newCred.ID
+				credsChanged = true
+			}
+			accounts[i].CredentialID = matchedID
+			accountsChanged = true
+		}
+	}
+	if credsChanged {
+		store.SaveCredentials(creds)
+	}
+	if accountsChanged {
+		store.SaveAccounts(accounts, activeID)
+	}
 
 	client := services.NewFeishuClient()
 	_ = client.UpdateNetworkConfig(netCfg)
@@ -115,6 +174,7 @@ func NewAppState(cx *core.Scope) *AppState {
 		Toaster:              ui.NewToaster(cx),
 		Theme:                ui.ColorsOf(cx),
 		Config:               core.NewSignal(cx, cfg),
+		Credentials:          core.NewSignalFunc(cx, creds, nil),
 		NetworkConfig:        core.NewSignal(cx, netCfg),
 		Session:              core.NewSignal(cx, initialSession),
 		Accounts:             core.NewSignalFunc(cx, accounts, nil),
@@ -211,6 +271,246 @@ func (s *AppState) SaveConfig(cfg models.AppConfig) {
 	s.Store.SaveConfig(cfg)
 }
 
+// DefaultCredential returns the default application credential, if any exist.
+func (s *AppState) DefaultCredential() (models.AppCredential, bool) {
+	creds := s.Credentials.Get()
+	for _, c := range creds {
+		if c.IsDefault {
+			return c, true
+		}
+	}
+	if len(creds) > 0 {
+		return creds[0], true
+	}
+	return models.AppCredential{}, false
+}
+
+// FindCredential looks up a saved application credential by ID.
+func (s *AppState) FindCredential(id string) (models.AppCredential, bool) {
+	if id == "" {
+		return models.AppCredential{}, false
+	}
+	for _, c := range s.Credentials.Get() {
+		if c.ID == id {
+			return c, true
+		}
+	}
+	return models.AppCredential{}, false
+}
+
+// CredentialDisplayName returns a human-readable label for a bound credential ID.
+func (s *AppState) CredentialDisplayName(id string) string {
+	if id == "" {
+		return ""
+	}
+	if c, ok := s.FindCredential(id); ok {
+		return c.DisplayName()
+	}
+	return id
+}
+
+// AccountsBoundToCredential returns all saved accounts bound to the given credential ID.
+func (s *AppState) AccountsBoundToCredential(credID string) []models.AccountSession {
+	if credID == "" {
+		return nil
+	}
+	var out []models.AccountSession
+	for _, acc := range s.Accounts.Get() {
+		if acc.CredentialID == credID {
+			out = append(out, acc)
+		}
+	}
+	return out
+}
+
+// SaveCredential creates or updates an application credential and persists it.
+func (s *AppState) SaveCredential(cred models.AppCredential) models.AppCredential {
+	now := time.Now()
+	if cred.Port == 0 {
+		cred.Port = 8989
+	}
+	if cred.RedirectURI == "" {
+		cred.RedirectURI = "http://127.0.0.1:8989/callback"
+	}
+	if cred.Scopes == "" {
+		cred.Scopes = models.DefaultScopesString()
+	}
+	cred.UpdatedAt = now
+
+	creds := append([]models.AppCredential(nil), s.Credentials.Get()...)
+	if cred.ID == "" {
+		cred.ID = models.NewCredentialID()
+		cred.CreatedAt = now
+		if len(creds) == 0 {
+			cred.IsDefault = true
+		}
+		if cred.IsDefault {
+			for i := range creds {
+				creds[i].IsDefault = false
+			}
+		}
+		creds = append(creds, cred)
+	} else {
+		found := false
+		for i := range creds {
+			if creds[i].ID == cred.ID {
+				cred.CreatedAt = creds[i].CreatedAt
+				creds[i] = cred
+				found = true
+				break
+			}
+		}
+		if !found {
+			cred.CreatedAt = now
+			creds = append(creds, cred)
+		}
+		if cred.IsDefault {
+			for i := range creds {
+				creds[i].IsDefault = creds[i].ID == cred.ID
+			}
+		}
+	}
+
+	// Guarantee one default credential when list is non-empty.
+	hasDefault := false
+	for _, c := range creds {
+		if c.IsDefault {
+			hasDefault = true
+			break
+		}
+	}
+	if !hasDefault && len(creds) > 0 {
+		creds[0].IsDefault = true
+		if creds[0].ID == cred.ID {
+			cred.IsDefault = true
+		}
+	}
+
+	s.Credentials.Set(creds)
+	s.Store.SaveCredentials(creds)
+	if cred.IsDefault {
+		s.Config.Set(cred.ToAppConfig())
+	}
+	return cred
+}
+
+// SetDefaultCredential marks the given credential ID as the default credential.
+func (s *AppState) SetDefaultCredential(credID string) {
+	creds := append([]models.AppCredential(nil), s.Credentials.Get()...)
+	var defaultCfg *models.AppConfig
+	for i := range creds {
+		creds[i].IsDefault = creds[i].ID == credID
+		if creds[i].IsDefault {
+			cfg := creds[i].ToAppConfig()
+			defaultCfg = &cfg
+		}
+	}
+	s.Credentials.Set(creds)
+	s.Store.SaveCredentials(creds)
+	if defaultCfg != nil {
+		s.Config.Set(*defaultCfg)
+	}
+}
+
+// DeleteCredential deletes a credential only if no accounts are bound to it.
+func (s *AppState) DeleteCredential(credID string) error {
+	bound := s.AccountsBoundToCredential(credID)
+	if len(bound) > 0 {
+		return fmt.Errorf("该应用凭证已绑定 %d 个账号，无法直接删除", len(bound))
+	}
+	s.removeCredentialOnly(credID)
+	return nil
+}
+
+// ForceDeleteCredential logs out all accounts bound to credID and deletes the credential.
+func (s *AppState) ForceDeleteCredential(credID string) {
+	activeID := s.ActiveAccountID.Get()
+	activeRemoved := false
+
+	var remainingAccounts []models.AccountSession
+	for _, acc := range s.Accounts.Get() {
+		if acc.CredentialID == credID {
+			if acc.ID == activeID {
+				activeRemoved = true
+			}
+			continue
+		}
+		remainingAccounts = append(remainingAccounts, acc)
+	}
+
+	s.Accounts.Set(remainingAccounts)
+	if activeRemoved {
+		s.SelectedChat.Set(nil)
+		s.Chats.Set(nil)
+		s.Messages.Set(nil)
+		if len(remainingAccounts) > 0 {
+			s.SwitchAccount(remainingAccounts[0].ID)
+		} else {
+			s.ActiveAccountID.Set("")
+			s.Session.Set(nil)
+			s.Store.SaveAccounts(nil, "")
+		}
+	} else {
+		s.Store.SaveAccounts(remainingAccounts, activeID)
+	}
+
+	s.removeCredentialOnly(credID)
+}
+
+func (s *AppState) removeCredentialOnly(credID string) {
+	var remaining []models.AppCredential
+	wasDefault := false
+	for _, c := range s.Credentials.Get() {
+		if c.ID == credID {
+			wasDefault = c.IsDefault
+			continue
+		}
+		remaining = append(remaining, c)
+	}
+	if wasDefault && len(remaining) > 0 {
+		remaining[0].IsDefault = true
+	}
+	s.Credentials.Set(remaining)
+	s.Store.SaveCredentials(remaining)
+	s.Store.DeleteCredentialSecret(credID)
+	if len(remaining) > 0 {
+		for _, c := range remaining {
+			if c.IsDefault {
+				s.Config.Set(c.ToAppConfig())
+				break
+			}
+		}
+	} else {
+		s.Config.Set(models.DefaultAppConfig())
+	}
+}
+
+// EnsureCredentialForConfig resolves an existing credential by ID or AppID, or creates a new one.
+func (s *AppState) EnsureCredentialForConfig(cfg models.AppConfig, preferredCredID string) models.AppCredential {
+	if preferredCredID != "" {
+		if c, ok := s.FindCredential(preferredCredID); ok && (cfg.AppID == "" || c.AppID == cfg.AppID) {
+			return c
+		}
+	}
+	if cfg.AppID != "" {
+		for _, c := range s.Credentials.Get() {
+			if c.AppID == cfg.AppID {
+				return c
+			}
+		}
+		return s.SaveCredential(models.AppCredential{
+			Name:        cfg.AppID,
+			AppID:       cfg.AppID,
+			AppSecret:   cfg.AppSecret,
+			RedirectURI: cfg.RedirectURI,
+			Scopes:      cfg.Scopes,
+			Port:        cfg.Port,
+			IsDefault:   len(s.Credentials.Get()) == 0,
+		})
+	}
+	return models.AppCredential{}
+}
+
 // SaveNetworkConfig validates, applies, and persists the unified HTTP network & proxy settings.
 func (s *AppState) SaveNetworkConfig(cfg models.NetworkConfig) error {
 	if err := s.Client.UpdateNetworkConfig(cfg); err != nil {
@@ -261,6 +561,11 @@ func (s *AppState) FilteredChats() []models.ChatItem {
 
 // StartOAuthLogin starts the local callback server and opens the Feishu OAuth page.
 func (s *AppState) StartOAuthLogin(cfg models.AppConfig) {
+	s.StartOAuthLoginWithCredential(cfg, "")
+}
+
+// StartOAuthLoginWithCredential starts OAuth login bound to the given credential ID (or resolves/creates one).
+func (s *AppState) StartOAuthLoginWithCredential(cfg models.AppConfig, credID string) {
 	if cfg.AppID == "" || cfg.AppSecret == "" {
 		s.AuthError.Set("请先输入 App ID 和 App Secret")
 		return
@@ -274,6 +579,7 @@ func (s *AppState) StartOAuthLogin(cfg models.AppConfig) {
 	if cfg.Scopes == "" {
 		cfg.Scopes = models.DefaultScopesString()
 	}
+	cred := s.EnsureCredentialForConfig(cfg, credID)
 	s.SaveConfig(cfg)
 
 	authURL := s.Client.BuildAuthorizeURL(cfg.AppID, cfg.RedirectURI, cfg.Scopes, "larkite")
@@ -302,13 +608,18 @@ func (s *AppState) StartOAuthLogin(cfg models.AppConfig) {
 				}
 				return
 			}
-			s.HandleAuthCode(code, cfg)
+			s.HandleAuthCodeWithCredential(code, cfg, cred.ID)
 		})
 	}()
 }
 
 // StartDeviceFlowLogin initiates OAuth 2.0 Device Flow (no Redirect URI required).
 func (s *AppState) StartDeviceFlowLogin(cfg models.AppConfig) {
+	s.StartDeviceFlowLoginWithCredential(cfg, "")
+}
+
+// StartDeviceFlowLoginWithCredential initiates OAuth 2.0 Device Flow bound to the given credential ID.
+func (s *AppState) StartDeviceFlowLoginWithCredential(cfg models.AppConfig, credID string) {
 	if cfg.AppID == "" || cfg.AppSecret == "" {
 		s.AuthError.Set("请先输入 App ID 和 App Secret")
 		return
@@ -316,6 +627,7 @@ func (s *AppState) StartDeviceFlowLogin(cfg models.AppConfig) {
 	if cfg.Scopes == "" {
 		cfg.Scopes = models.DefaultScopesString()
 	}
+	cred := s.EnsureCredentialForConfig(cfg, credID)
 	s.SaveConfig(cfg)
 
 	s.IsAuthenticating.Set(true)
@@ -390,7 +702,7 @@ func (s *AppState) StartDeviceFlowLogin(cfg models.AppConfig) {
 				sess.User = user
 			}
 			s.RootScope.Post(func() {
-				s.completeLogin(sess, cfg)
+				s.completeLogin(sess, cfg, cred.ID)
 			})
 			return
 		}
@@ -411,6 +723,11 @@ func (s *AppState) CancelOAuthLogin() {
 
 // HandleAuthCode extracts a code from raw input/URL and exchanges it for a token.
 func (s *AppState) HandleAuthCode(rawInput string, cfg models.AppConfig) {
+	s.HandleAuthCodeWithCredential(rawInput, cfg, "")
+}
+
+// HandleAuthCodeWithCredential exchanges an auth code and binds the resulting session to credID.
+func (s *AppState) HandleAuthCodeWithCredential(rawInput string, cfg models.AppConfig, credID string) {
 	s.OAuthSrv.Stop()
 	s.IsLocalServerRunning.Set(false)
 
@@ -425,6 +742,7 @@ func (s *AppState) HandleAuthCode(rawInput string, cfg models.AppConfig) {
 		s.IsAuthenticating.Set(false)
 		return
 	}
+	cred := s.EnsureCredentialForConfig(cfg, credID)
 
 	s.IsAuthenticating.Set(true)
 	s.AuthError.Set("")
@@ -458,13 +776,18 @@ func (s *AppState) HandleAuthCode(rawInput string, cfg models.AppConfig) {
 		}
 
 		s.RootScope.Post(func() {
-			s.completeLogin(sess, cfg)
+			s.completeLogin(sess, cfg, cred.ID)
 		})
 	}()
 }
 
 // LoginWithAppCredentials authenticates as an internal app (tenant_access_token).
 func (s *AppState) LoginWithAppCredentials(appID, appSecret string) {
+	s.LoginWithAppCredentialsAndID(appID, appSecret, "")
+}
+
+// LoginWithAppCredentialsAndID authenticates as an internal app bound to credID.
+func (s *AppState) LoginWithAppCredentialsAndID(appID, appSecret, credID string) {
 	appID = strings.TrimSpace(appID)
 	appSecret = strings.TrimSpace(appSecret)
 	if appID == "" || appSecret == "" {
@@ -475,6 +798,7 @@ func (s *AppState) LoginWithAppCredentials(appID, appSecret string) {
 	cfg := s.Config.Get()
 	cfg.AppID = appID
 	cfg.AppSecret = appSecret
+	cred := s.EnsureCredentialForConfig(cfg, credID)
 	s.SaveConfig(cfg)
 
 	s.IsAuthenticating.Set(true)
@@ -502,7 +826,7 @@ func (s *AppState) LoginWithAppCredentials(appID, appSecret string) {
 			ExpiresAt:   &expiresAt,
 		}
 		s.RootScope.Post(func() {
-			s.completeLogin(sess, cfg)
+			s.completeLogin(sess, cfg, cred.ID)
 		})
 	}()
 }
@@ -542,14 +866,17 @@ func (s *AppState) LoginWithDirectToken(token string, tokenType models.TokenType
 			return
 		}
 
-		cfg := s.Config.Get()
 		s.RootScope.Post(func() {
-			s.completeLogin(sess, cfg)
+			s.completeLogin(sess, models.AppConfig{}, "")
 		})
 	}()
 }
 
-func (s *AppState) completeLogin(sess models.UserSession, cfg models.AppConfig) {
+func (s *AppState) completeLogin(sess models.UserSession, cfg models.AppConfig, credID string) {
+	if credID == "" && cfg.AppID != "" {
+		credID = s.EnsureCredentialForConfig(cfg, "").ID
+	}
+
 	accountID := "app_" + cfg.AppID
 	name := "飞书应用"
 	var enName, avatar, email, mobile, tenantKey string
@@ -573,6 +900,7 @@ func (s *AppState) completeLogin(sess models.UserSession, cfg models.AppConfig) 
 
 	acc := models.AccountSession{
 		ID:           accountID,
+		CredentialID: credID,
 		Name:         name,
 		EnName:       enName,
 		AvatarURL:    avatar,
@@ -591,6 +919,15 @@ func (s *AppState) completeLogin(sess models.UserSession, cfg models.AppConfig) 
 	for i := range accounts {
 		if accounts[i].ID == accountID {
 			acc.CreatedAt = accounts[i].CreatedAt
+			// Account-to-credential binding is immutable once established.
+			if accounts[i].CredentialID != "" {
+				acc.CredentialID = accounts[i].CredentialID
+				if boundCred, ok := s.FindCredential(accounts[i].CredentialID); ok {
+					acc.Config = boundCred.ToAppConfig()
+				} else if accounts[i].Config.AppID != "" {
+					acc.Config = accounts[i].Config
+				}
+			}
 			accounts[i] = acc
 			replaced = true
 			break

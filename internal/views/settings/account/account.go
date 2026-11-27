@@ -83,7 +83,13 @@ func Page(cx *core.Scope, app *state.AppState, onClose func()) core.Node {
 																StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Text()} },
 															},
 															core.Text{
-																Content:   acc.TokenType.DisplayName(),
+																Content: func() string {
+																	sub := acc.TokenType.DisplayName()
+																	if acc.CredentialID != "" {
+																		sub += " · 凭证: " + app.CredentialDisplayName(acc.CredentialID)
+																	}
+																	return sub
+																}(),
 																MaxLines:  1,
 																Style:     core.Style{FontSize: 11},
 																StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },

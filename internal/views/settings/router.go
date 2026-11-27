@@ -1,0 +1,73 @@
+package settings
+
+import "github.com/nsgo-dev/nsgo/core"
+
+type pageID string
+
+const (
+	pageRoot             pageID = "root"
+	pageAccount          pageID = "account"
+	pageAppearance       pageID = "appearance"
+	pageNetwork          pageID = "network"
+	pageCredentials      pageID = "credentials"
+	pageCredentialEdit   pageID = "credential_edit"
+	pageCredentialDelete pageID = "credential_delete"
+)
+
+// Route represents a single entry in the Settings navigation stack.
+type Route struct {
+	Page  pageID
+	Title string
+	Param string
+}
+
+// Router manages a stack of Settings routes so nested pages share one header and back button.
+type Router struct {
+	stack *core.Signal[[]Route]
+}
+
+// NewRouter initializes a Settings stack router rooted at the main Settings menu.
+func NewRouter(cx *core.Scope) *Router {
+	return &Router{
+		stack: core.NewSignalFunc(cx, []Route{{Page: pageRoot, Title: "设置"}}, nil),
+	}
+}
+
+// Current returns the top route on the stack.
+func (r *Router) Current() Route {
+	s := r.stack.Get()
+	if len(s) == 0 {
+		return Route{Page: pageRoot, Title: "设置"}
+	}
+	return s[len(s)-1]
+}
+
+// CanGoBack reports whether the stack has a previous route to pop back to.
+func (r *Router) CanGoBack() bool {
+	return len(r.stack.Get()) > 1
+}
+
+// Push navigates forward to a new route on the stack.
+func (r *Router) Push(page pageID, title, param string) {
+	cur := r.stack.Get()
+	next := make([]Route, len(cur)+1)
+	copy(next, cur)
+	next[len(cur)] = Route{Page: page, Title: title, Param: param}
+	r.stack.Set(next)
+}
+
+// Pop returns to the previous route if the stack depth is greater than 1.
+func (r *Router) Pop() {
+	cur := r.stack.Get()
+	if len(cur) <= 1 {
+		return
+	}
+	next := make([]Route, len(cur)-1)
+	copy(next, cur[:len(cur)-1])
+	r.stack.Set(next)
+}
+
+// Reset clears the navigation stack back to the root Settings menu.
+func (r *Router) Reset() {
+	r.stack.Set([]Route{{Page: pageRoot, Title: "设置"}})
+}

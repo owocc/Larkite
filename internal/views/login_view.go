@@ -23,8 +23,14 @@ const (
 func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 	colors := ui.ColorsOf(cx)
 	cfg := app.Config.Get()
+	initialCredID := ""
+	if defCred, ok := app.DefaultCredential(); ok {
+		cfg = defCred.ToAppConfig()
+		initialCredID = defCred.ID
+	}
 
 	mode := core.NewSignal(cx, loginModeOAuth)
+	selectedCredID := core.NewSignal(cx, initialCredID)
 	appID := core.NewSignal(cx, cfg.AppID)
 	appSecret := core.NewSignal(cx, cfg.AppSecret)
 	redirectURI := core.NewSignal(cx, cfg.RedirectURI)
@@ -32,6 +38,64 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 	manualCode := core.NewSignal(cx, "")
 	directToken := core.NewSignal(cx, "")
 	directType := core.NewSignal(cx, models.TokenTypeUserAccess)
+
+	selectCredential := func(credID string) {
+		selectedCredID.Set(credID)
+		if credID == "__custom__" || credID == "" {
+			appID.Set("")
+			appSecret.Set("")
+			redirectURI.Set("http://127.0.0.1:8989/callback")
+			return
+		}
+		if c, ok := app.FindCredential(credID); ok {
+			appID.Set(c.AppID)
+			appSecret.Set(c.AppSecret)
+			if c.RedirectURI != "" {
+				redirectURI.Set(c.RedirectURI)
+			} else {
+				redirectURI.Set("http://127.0.0.1:8989/callback")
+			}
+		}
+	}
+
+	activeCredID := func() string {
+		id := selectedCredID.Get()
+		if id == "__custom__" {
+			return ""
+		}
+		return id
+	}
+
+	credentialPicker := func() core.Node {
+		return core.Show{
+			When: func() bool { return len(app.Credentials.Get()) > 0 },
+			Then: func(cx *core.Scope) core.Node {
+				return core.View{
+					Style: core.Style{Gap: 6},
+					Children: []core.Node{
+						core.Text{Content: "选择应用凭证", Style: core.Style{FontSize: 12, FontWeight: core.FontWeightMedium, Color: colors.Muted()}},
+						ui.Select[string]{
+							Value:    selectedCredID.Get,
+							OnChange: selectCredential,
+							OptionsFunc: func() []ui.Option[string] {
+								creds := app.Credentials.Get()
+								opts := make([]ui.Option[string], 0, len(creds)+1)
+								for _, c := range creds {
+									label := c.DisplayName()
+									if c.IsDefault {
+										label += " (默认)"
+									}
+									opts = append(opts, ui.Option[string]{Value: c.ID, Label: label})
+								}
+								opts = append(opts, ui.Option[string]{Value: "__custom__", Label: "手动输入新凭证"})
+								return opts
+							},
+						},
+					},
+				}
+			},
+		}
+	}
 
 	buildCfg := func() models.AppConfig {
 		scopes := models.DefaultScopesString()
@@ -130,6 +194,7 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 							return core.View{
 								Style: core.Style{Gap: 12},
 								Children: []core.Node{
+									credentialPicker(),
 									labeledField(cx, "App ID", "cli_xxxxxxxxxx", false, appID),
 									labeledField(cx, "App Secret", "应用密钥", true, appSecret),
 									labeledField(cx, "Redirect URI", "http://127.0.0.1:8989/callback", false, redirectURI),
@@ -161,7 +226,7 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 												BusyLabel: "等待授权...",
 												TestID:    "btn-oauth-login",
 												OnPress: func() {
-													app.StartOAuthLogin(buildCfg())
+													app.StartOAuthLoginWithCredential(buildCfg(), activeCredID())
 												},
 											},
 											ui.Button{
@@ -170,7 +235,7 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 												Disabled: app.IsAuthenticating.Get,
 												TestID:   "btn-device-login",
 												OnPress: func() {
-													app.StartDeviceFlowLogin(buildCfg())
+													app.StartDeviceFlowLoginWithCredential(buildCfg(), activeCredID())
 												},
 											},
 											core.Show{
@@ -203,7 +268,7 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 														Text:    "提交",
 														Variant: ui.ButtonSecondary,
 														OnPress: func() {
-															app.HandleAuthCode(manualCode.Get(), buildCfg())
+															app.HandleAuthCodeWithCredential(manualCode.Get(), buildCfg(), activeCredID())
 														},
 													},
 												},
@@ -221,6 +286,7 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 							return core.View{
 								Style: core.Style{Gap: 12},
 								Children: []core.Node{
+									credentialPicker(),
 									labeledField(cx, "App ID", "cli_xxxxxxxxxx", false, appID),
 									labeledField(cx, "App Secret", "应用密钥", true, appSecret),
 									ui.Button{
@@ -231,7 +297,7 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 										Style:     core.Style{Width: core.Pct(100), Margin: core.Edges{Top: 4}},
 										TestID:    "btn-tenant-login",
 										OnPress: func() {
-											app.LoginWithAppCredentials(appID.Get(), appSecret.Get())
+											app.LoginWithAppCredentialsAndID(appID.Get(), appSecret.Get(), activeCredID())
 										},
 									},
 								},

@@ -3,6 +3,7 @@ package settings
 import (
 	"fmt"
 
+	"github.com/larkite/larkite/internal/models"
 	"github.com/larkite/larkite/internal/services"
 	"github.com/larkite/larkite/internal/state"
 	"github.com/larkite/larkite/internal/views/settings/account"
@@ -16,34 +17,9 @@ import (
 	"github.com/nsgo-dev/nsgo/ui"
 )
 
-type pageID string
-
-const (
-	pageRoot        pageID = "root"
-	pageAccount     pageID = "account"
-	pageAppearance  pageID = "appearance"
-	pageNetwork     pageID = "network"
-	pageCredentials pageID = "credentials"
-)
-
-func pageTitle(p pageID) string {
-	switch p {
-	case pageAccount:
-		return "账号与多账号"
-	case pageAppearance:
-		return "外观主题"
-	case pageNetwork:
-		return "网络与代理"
-	case pageCredentials:
-		return "飞书应用凭证"
-	default:
-		return "设置"
-	}
-}
-
 // Dialog renders the Telegram-style layered Settings modal dialog.
 func Dialog(cx *core.Scope, app *state.AppState) core.Node {
-	currentPage := core.NewSignal(cx, pageRoot)
+	router := NewRouter(cx)
 
 	closeDialog := func() {
 		app.ShowSettings.Set(false)
@@ -55,7 +31,7 @@ func Dialog(cx *core.Scope, app *state.AppState) core.Node {
 			app.ShowSettings.Set(open)
 		},
 		OnClose: func() {
-			currentPage.Set(pageRoot)
+			router.Reset()
 		},
 		Bare:   true,
 		Label:  "设置",
@@ -95,7 +71,7 @@ func Dialog(cx *core.Scope, app *state.AppState) core.Node {
 						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8},
 						Children: []core.Node{
 							core.Show{
-								When: func() bool { return currentPage.Get() != pageRoot },
+								When: router.CanGoBack,
 								Then: func(cx *core.Scope) core.Node {
 									return ui.IconButton{
 										Icon:    lucide.ArrowLeft,
@@ -103,12 +79,13 @@ func Dialog(cx *core.Scope, app *state.AppState) core.Node {
 										Variant: ui.IconButtonGhost,
 										Size:    28,
 										TestID:  "btn-settings-back",
-										OnPress: func() { currentPage.Set(pageRoot) },
+										OnPress: router.Pop,
 									}
 								},
 							},
 							core.Text{
-								ContentFunc: func() string { return pageTitle(currentPage.Get()) },
+								ContentFunc: func() string { return router.Current().Title },
+								TestID:      "settings-dialog-title",
 								Style:       core.Style{FontSize: 16, FontWeight: core.FontWeightSemibold},
 								StyleFunc:   func() core.Style { return core.Style{Color: app.Theme.Text()} },
 							},
@@ -130,33 +107,51 @@ func Dialog(cx *core.Scope, app *state.AppState) core.Node {
 				Style: core.Style{FlexGrow: 1, FlexShrink: 1},
 				Children: []core.Node{
 					core.Show{
-						When: func() bool { return currentPage.Get() == pageRoot },
+						When: func() bool { return router.Current().Page == pageRoot },
 						Then: func(cx *core.Scope) core.Node {
-							return rootMenu(cx, app, currentPage, closeDialog)
+							return rootMenu(cx, app, router, closeDialog)
 						},
 					},
 					core.Show{
-						When: func() bool { return currentPage.Get() == pageAccount },
+						When: func() bool { return router.Current().Page == pageAccount },
 						Then: func(cx *core.Scope) core.Node {
 							return account.Page(cx, app, closeDialog)
 						},
 					},
 					core.Show{
-						When: func() bool { return currentPage.Get() == pageAppearance },
+						When: func() bool { return router.Current().Page == pageAppearance },
 						Then: func(cx *core.Scope) core.Node {
 							return appearance.Page(cx, app)
 						},
 					},
 					core.Show{
-						When: func() bool { return currentPage.Get() == pageNetwork },
+						When: func() bool { return router.Current().Page == pageNetwork },
 						Then: func(cx *core.Scope) core.Node {
 							return network.Page(cx, app)
 						},
 					},
 					core.Show{
-						When: func() bool { return currentPage.Get() == pageCredentials },
+						When: func() bool { return router.Current().Page == pageCredentials },
 						Then: func(cx *core.Scope) core.Node {
-							return credentials.Page(cx, app)
+							return credentials.ListPage(
+								cx,
+								app,
+								func() { router.Push(pageCredentialEdit, "新增应用凭证", "") },
+								func(c models.AppCredential) { router.Push(pageCredentialEdit, "编辑应用凭证", c.ID) },
+								func(credID string) { router.Push(pageCredentialDelete, "无法直接删除已绑定的凭证", credID) },
+							)
+						},
+					},
+					core.Show{
+						When: func() bool { return router.Current().Page == pageCredentialEdit },
+						Then: func(cx *core.Scope) core.Node {
+							return credentials.EditPage(cx, app, router.Current().Param, router.Pop)
+						},
+					},
+					core.Show{
+						When: func() bool { return router.Current().Page == pageCredentialDelete },
+						Then: func(cx *core.Scope) core.Node {
+							return credentials.DeleteConfirmPage(cx, app, router.Current().Param, router.Pop)
 						},
 					},
 				},
@@ -165,7 +160,7 @@ func Dialog(cx *core.Scope, app *state.AppState) core.Node {
 	}
 }
 
-func rootMenu(cx *core.Scope, app *state.AppState, currentPage *core.Signal[pageID], onClose func()) core.Node {
+func rootMenu(cx *core.Scope, app *state.AppState, router *Router, onClose func()) core.Node {
 	userName := func() string {
 		if sess := app.Session.Get(); sess != nil && sess.User != nil {
 			return sess.User.DisplayName()
@@ -204,7 +199,7 @@ func rootMenu(cx *core.Scope, app *state.AppState, currentPage *core.Signal[page
 					profileHovered.Set(false)
 				},
 				OnPress: func(core.PressEvent) {
-					currentPage.Set(pageAccount)
+					router.Push(pageAccount, "账号与多账号", "")
 				},
 				Style: core.Style{
 					Direction:      core.Row,
@@ -268,22 +263,22 @@ func rootMenu(cx *core.Scope, app *state.AppState, currentPage *core.Signal[page
 						}
 						return fmt.Sprintf("%d 个账号", n)
 					}, "nav-settings-account", func() {
-						currentPage.Set(pageAccount)
+						router.Push(pageAccount, "账号与多账号", "")
 					}),
 					components.NavRow(cx, app, lucide.Palette, "外观主题", func() string {
 						return appearance.Label(app.ThemeMode.Get())
 					}, "nav-settings-appearance", func() {
-						currentPage.Set(pageAppearance)
+						router.Push(pageAppearance, "外观主题", "")
 					}),
 					components.NavRow(cx, app, lucide.Globe, "网络与代理", func() string {
 						return network.Label(app.NetworkConfig.Get().ProxyMode)
 					}, "nav-settings-network", func() {
-						currentPage.Set(pageNetwork)
+						router.Push(pageNetwork, "网络与代理", "")
 					}),
-					components.NavRow(cx, app, lucide.KeyRound, "飞书应用凭证", func() string {
-						return credentials.Summary(app.Config.Get().AppID)
+					components.NavRow(cx, app, lucide.KeyRound, "应用凭证", func() string {
+						return credentials.Summary(app.Credentials.Get())
 					}, "nav-settings-credentials", func() {
-						currentPage.Set(pageCredentials)
+						router.Push(pageCredentials, "应用凭证", "")
 					}),
 				},
 			},

@@ -55,6 +55,7 @@ func (u *UserInfo) BestAvatarURL() string {
 // AccountSession stores a saved account profile for multi-account switching.
 type AccountSession struct {
 	ID           string      `json:"id"`
+	CredentialID string      `json:"credential_id,omitempty"`
 	Name         string      `json:"name"`
 	EnName       string      `json:"en_name,omitempty"`
 	AvatarURL    string      `json:"avatar_url,omitempty"`
