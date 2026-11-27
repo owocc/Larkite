@@ -44,12 +44,16 @@ func TestLoginScreenAndTabs(t *testing.T) {
 	app.Find("id:btn-add-credential")
 	app.Find("id:settings-dialog-title")
 
-	// Navigate to Power Saving & Animations settings and toggle options; summary updates in left menu
+	// Navigate to General Settings -> Power Saving & Animations and toggle options; back button returns to General
+	app.Press("id:nav-settings-general")
+	app.Find("id:settings-general-page")
 	app.Press("id:nav-settings-power-saving")
 	app.Find("text:动画与节能选项")
 	app.Find("id:switch-power-chat-animations")
 	app.Find("id:switch-power-interface-animations")
 	app.Press("id:switch-power-interface-animations")
+	app.Press("id:btn-settings-back")
+	app.Find("id:settings-general-page")
 	app.Find("text:部分开启")
 
 	// Close inline settings back to login view

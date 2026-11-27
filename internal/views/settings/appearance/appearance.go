@@ -59,22 +59,18 @@ func Page(cx *core.Scope, app *state.AppState, onOpenGallery func()) core.Node {
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifySpaceBetween,
 				Padding:        core.Symmetric(12, 16),
-				CornerRadius:   10,
+				CornerRadius:   16,
 				Gap:            12,
 			},
 			StyleFunc: func() core.Style {
 				bg := app.Theme.Inset()
-				if hovered.Get() {
+				if app.ThemeMode.Get() == o.mode {
+					bg = ui.Alpha(app.Theme.Accent(), 0.14)
+				} else if hovered.Get() {
 					bg = app.Theme.Hover()
 				}
-				border := app.Theme.Line()
-				if app.ThemeMode.Get() == o.mode {
-					border = app.Theme.Accent()
-				}
 				return core.Style{
-					Background:  bg,
-					Borders:     core.All(1),
-					BorderColor: border,
+					Background: bg,
 				}
 			},
 			Children: []core.Node{
@@ -129,22 +125,18 @@ func Page(cx *core.Scope, app *state.AppState, onOpenGallery func()) core.Node {
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifySpaceBetween,
 				Padding:        core.Symmetric(10, 14),
-				CornerRadius:   10,
+				CornerRadius:   16,
 				Gap:            12,
 			},
 			StyleFunc: func() core.Style {
 				bg := app.Theme.Inset()
-				if hovered.Get() {
+				if app.ThemePreset.Get() == p.ID {
+					bg = ui.Alpha(app.Theme.Accent(), 0.14)
+				} else if hovered.Get() {
 					bg = app.Theme.Hover()
 				}
-				border := app.Theme.Line()
-				if app.ThemePreset.Get() == p.ID {
-					border = app.Theme.Accent()
-				}
 				return core.Style{
-					Background:  bg,
-					Borders:     core.All(1),
-					BorderColor: border,
+					Background: bg,
 				}
 			},
 			Children: []core.Node{
@@ -226,14 +218,12 @@ func Page(cx *core.Scope, app *state.AppState, onOpenGallery func()) core.Node {
 							AlignItems:     core.AlignCenter,
 							JustifyContent: core.JustifySpaceBetween,
 							Padding:        core.All(14),
-							CornerRadius:   10,
+							CornerRadius:   16,
 							Gap:            12,
-							Borders:        core.All(1),
 						},
 						StyleFunc: func() core.Style {
 							return core.Style{
-								Background:  app.Theme.Inset(),
-								BorderColor: app.Theme.Line(),
+								Background: app.Theme.Inset(),
 							}
 						},
 						Children: []core.Node{
@@ -279,14 +269,12 @@ func Page(cx *core.Scope, app *state.AppState, onOpenGallery func()) core.Node {
 					core.View{
 						Style: core.Style{
 							Padding:      core.All(14),
-							CornerRadius: 10,
+							CornerRadius: 16,
 							Gap:          14,
-							Borders:      core.All(1),
 						},
 						StyleFunc: func() core.Style {
 							return core.Style{
-								Background:  app.Theme.Inset(),
-								BorderColor: app.Theme.Line(),
+								Background: app.Theme.Inset(),
 							}
 						},
 						Children: []core.Node{
@@ -382,33 +370,29 @@ func Page(cx *core.Scope, app *state.AppState, onOpenGallery func()) core.Node {
 							Direction:    core.Row,
 							AlignItems:   core.AlignCenter,
 							Padding:      core.All(14),
-							CornerRadius: 10,
+							CornerRadius: 16,
 							Gap:          14,
-							Borders:      core.All(1),
 						},
 						StyleFunc: func() core.Style {
 							return core.Style{
-								Background:  app.Theme.Inset(),
-								BorderColor: app.Theme.Line(),
+								Background: app.Theme.Inset(),
 							}
 						},
 						Children: []core.Node{
 							// Thumbnail Preview
 							core.View{
 								Style: core.Style{
-									Width:        core.Pt(72),
-									Height:       core.Pt(96),
-									CornerRadius: 8,
-									Borders:      core.All(1),
-									Overflow:     core.Hidden,
-									AlignItems:   core.AlignCenter,
+									Width:          core.Pt(72),
+									Height:         core.Pt(96),
+									CornerRadius:   8,
+									Overflow:       core.Hidden,
+									AlignItems:     core.AlignCenter,
 									JustifyContent: core.JustifyCenter,
-									FlexShrink:   0,
+									FlexShrink:     0,
 								},
 								StyleFunc: func() core.Style {
 									return core.Style{
-										Background:  app.Theme.Background(),
-										BorderColor: app.Theme.Line(),
+										Background: app.Theme.Background(),
 									}
 								},
 								Children: []core.Node{
@@ -456,14 +440,12 @@ func Page(cx *core.Scope, app *state.AppState, onOpenGallery func()) core.Node {
 					core.View{
 						Style: core.Style{
 							Padding:      core.All(14),
-							CornerRadius: 10,
+							CornerRadius: 16,
 							Gap:          14,
-							Borders:      core.All(1),
 						},
 						StyleFunc: func() core.Style {
 							return core.Style{
-								Background:  app.Theme.Inset(),
-								BorderColor: app.Theme.Line(),
+								Background: app.Theme.Inset(),
 							}
 						},
 						Children: []core.Node{
@@ -609,20 +591,17 @@ func chatAlignPreviewCard(
 			FlexShrink:   1,
 			FlexBasis:    core.Pt(0),
 			CornerRadius: 10,
-			Borders:      core.All(1),
 			Overflow:     core.Hidden,
 		},
 		StyleFunc: func() core.Style {
 			bg := app.Theme.Background()
-			border := app.Theme.Line()
 			if isActive() {
-				border = app.Theme.Accent()
+				bg = ui.Alpha(app.Theme.Accent(), 0.14)
 			} else if hovered.Get() {
 				bg = app.Theme.Hover()
 			}
 			return core.Style{
-				Background:  bg,
-				BorderColor: border,
+				Background: bg,
 			}
 		},
 		Children: []core.Node{
@@ -639,18 +618,13 @@ func chatAlignPreviewCard(
 					Direction:  core.Row,
 					AlignItems: core.AlignCenter,
 					Padding:    core.Symmetric(8, 10),
-					Borders:    core.Edges{Top: 1},
 					Gap:        8,
 				},
 				StyleFunc: func() core.Style {
-					bg := core.Color(0)
 					if isActive() {
-						bg = ui.Alpha(app.Theme.Accent(), 0.14)
+						return core.Style{Background: ui.Alpha(app.Theme.Accent(), 0.14)}
 					}
-					return core.Style{
-						Background:  bg,
-						BorderColor: app.Theme.Line(),
-					}
+					return core.Style{}
 				},
 				Children: []core.Node{
 					core.View{

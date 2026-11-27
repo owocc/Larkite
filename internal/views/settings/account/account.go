@@ -54,14 +54,12 @@ func Page(cx *core.Scope, app *state.AppState, onClose func()) core.Node {
 											AlignItems:     core.AlignCenter,
 											JustifyContent: core.JustifySpaceBetween,
 											Padding:        core.Symmetric(10, 12),
-											CornerRadius:   10,
-											Borders:        core.All(1),
+											CornerRadius:   16,
 											Gap:            10,
 										},
 										StyleFunc: func() core.Style {
 											return core.Style{
-												Background:  app.Theme.Inset(),
-												BorderColor: app.Theme.Line(),
+												Background: app.Theme.Inset(),
 											}
 										},
 										Children: []core.Node{
@@ -148,11 +146,7 @@ func Page(cx *core.Scope, app *state.AppState, onClose func()) core.Node {
 					return core.View{
 						Style: core.Style{
 							Padding:    core.Edges{Top: 12},
-							Borders:    core.Edges{Top: 1},
 							AlignItems: core.AlignEnd,
-						},
-						StyleFunc: func() core.Style {
-							return core.Style{BorderColor: app.Theme.Line()}
 						},
 						Children: []core.Node{
 							ui.Button{

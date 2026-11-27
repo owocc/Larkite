@@ -7,6 +7,7 @@ type pageID string
 const (
 	pageRoot             pageID = "root"
 	pageAccount          pageID = "account"
+	pageGeneral          pageID = "general"
 	pageAppearance       pageID = "appearance"
 	pageWallpaperGallery pageID = "wallpaper_gallery"
 	pagePowerSaving      pageID = "power_saving"
@@ -15,6 +16,7 @@ const (
 	pageCredentialEdit   pageID = "credential_edit"
 	pageCredentialDelete pageID = "credential_delete"
 	pageDeveloper        pageID = "developer"
+	pageDeveloperOpenAPI pageID = "developer_openapi"
 )
 
 // Route represents a single entry in the Settings navigation stack.

@@ -32,13 +32,12 @@ func Page(cx *core.Scope, app *state.AppState) core.Node {
 			},
 			core.View{
 				Style: core.Style{
-					CornerRadius: 10,
-					Borders:      core.All(1),
+					CornerRadius: 16,
+					Overflow:     core.Hidden,
 				},
 				StyleFunc: func() core.Style {
 					return core.Style{
-						Background:  app.Theme.Inset(),
-						BorderColor: app.Theme.Line(),
+						Background: app.Theme.Inset(),
 					}
 				},
 				Children: []core.Node{
@@ -84,10 +83,6 @@ func toggleRow(
 	checked func() bool,
 	onChange func(bool),
 ) core.Node {
-	var borders core.Edges
-	if bottomBorder {
-		borders = core.Edges{Bottom: 1}
-	}
 	return core.View{
 		Style: core.Style{
 			Direction:      core.Row,
@@ -95,10 +90,6 @@ func toggleRow(
 			JustifyContent: core.JustifySpaceBetween,
 			Padding:        core.Symmetric(12, 16),
 			Gap:            12,
-			Borders:        borders,
-		},
-		StyleFunc: func() core.Style {
-			return core.Style{BorderColor: app.Theme.Line()}
 		},
 		Children: []core.Node{
 			core.View{

@@ -1,16 +1,17 @@
 package settings
 
 import (
-	"fmt"
+	"runtime"
 
+	"github.com/larkite/larkite/assets"
 	"github.com/larkite/larkite/internal/models"
-	"github.com/larkite/larkite/internal/services"
 	"github.com/larkite/larkite/internal/state"
 	"github.com/larkite/larkite/internal/views/settings/account"
 	"github.com/larkite/larkite/internal/views/settings/appearance"
 	"github.com/larkite/larkite/internal/views/settings/components"
 	"github.com/larkite/larkite/internal/views/settings/credentials"
 	"github.com/larkite/larkite/internal/views/settings/developer"
+	"github.com/larkite/larkite/internal/views/settings/general"
 	"github.com/larkite/larkite/internal/views/settings/network"
 	"github.com/larkite/larkite/internal/views/settings/powersaving"
 	"github.com/nsgo-dev/nsgo/core"
@@ -21,32 +22,69 @@ import (
 // ContentPanel renders the right-hand Settings detail panel with a sticky header
 // and scrollable route body.
 func ContentPanel(cx *core.Scope, app *state.AppState, router *Router, onClose func(), headerRight ...core.Node) core.Node {
-	leftHeaderChildren := []core.Node{
-		core.Show{
-			When: router.CanGoBack,
-			Then: func(cx *core.Scope) core.Node {
-				return ui.IconButton{
-					Icon:    lucide.ChevronLeft,
-					Label:   "返回",
-					Variant: ui.IconButtonGhost,
-					Size:    28,
-					TestID:  "btn-settings-back",
-					OnPress: router.Pop,
-				}
-			},
-		},
-		core.Text{
-			ContentFunc: func() string { return router.Current().Title },
-			TestID:      "settings-dialog-title",
-			Style:       core.Style{FontSize: 15, FontWeight: core.FontWeightSemibold},
-			StyleFunc:   func() core.Style { return core.Style{Color: app.Theme.Text()} },
-		},
-	}
-
 	headerChildren := []core.Node{
 		core.View{
-			Style:    core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8},
-			Children: leftHeaderChildren,
+			Style: core.Style{
+				Position:       core.Absolute,
+				Left:           core.Pt(0),
+				Right:          core.Pt(0),
+				Top:            core.Pt(0),
+				Bottom:         core.Pt(0),
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifyCenter,
+				PointerEvents:  core.PointerEventsNone,
+			},
+			Children: []core.Node{
+				core.Text{
+					ContentFunc: func() string { return router.Current().Title },
+					TestID:      "settings-dialog-title",
+					Style:       core.Style{FontSize: 15, FontWeight: core.FontWeightSemibold},
+					StyleFunc:   func() core.Style { return core.Style{Color: app.Theme.Text()} },
+				},
+			},
+		},
+		core.View{
+			Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8},
+			Children: []core.Node{
+				core.Show{
+					When: router.CanGoBack,
+					Then: func(cx *core.Scope) core.Node {
+						return core.View{
+							StyleFunc: func() core.Style {
+								style := core.Style{
+									Width:           core.Pt(40),
+									Height:          core.Pt(40),
+									CornerRadius:    999,
+									AlignItems:      core.AlignCenter,
+									JustifyContent:  core.JustifyCenter,
+									BackdropFilters: []core.Filter{core.Blur(16)},
+									Shadows: []core.BoxShadow{
+										{Offset: core.Point{Y: 2}, Blur: 10, Color: app.Theme.ShadowSubtle()},
+									},
+								}
+								if runtime.GOOS == "darwin" {
+									style.GlassEffect = core.GlassRegular
+								} else {
+									style.Background = app.Theme.GlassHeader()
+								}
+								return style
+							},
+							Children: []core.Node{
+								ui.Button{
+									Icon:     lucide.ChevronLeft,
+									IconSize: 20,
+									Label:    "返回",
+									Variant:  ui.ButtonGhost,
+									Size:     ui.SizeSmall,
+									Style:    core.Style{Width: core.Pt(40), Height: core.Pt(40), Padding: core.All(0), CornerRadius: 999},
+									TestID:   "btn-settings-back",
+									OnPress:  router.Pop,
+								},
+							},
+						}
+					},
+				},
+			},
 		},
 	}
 	if len(headerRight) > 0 {
@@ -67,8 +105,8 @@ func ContentPanel(cx *core.Scope, app *state.AppState, router *Router, onClose f
 					Direction:      core.Row,
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifySpaceBetween,
-					Height:         core.Pt(48),
-					Padding:        core.Symmetric(0, 18),
+					Height:         core.Pt(56),
+					Padding:        core.Symmetric(8, 16),
 					FlexShrink:     0,
 				},
 				StyleFunc: func() core.Style {
@@ -94,6 +132,14 @@ func ContentPanel(cx *core.Scope, app *state.AppState, router *Router, onClose f
 								When: func() bool { return router.Current().Page == pageAccount },
 								Then: func(cx *core.Scope) core.Node {
 									return account.Page(cx, app, onClose)
+								},
+							},
+							core.Show{
+								When: func() bool { return router.Current().Page == pageGeneral },
+								Then: func(cx *core.Scope) core.Node {
+									return general.Page(cx, app, func() {
+										router.Push(pagePowerSaving, "电池与动画", "")
+									})
 								},
 							},
 							core.Show{
@@ -149,7 +195,15 @@ func ContentPanel(cx *core.Scope, app *state.AppState, router *Router, onClose f
 							core.Show{
 								When: func() bool { return router.Current().Page == pageDeveloper },
 								Then: func(cx *core.Scope) core.Node {
-									return developer.Page(cx, app)
+									return developer.Page(cx, app, func() {
+										router.Push(pageDeveloperOpenAPI, "OpenAPI 调试台", "")
+									})
+								},
+							},
+							core.Show{
+								When: func() bool { return router.Current().Page == pageDeveloperOpenAPI },
+								Then: func(cx *core.Scope) core.Node {
+									return developer.OpenAPIPage(cx, app)
 								},
 							},
 						},
@@ -256,92 +310,36 @@ func Menu(cx *core.Scope, app *state.AppState, router *Router, onClose func(), q
 		core.View{
 			Style: core.Style{Padding: core.Symmetric(6, 0), Gap: 2},
 			Children: []core.Node{
-				components.SidebarNavRow(cx, app, lucide.Users, "账号与多账号", func() string {
-					n := len(app.Accounts.Get())
-					if n == 0 {
-						return "未登录"
-					}
-					return fmt.Sprintf("%d 个账号", n)
-				}, "nav-settings-account", func() bool {
+				components.SidebarNavRow(cx, app, lucide.Users, "账号与多账号", nil, "nav-settings-account", func() bool {
 					return router.IsCategory(pageAccount)
 				}, func() {
 					router.Select(pageAccount, "账号与多账号", "")
 				}),
-				components.SidebarNavRow(cx, app, lucide.Palette, "外观主题", func() string {
-					return appearance.Label(app.ThemeMode.Get())
-				}, "nav-settings-appearance", func() bool {
+				components.SidebarNavRow(cx, app, assets.Gear, "通用设置", nil, "nav-settings-general", func() bool {
+					return router.IsCategory(pageGeneral)
+				}, func() {
+					router.Select(pageGeneral, "通用设置", "")
+				}),
+				components.SidebarNavRow(cx, app, lucide.Palette, "外观主题", nil, "nav-settings-appearance", func() bool {
 					return router.IsCategory(pageAppearance)
 				}, func() {
 					router.Select(pageAppearance, "外观主题", "")
 				}),
-				components.SidebarNavRow(cx, app, lucide.BatteryCharging, "电池与动画", func() string {
-					return powersaving.Summary(app.PowerSavingConfig.Get())
-				}, "nav-settings-power-saving", func() bool {
-					return router.IsCategory(pagePowerSaving)
-				}, func() {
-					router.Select(pagePowerSaving, "电池与动画", "")
-				}),
-				components.SidebarNavRow(cx, app, lucide.Globe, "网络与代理", func() string {
-					return network.Label(app.NetworkConfig.Get().ProxyMode)
-				}, "nav-settings-network", func() bool {
+				components.SidebarNavRow(cx, app, lucide.Globe, "网络与代理", nil, "nav-settings-network", func() bool {
 					return router.IsCategory(pageNetwork)
 				}, func() {
 					router.Select(pageNetwork, "网络与代理", "")
 				}),
-				components.SidebarNavRow(cx, app, lucide.KeyRound, "应用凭证", func() string {
-					return credentials.Summary(app.Credentials.Get())
-				}, "nav-settings-credentials", func() bool {
+				components.SidebarNavRow(cx, app, lucide.KeyRound, "应用凭证", nil, "nav-settings-credentials", func() bool {
 					return router.IsCategory(pageCredentials)
 				}, func() {
 					router.Select(pageCredentials, "应用凭证", "")
 				}),
-				components.SidebarNavRow(cx, app, lucide.Terminal, "开发者模式", func() string {
-					return developer.Summary(app.DeveloperConfig.Get())
-				}, "nav-settings-developer", func() bool {
+				components.SidebarNavRow(cx, app, lucide.Terminal, "开发者模式", nil, "nav-settings-developer", func() bool {
 					return router.IsCategory(pageDeveloper)
 				}, func() {
 					router.Select(pageDeveloper, "开发者模式", "")
 				}),
-			},
-		},
-
-		// Quick Dark Mode Switch
-		core.View{
-			Style: core.Style{
-				Direction:      core.Row,
-				AlignItems:     core.AlignCenter,
-				JustifyContent: core.JustifySpaceBetween,
-				Padding:        core.Symmetric(11, 18),
-			},
-			Children: []core.Node{
-				core.View{
-					Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 14},
-					Children: []core.Node{
-						core.Icon{
-							SVG:       lucide.Moon(),
-							Style:     core.Style{FontSize: 18},
-							StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
-						},
-						core.Text{
-							Content:   "深色模式",
-							Style:     core.Style{FontSize: 13, FontWeight: core.FontWeightMedium},
-							StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Text()} },
-						},
-					},
-				},
-				ui.Switch{
-					Checked: app.IsDark,
-					Size:    ui.SizeSmall,
-					Variant: ui.SwitchSystem,
-					Label:   "深色模式",
-					OnChange: func(on bool) {
-						if on {
-							app.ApplyTheme(services.ThemeDark)
-						} else {
-							app.ApplyTheme(services.ThemeLight)
-						}
-					},
-				},
 			},
 		},
 	}

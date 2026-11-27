@@ -63,7 +63,7 @@ func NavRow(
 	testID string,
 	onPress func(),
 ) core.Node {
-	return SidebarNavRow(cx, app, icon, label, valueFunc, testID, nil, onPress)
+	return navRowWithStyle(cx, app, icon, label, valueFunc, testID, nil, false, onPress)
 }
 
 // SidebarNavRow renders a clickable Telegram-style settings menu item that can
@@ -76,6 +76,20 @@ func SidebarNavRow(
 	valueFunc func() string,
 	testID string,
 	selected func() bool,
+	onPress func(),
+) core.Node {
+	return navRowWithStyle(cx, app, icon, label, valueFunc, testID, selected, true, onPress)
+}
+
+func navRowWithStyle(
+	cx *core.Scope,
+	app *state.AppState,
+	icon func() *core.SVG,
+	label string,
+	valueFunc func() string,
+	testID string,
+	selected func() bool,
+	pill bool,
 	onPress func(),
 ) core.Node {
 	isSelected := func() bool {
@@ -156,15 +170,26 @@ func SidebarNavRow(
 				onPress()
 			}
 		},
-		Style: core.Style{
-			Direction:      core.Row,
-			AlignItems:     core.AlignCenter,
-			JustifyContent: core.JustifySpaceBetween,
-			Padding:        core.Symmetric(10, 14),
-			Margin:         core.Symmetric(1, 8),
-			CornerRadius:   999,
-			Gap:            10,
-		},
+		Style: func() core.Style {
+			if pill {
+				return core.Style{
+					Direction:      core.Row,
+					AlignItems:     core.AlignCenter,
+					JustifyContent: core.JustifySpaceBetween,
+					Padding:        core.Symmetric(10, 14),
+					Margin:         core.Symmetric(1, 8),
+					CornerRadius:   999,
+					Gap:            10,
+				}
+			}
+			return core.Style{
+				Direction:      core.Row,
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifySpaceBetween,
+				Padding:        core.Symmetric(12, 16),
+				Gap:            12,
+			}
+		}(),
 		StyleFunc: func() core.Style {
 			if isSelected() {
 				return core.Style{Background: app.Theme.Accent()}

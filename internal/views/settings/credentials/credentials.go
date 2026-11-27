@@ -83,14 +83,12 @@ func ListPage(
 									return core.View{
 										Style: core.Style{
 											Padding:      core.Symmetric(12, 14),
-											CornerRadius: 10,
-											Borders:      core.All(1),
+											CornerRadius: 16,
 											Gap:          8,
 										},
 										StyleFunc: func() core.Style {
 											return core.Style{
-												Background:  app.Theme.Inset(),
-												BorderColor: app.Theme.Line(),
+												Background: app.Theme.Inset(),
 											}
 										},
 										Children: []core.Node{
@@ -356,11 +354,10 @@ func DeleteConfirmPage(cx *core.Scope, app *state.AppState, credID string, onBac
 				Style: core.Style{
 					Padding:      core.All(12),
 					CornerRadius: 8,
-					Borders:      core.All(1),
 					Gap:          6,
 				},
 				StyleFunc: func() core.Style {
-					return core.Style{Background: app.Theme.Inset(), BorderColor: app.Theme.Line()}
+					return core.Style{Background: app.Theme.Inset()}
 				},
 				Children: []core.Node{
 					core.Each(

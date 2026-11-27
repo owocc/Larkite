@@ -46,3 +46,6 @@ var GroupFilled = loadSVG("group-filled.svg")
 
 // Plus returns the custom plus icon from assets/icons/plus.svg.
 var Plus = loadSVG("plus.svg")
+
+// Gear returns the custom gear icon from assets/icons/gear.svg.
+var Gear = loadSVG("gear.svg")

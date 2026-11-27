@@ -109,8 +109,8 @@ func TestSidebarBottomTabsAndFiltering(t *testing.T) {
 	}
 	for _, navID := range []string{
 		"nav-settings-account",
+		"nav-settings-general",
 		"nav-settings-appearance",
-		"nav-settings-power-saving",
 		"nav-settings-network",
 		"nav-settings-credentials",
 		"nav-settings-developer",
@@ -126,11 +126,27 @@ func TestSidebarBottomTabsAndFiltering(t *testing.T) {
 		t.Fatal("expected no settings-dialog popup modal")
 	}
 
-	// Selecting a settings category updates the right panel.
+	// Selecting General Settings shows power saving entry, and pushing it shows back button + title in right header.
+	app.Press("nav-settings-general")
+	app.Settle()
+	if app.Find("settings-general-page") == nil {
+		t.Fatal("expected settings-general-page in right panel after selecting nav-settings-general")
+	}
 	app.Press("nav-settings-power-saving")
 	app.Settle()
 	if app.Find("switch-power-chat-animations") == nil {
 		t.Fatal("expected power saving controls in right panel after selecting nav-settings-power-saving")
+	}
+	if app.Find("btn-settings-back") == nil {
+		t.Fatal("expected btn-settings-back in right panel header on nested power saving page")
+	}
+	if got := app.Find("settings-dialog-title").Text; got != "电池与动画" {
+		t.Fatalf("expected right panel title 电池与动画, got %q", got)
+	}
+	app.Press("btn-settings-back")
+	app.Settle()
+	if app.Find("settings-general-page") == nil {
+		t.Fatal("expected btn-settings-back to pop back to settings-general-page")
 	}
 
 	// Switching back to "全部" restores search input, chat pane, and hides settings-right-panel.

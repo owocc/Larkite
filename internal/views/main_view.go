@@ -1022,7 +1022,6 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 			},
 
 			// Modals
-			DebugDialog(cx, app),
 			addChatDialog(cx, app, addChatInput, addChatError, isOpeningChat),
 		},
 	}
@@ -1054,9 +1053,6 @@ func sidebarMeView(
 				}),
 				menuDrawerItem(cx, app, lucide.RefreshCw, "刷新会话列表", func() {
 					app.LoadChats(true)
-				}),
-				menuDrawerItem(cx, app, lucide.Terminal, "OpenAPI 调试台", func() {
-					app.ShowDebug.Set(true)
 				}),
 			),
 		},

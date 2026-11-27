@@ -3,6 +3,7 @@ package developer
 import (
 	"github.com/larkite/larkite/internal/models"
 	"github.com/larkite/larkite/internal/state"
+	"github.com/larkite/larkite/internal/views/settings/components"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/ui"
@@ -17,7 +18,12 @@ func Summary(cfg models.DeveloperConfig) string {
 }
 
 // Page renders the Developer Mode settings subpage.
-func Page(cx *core.Scope, app *state.AppState) core.Node {
+func Page(cx *core.Scope, app *state.AppState, onOpenConsole ...func()) core.Node {
+	var openConsole func()
+	if len(onOpenConsole) > 0 {
+		openConsole = onOpenConsole[0]
+	}
+
 	return core.View{
 		Style: core.Style{Padding: core.All(18), Gap: 12},
 		Children: []core.Node{
@@ -28,13 +34,12 @@ func Page(cx *core.Scope, app *state.AppState) core.Node {
 			},
 			core.View{
 				Style: core.Style{
-					CornerRadius: 10,
-					Borders:      core.All(1),
+					CornerRadius: 16,
+					Overflow:     core.Hidden,
 				},
 				StyleFunc: func() core.Style {
 					return core.Style{
-						Background:  app.Theme.Inset(),
-						BorderColor: app.Theme.Line(),
+						Background: app.Theme.Inset(),
 					}
 				},
 				Children: []core.Node{
@@ -54,6 +59,27 @@ func Page(cx *core.Scope, app *state.AppState) core.Node {
 					),
 				},
 			},
+			core.Text{
+				Content:   "开发者工具",
+				Style:     core.Style{FontSize: 12, FontWeight: core.FontWeightMedium, Margin: core.Edges{Top: 4}},
+				StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
+			},
+			core.View{
+				Style: core.Style{
+					CornerRadius: 16,
+					Overflow:     core.Hidden,
+				},
+				StyleFunc: func() core.Style {
+					return core.Style{
+						Background: app.Theme.Inset(),
+					}
+				},
+				Children: []core.Node{
+					components.NavRow(cx, app, lucide.Terminal, "OpenAPI 调试台", func() string {
+						return "接口测试"
+					}, "nav-dev-openapi", openConsole),
+				},
+			},
 		},
 	}
 }
@@ -66,10 +92,6 @@ func toggleRow(
 	checked func() bool,
 	onChange func(bool),
 ) core.Node {
-	var borders core.Edges
-	if bottomBorder {
-		borders = core.Edges{Bottom: 1}
-	}
 	return core.View{
 		Style: core.Style{
 			Direction:      core.Row,
@@ -77,10 +99,6 @@ func toggleRow(
 			JustifyContent: core.JustifySpaceBetween,
 			Padding:        core.Symmetric(12, 16),
 			Gap:            12,
-			Borders:        borders,
-		},
-		StyleFunc: func() core.Style {
-			return core.Style{BorderColor: app.Theme.Line()}
 		},
 		Children: []core.Node{
 			core.View{
