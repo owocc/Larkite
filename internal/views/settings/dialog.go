@@ -11,6 +11,7 @@ import (
 	"github.com/larkite/larkite/internal/views/settings/components"
 	"github.com/larkite/larkite/internal/views/settings/credentials"
 	"github.com/larkite/larkite/internal/views/settings/network"
+	"github.com/larkite/larkite/internal/views/settings/powersaving"
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
@@ -130,6 +131,12 @@ func Dialog(cx *core.Scope, app *state.AppState) core.Node {
 						When: func() bool { return router.Current().Page == pageWallpaperGallery },
 						Then: func(cx *core.Scope) core.Node {
 							return appearance.GalleryPage(cx, app, router.Pop)
+						},
+					},
+					core.Show{
+						When: func() bool { return router.Current().Page == pagePowerSaving },
+						Then: func(cx *core.Scope) core.Node {
+							return powersaving.Page(cx, app)
 						},
 					},
 					core.Show{
@@ -277,6 +284,11 @@ func rootMenu(cx *core.Scope, app *state.AppState, router *Router, onClose func(
 						return appearance.Label(app.ThemeMode.Get())
 					}, "nav-settings-appearance", func() {
 						router.Push(pageAppearance, "外观主题", "")
+					}),
+					components.NavRow(cx, app, lucide.BatteryCharging, "电池与动画", func() string {
+						return powersaving.Summary(app.PowerSavingConfig.Get())
+					}, "nav-settings-power-saving", func() {
+						router.Push(pagePowerSaving, "电池与动画", "")
 					}),
 					components.NavRow(cx, app, lucide.Globe, "网络与代理", func() string {
 						return network.Label(app.NetworkConfig.Get().ProxyMode)

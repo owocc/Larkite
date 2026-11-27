@@ -17,6 +17,77 @@ import (
 	"github.com/nsgo-dev/nsgo/ui"
 )
 
+const scrollButtonThreshold = 200
+
+func floatingScrollButton(
+	visible func() bool,
+	animate func() bool,
+	icon func() *core.SVG,
+	label, testID string,
+	onPress func(),
+) core.Node {
+	return core.Show{
+		When: visible,
+		Then: func(cx *core.Scope) core.Node {
+			colors := ui.ColorsOf(cx)
+			style := core.Style{
+				Position: core.Absolute,
+				Bottom:   core.Pt(14),
+				Right:    core.Pt(14),
+			}
+			if animate != nil && animate() {
+				progress := core.NewAnimatedValue(cx, 0)
+				run := cx.StartAnimation(
+					core.Spring(progress, 1, core.SpringConfig{
+						Stiffness: 340,
+						Damping:   26,
+						Mass:      1,
+					}),
+					nil,
+				)
+				cx.Cleanup(func() {
+					if run != nil {
+						run.Stop()
+					}
+				})
+				style.Animated = &core.AnimatedStyle{
+					Opacity: core.Interpolate(progress, core.Interpolation{
+						Input:       []float64{0, 1},
+						Output:      []float64{0, 1},
+						Extrapolate: core.ExtrapolateClamp,
+					}),
+					TranslateY: core.Interpolate(progress, core.Interpolation{
+						Input:       []float64{0, 1},
+						Output:      []float64{28, 0},
+						Extrapolate: core.ExtrapolateClamp,
+					}),
+					Scale: core.Interpolate(progress, core.Interpolation{
+						Input:       []float64{0, 1},
+						Output:      []float64{0.85, 1},
+						Extrapolate: core.ExtrapolateClamp,
+					}),
+				}
+			}
+
+			return core.View{
+				Style: style,
+				Children: []core.Node{
+					ui.IconButton{
+						Icon:     icon,
+						Label:    label,
+						Variant:  ui.IconButtonFilled,
+						Fill:     colors.Raised,
+						Size:     36,
+						IconSize: 18,
+						TestID:   testID,
+						OnPress:  onPress,
+					},
+				},
+			}
+		},
+	}
+}
+
 // MainView renders the primary master-detail Larkite workspace using ui.SidebarShell.
 func MainView(cx *core.Scope, app *state.AppState) core.Node {
 	colors := ui.ColorsOf(cx)
@@ -24,6 +95,8 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 	addChatError := core.NewSignal(cx, "")
 	isOpeningChat := core.NewSignal(cx, false)
 	menuOpen := core.NewSignal(cx, false)
+	var chatScrollRef core.Ref
+	showChatScrollTop := core.NewSignal(cx, false)
 	var insertEmoji func(string)
 
 	currentUserName := func() string {
@@ -147,39 +220,60 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 									}
 								},
 								Else: func(cx *core.Scope) core.Node {
-									return ui.ScrollView{
-										Style:        core.Style{FlexGrow: 1, FlexShrink: 1},
-										ContentStyle: core.Style{Gap: 0},
+									return core.View{
+										Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
 										Children: []core.Node{
-											core.Show{
-												When: func() bool { return len(app.FilteredChats()) == 0 },
-												Then: func(cx *core.Scope) core.Node {
-													return core.View{
-														Style: core.Style{Padding: core.All(24), AlignItems: core.AlignCenter},
-														Children: []core.Node{
-															core.Text{Content: "暂无匹配的会话", Style: core.Style{FontSize: 13, Color: colors.Muted()}},
-														},
+											ui.ScrollView{
+												Ref:          &chatScrollRef,
+												Style:        core.Style{FlexGrow: 1, FlexShrink: 1},
+												ContentStyle: core.Style{Gap: 0},
+												OnScroll: func(ev core.ScrollEvent) {
+													if !ev.Stale {
+														showChatScrollTop.Set(ev.Offset.Y > scrollButtonThreshold)
 													}
 												},
+												Children: []core.Node{
+													core.Show{
+														When: func() bool { return len(app.FilteredChats()) == 0 },
+														Then: func(cx *core.Scope) core.Node {
+															return core.View{
+																Style: core.Style{Padding: core.All(24), AlignItems: core.AlignCenter},
+																Children: []core.Node{
+																	core.Text{Content: "暂无匹配的会话", Style: core.Style{FontSize: 13, Color: colors.Muted()}},
+																},
+															}
+														},
+													},
+													core.Each(app.FilteredChats, func(c models.ChatItem) string { return c.ChatID },
+														func(cx *core.Scope, item func() models.ChatItem, _ func() int) core.Node {
+															return chatRow(cx, app, item, currentUserName, currentUserID)
+														},
+													),
+													core.Show{
+														When: app.HasMoreChats.Get,
+														Then: func(cx *core.Scope) core.Node {
+															return ui.Button{
+																Text:      "加载更多会话",
+																Variant:   ui.ButtonGhost,
+																Size:      ui.SizeSmall,
+																Busy:      app.IsLoadingChat.Get,
+																Style:     core.Style{Width: core.Pct(100), Margin: core.Edges{Top: 4}},
+																OnPress:   func() { app.LoadChats(false) },
+															}
+														},
+													},
+												},
 											},
-											core.Each(app.FilteredChats, func(c models.ChatItem) string { return c.ChatID },
-												func(cx *core.Scope, item func() models.ChatItem, _ func() int) core.Node {
-													return chatRow(cx, app, item, currentUserName, currentUserID)
+											floatingScrollButton(
+												showChatScrollTop.Get,
+												app.InterfaceAnimationsEnabled,
+												lucide.ChevronUp,
+												"滚动到顶部",
+												"btn-chat-list-scroll-top",
+												func() {
+													chatScrollRef.ScrollTo(core.Point{X: 0, Y: 0}, app.InterfaceAnimationsEnabled())
 												},
 											),
-											core.Show{
-												When: app.HasMoreChats.Get,
-												Then: func(cx *core.Scope) core.Node {
-													return ui.Button{
-														Text:      "加载更多会话",
-														Variant:   ui.ButtonGhost,
-														Size:      ui.SizeSmall,
-														Busy:      app.IsLoadingChat.Get,
-														Style:     core.Style{Width: core.Pct(100), Margin: core.Edges{Top: 4}},
-														OnPress:   func() { app.LoadChats(false) },
-													}
-												},
-											},
 										},
 									}
 								},
@@ -700,6 +794,7 @@ func chatDetailContent(
 ) core.Node {
 	colors := ui.ColorsOf(cx)
 	var msgScrollRef core.Ref
+	showMsgScrollBottom := core.NewSignal(cx, false)
 	lastChatID := ""
 	lastTailID := ""
 	wasEmpty := true
@@ -710,6 +805,7 @@ func chatDetailContent(
 		loading := app.IsLoadingMessages.Get()
 		if chat == nil || len(msgs) == 0 {
 			wasEmpty = true
+			showMsgScrollBottom.Set(false)
 			return
 		}
 		if loading && len(msgs) == 0 {
@@ -740,41 +836,62 @@ func chatDetailContent(
 					}
 				},
 				Else: func(cx *core.Scope) core.Node {
-					return ui.ScrollView{
-						Ref:          &msgScrollRef,
-						Style:        core.Style{FlexGrow: 1, FlexShrink: 1},
-						ContentStyle: core.Style{Padding: core.All(16), Gap: 10},
+					return core.View{
+						Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
 						Children: []core.Node{
-							core.Show{
-								When: app.HasMoreMessages.Get,
-								Then: func(cx *core.Scope) core.Node {
-									return core.View{
-										Style: core.Style{AlignItems: core.AlignCenter},
-										Children: []core.Node{
-											ui.Button{
-												Text:    "加载更早消息",
-												Variant: ui.ButtonSecondary,
-												Size:    ui.SizeSmall,
-												Busy:    app.IsLoadingMessages.Get,
-												OnPress: func() {
-													if c := app.SelectedChat.Get(); c != nil {
-														app.LoadMessages(c.ChatID, false)
-													}
-												},
-											},
-										},
+							ui.ScrollView{
+								Ref:          &msgScrollRef,
+								Style:        core.Style{FlexGrow: 1, FlexShrink: 1},
+								ContentStyle: core.Style{Padding: core.All(16), Gap: 10},
+								OnScroll: func(ev core.ScrollEvent) {
+									if !ev.Stale {
+										distFromBottom := ev.ContentSize.Height - ev.Size.Height - ev.Offset.Y
+										showMsgScrollBottom.Set(distFromBottom > scrollButtonThreshold)
 									}
 								},
-							},
-							core.Show{
-								When: func() bool { return app.MessageError.Get() != "" },
-								Then: func(cx *core.Scope) core.Node {
-									return core.Text{ContentFunc: app.MessageError.Get, Style: core.Style{FontSize: 12, Color: colors.Danger()}}
+								Children: []core.Node{
+									core.Show{
+										When: app.HasMoreMessages.Get,
+										Then: func(cx *core.Scope) core.Node {
+											return core.View{
+												Style: core.Style{AlignItems: core.AlignCenter},
+												Children: []core.Node{
+													ui.Button{
+														Text:    "加载更早消息",
+														Variant: ui.ButtonSecondary,
+														Size:    ui.SizeSmall,
+														Busy:    app.IsLoadingMessages.Get,
+														OnPress: func() {
+															if c := app.SelectedChat.Get(); c != nil {
+																app.LoadMessages(c.ChatID, false)
+															}
+														},
+													},
+												},
+											}
+										},
+									},
+									core.Show{
+										When: func() bool { return app.MessageError.Get() != "" },
+										Then: func(cx *core.Scope) core.Node {
+											return core.Text{ContentFunc: app.MessageError.Get, Style: core.Style{FontSize: 12, Color: colors.Danger()}}
+										},
+									},
+									core.Each(app.Messages.Get, func(m models.MessageItem) string { return m.MessageID },
+										func(cx *core.Scope, item func() models.MessageItem, _ func() int) core.Node {
+											return messageBubble(cx, app, item, currentUserID)
+										},
+									),
 								},
 							},
-							core.Each(app.Messages.Get, func(m models.MessageItem) string { return m.MessageID },
-								func(cx *core.Scope, item func() models.MessageItem, _ func() int) core.Node {
-									return messageBubble(cx, app, item, currentUserID)
+							floatingScrollButton(
+								showMsgScrollBottom.Get,
+								app.InterfaceAnimationsEnabled,
+								lucide.ChevronDown,
+								"滚动到底部",
+								"btn-msg-list-scroll-bottom",
+								func() {
+									msgScrollRef.ScrollToEnd(app.InterfaceAnimationsEnabled())
 								},
 							),
 						},

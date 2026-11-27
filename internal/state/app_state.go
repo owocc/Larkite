@@ -37,6 +37,7 @@ type AppState struct {
 	ActiveWallpaperID    *core.Signal[string]
 	CustomWallpapers     *core.Signal[[]models.WallpaperItem]
 	WallpaperConfig      *core.Signal[models.WallpaperConfig]
+	PowerSavingConfig    *core.Signal[models.PowerSavingConfig]
 	IsAddingAccount      *core.Signal[bool]
 	IsAuthenticating     *core.Signal[bool]
 	IsLocalServerRunning *core.Signal[bool]
@@ -112,6 +113,7 @@ func NewAppState(cx *core.Scope) *AppState {
 	activeWallpaperID := store.LoadActiveWallpaperID()
 	customWallpapers := store.LoadCustomWallpapers()
 	wallpaperConfig := store.LoadWallpaperConfig()
+	powerSavingConfig := store.LoadPowerSavingConfig()
 
 	// Backfill immutable CredentialID bindings for legacy accounts that only stored Config.AppID.
 	credsChanged := false
@@ -207,6 +209,7 @@ func NewAppState(cx *core.Scope) *AppState {
 		ActiveWallpaperID:    core.NewSignal(cx, activeWallpaperID),
 		CustomWallpapers:     core.NewSignalFunc(cx, customWallpapers, nil),
 		WallpaperConfig:      core.NewSignal(cx, wallpaperConfig),
+		PowerSavingConfig:    core.NewSignal(cx, powerSavingConfig),
 		IsAddingAccount:      core.NewSignal(cx, false),
 		IsAuthenticating:     core.NewSignal(cx, false),
 		IsLocalServerRunning: core.NewSignal(cx, false),
@@ -272,6 +275,22 @@ func (s *AppState) IsDark() bool {
 	default:
 		return s.RootScope.Env().Dark()
 	}
+}
+
+// UpdatePowerSavingConfig updates and persists the power saving / animation settings.
+func (s *AppState) UpdatePowerSavingConfig(cfg models.PowerSavingConfig) {
+	s.PowerSavingConfig.Set(cfg)
+	s.Store.SavePowerSavingConfig(cfg)
+}
+
+// InterfaceAnimationsEnabled reports whether UI transition animations are enabled.
+func (s *AppState) InterfaceAnimationsEnabled() bool {
+	return s.PowerSavingConfig.Get().InterfaceAnimations
+}
+
+// ChatAnimationsEnabled reports whether in-chat animations are enabled.
+func (s *AppState) ChatAnimationsEnabled() bool {
+	return s.PowerSavingConfig.Get().ChatAnimations
 }
 
 func (s *AppState) ApplyTheme(mode services.ThemeMode) {

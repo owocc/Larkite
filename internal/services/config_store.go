@@ -23,6 +23,7 @@ const (
 	keyActiveWallpaperID = "Larkite_ActiveWallpaperID"
 	keyCustomWallpapers  = "Larkite_CustomWallpapers"
 	keyWallpaperConfig   = "Larkite_WallpaperConfig"
+	keyPowerSavingConfig = "Larkite_PowerSavingConfig"
 )
 
 // ChatCache persists the chat list, resolved member names, and last message previews.
@@ -116,6 +117,20 @@ func (s *ConfigStore) LoadWallpaperConfig() models.WallpaperConfig {
 func (s *ConfigStore) SaveWallpaperConfig(cfg models.WallpaperConfig) {
 	if b, err := json.Marshal(cfg.Clamp()); err == nil {
 		_ = s.storage.SetItem(keyWallpaperConfig, string(b))
+	}
+}
+
+func (s *ConfigStore) LoadPowerSavingConfig() models.PowerSavingConfig {
+	cfg := models.DefaultPowerSavingConfig()
+	if raw, ok := s.storage.GetItem(keyPowerSavingConfig); ok && raw != "" {
+		_ = json.Unmarshal([]byte(raw), &cfg)
+	}
+	return cfg
+}
+
+func (s *ConfigStore) SavePowerSavingConfig(cfg models.PowerSavingConfig) {
+	if b, err := json.Marshal(cfg); err == nil {
+		_ = s.storage.SetItem(keyPowerSavingConfig, string(b))
 	}
 }
 

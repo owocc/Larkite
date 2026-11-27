@@ -9,6 +9,7 @@ const (
 	pageAccount          pageID = "account"
 	pageAppearance       pageID = "appearance"
 	pageWallpaperGallery pageID = "wallpaper_gallery"
+	pagePowerSaving      pageID = "power_saving"
 	pageNetwork          pageID = "network"
 	pageCredentials      pageID = "credentials"
 	pageCredentialEdit   pageID = "credential_edit"
