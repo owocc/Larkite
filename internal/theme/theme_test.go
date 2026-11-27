@@ -39,3 +39,29 @@ func TestDefaultOAuthHTMLColors(t *testing.T) {
 		t.Fatalf("OAuthHTML colors should all be populated: %+v", cfg.OAuthHTML)
 	}
 }
+
+func TestApplyAccentOverridePreservesBaseAndOverridesAccent(t *testing.T) {
+	col, ok := ParseHexColor("#4B9E48")
+	if !ok {
+		t.Fatal("ParseHexColor failed")
+	}
+	if got := FormatHex(col); got != "#4b9e48" {
+		t.Fatalf("FormatHex = %q, want #4b9e48", got)
+	}
+
+	base := PresetByID(PresetTGDay).Theme
+	overridden := ApplyAccentOverride(base, col)
+
+	if overridden.Light.Accent != col || overridden.Dark.Accent != col {
+		t.Fatalf("expected Light/Dark Accent to be %v, got light=%v dark=%v", col, overridden.Light.Accent, overridden.Dark.Accent)
+	}
+	if got, ok := overridden.Light.Color("accentFill"); !ok || got != col {
+		t.Fatalf("expected light accentFill=%v, got %v (ok=%v)", col, got, ok)
+	}
+	if got, ok := overridden.Light.Color(roleSidebarSelected); !ok || got != col {
+		t.Fatalf("expected light sidebarSelected=%v, got %v (ok=%v)", col, got, ok)
+	}
+	if overridden.Light.Background != base.Light.Background {
+		t.Fatalf("expected base Light.Background preserved")
+	}
+}

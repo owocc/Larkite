@@ -2,7 +2,6 @@ package views
 
 import (
 	"fmt"
-	"math"
 	"strings"
 	"time"
 
@@ -10,6 +9,7 @@ import (
 	"github.com/larkite/larkite/internal/models"
 	"github.com/larkite/larkite/internal/services"
 	"github.com/larkite/larkite/internal/state"
+	"github.com/larkite/larkite/internal/views/components"
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/core"
@@ -790,22 +790,14 @@ func messageFileCard(
 	}
 }
 
-type bubbleClusterPosition uint8
+type bubbleClusterPosition = components.BubbleClusterPosition
 
 const (
-	bubbleSingle bubbleClusterPosition = iota
-	bubbleFirst
-	bubbleMiddle
-	bubbleLast
+	bubbleSingle = components.BubbleSingle
+	bubbleFirst  = components.BubbleFirst
+	bubbleMiddle = components.BubbleMiddle
+	bubbleLast   = components.BubbleLast
 )
-
-func (p bubbleClusterPosition) hasTail() bool {
-	return p == bubbleSingle || p == bubbleLast
-}
-
-func (p bubbleClusterPosition) isFirstInGroup() bool {
-	return p == bubbleSingle || p == bubbleFirst
-}
 
 const consecutiveMessageWindow = 10 * time.Minute
 
@@ -839,121 +831,6 @@ func computeBubbleClusterPosition(messages []models.MessageItem, index int) bubb
 		return bubbleFirst
 	default:
 		return bubbleSingle
-	}
-}
-
-const (
-	bubbleTailWidth   float32 = 6
-	bubbleTailHeight  float32 = 6
-	bubbleLargeRadius float32 = 14
-	bubbleSmallRadius float32 = 5
-)
-
-func drawChatBubble(
-	d *core.Drawing,
-	size core.Size,
-	isSelf bool,
-	pos bubbleClusterPosition,
-	fill core.Color,
-	border core.Color,
-	hasBorder bool,
-) {
-	w := float32(size.Width)
-	h := float32(size.Height)
-	if w <= bubbleTailWidth+4 || h <= 4 {
-		return
-	}
-
-	inset := float32(0)
-	if hasBorder {
-		inset = 0.5
-	}
-	minX := inset
-	maxX := w - inset
-	minY := inset
-	maxY := h - inset
-
-	maxR := min((maxX-minX-bubbleTailWidth)/2, (maxY-minY)/2)
-	rLarge := min(bubbleLargeRadius, maxR)
-	rSmall := min(bubbleSmallRadius, maxR)
-	hasTail := pos.hasTail()
-
-	d.BeginPath()
-	if isSelf {
-		bMinX := minX
-		bMaxX := maxX - bubbleTailWidth
-		rTL := rLarge
-		rBL := rLarge
-		rTR := rLarge
-		if pos == bubbleMiddle || pos == bubbleLast {
-			rTR = rSmall
-		}
-		rBR := rLarge
-		if pos == bubbleFirst || pos == bubbleMiddle {
-			rBR = rSmall
-		}
-
-		d.MoveTo(bMinX+rTL, minY)
-		d.LineTo(bMaxX-rTR, minY)
-		d.Arc(bMaxX-rTR, minY+rTR, rTR, -math.Pi/2, 0, false)
-
-		if hasTail {
-			tailStartY := max(minY+rTR, maxY-bubbleTailHeight-4)
-			tailBaseX := max(bMinX+rBL, bMaxX-12)
-			d.LineTo(bMaxX, tailStartY)
-			d.CubicTo(bMaxX, maxY-2.5, maxX-2.5, maxY-0.5, maxX, maxY)
-			d.CubicTo(maxX-2.5, maxY, bMaxX-5, maxY, tailBaseX, maxY)
-		} else {
-			d.LineTo(bMaxX, maxY-rBR)
-			d.Arc(bMaxX-rBR, maxY-rBR, rBR, 0, math.Pi/2, false)
-		}
-
-		d.LineTo(bMinX+rBL, maxY)
-		d.Arc(bMinX+rBL, maxY-rBL, rBL, math.Pi/2, math.Pi, false)
-		d.LineTo(bMinX, minY+rTL)
-		d.Arc(bMinX+rTL, minY+rTL, rTL, math.Pi, 3*math.Pi/2, false)
-	} else {
-		bMinX := minX + bubbleTailWidth
-		bMaxX := maxX
-		rTR := rLarge
-		rBR := rLarge
-		rTL := rLarge
-		if pos == bubbleMiddle || pos == bubbleLast {
-			rTL = rSmall
-		}
-		rBL := rLarge
-		if pos == bubbleFirst || pos == bubbleMiddle {
-			rBL = rSmall
-		}
-
-		d.MoveTo(bMinX+rTL, minY)
-		d.LineTo(bMaxX-rTR, minY)
-		d.Arc(bMaxX-rTR, minY+rTR, rTR, -math.Pi/2, 0, false)
-		d.LineTo(bMaxX, maxY-rBR)
-		d.Arc(bMaxX-rBR, maxY-rBR, rBR, 0, math.Pi/2, false)
-
-		if hasTail {
-			tailBaseX := min(bMaxX-rBR, bMinX+12)
-			tailEndY := max(minY+rTL, maxY-bubbleTailHeight-4)
-			d.LineTo(tailBaseX, maxY)
-			d.CubicTo(bMinX+5, maxY, minX+2.5, maxY, minX, maxY)
-			d.CubicTo(minX+2.5, maxY-0.5, bMinX, maxY-2.5, bMinX, tailEndY)
-		} else {
-			d.LineTo(bMinX+rBL, maxY)
-			d.Arc(bMinX+rBL, maxY-rBL, rBL, math.Pi/2, math.Pi, false)
-		}
-
-		d.LineTo(bMinX, minY+rTL)
-		d.Arc(bMinX+rTL, minY+rTL, rTL, math.Pi, 3*math.Pi/2, false)
-	}
-	d.ClosePath()
-
-	d.SetFillColor(fill)
-	d.Fill()
-	if hasBorder {
-		d.SetStrokeColor(border)
-		d.SetLineWidth(1)
-		d.Stroke()
 	}
 }
 
@@ -1047,14 +924,14 @@ func messageBubble(
 	posMemo := core.NewMemo(cx, func() bubbleClusterPosition {
 		return computeBubbleClusterPosition(app.Messages.Get(), index())
 	})
-	hasTail := func() bool { return posMemo.Get().hasTail() }
+	hasTail := func() bool { return posMemo.Get().HasTail() }
 	isLeft := func() bool { return !isSelf || app.ChatMessageAlignment() == models.MessageAlignmentLeftOnly }
 	tailOnRight := func() bool { return isSelf && app.ChatMessageAlignment() != models.MessageAlignmentLeftOnly }
 	isGroupChat := func() bool {
 		c := app.SelectedChat.Get()
 		return c != nil && !c.IsP2P()
 	}
-	showSenderHeader := func() bool { return !isSelf && isGroupChat() && posMemo.Get().isFirstInGroup() }
+	showSenderHeader := func() bool { return !isSelf && isGroupChat() && posMemo.Get().IsFirstInGroup() }
 
 	textCol := func() core.Color {
 		if isSelf {
@@ -1092,19 +969,16 @@ func messageBubble(
 				Draw: func(d *core.Drawing, size core.Size) {
 					pos := posMemo.Get()
 					if isSelf {
-						drawChatBubble(d, size, tailOnRight(), pos, app.Theme.AccentFill(), 0, false)
+						components.DrawChatBubble(d, size, tailOnRight(), pos, app.Theme.AccentFill(), 0, false)
 					} else {
-						drawChatBubble(d, size, false, pos, app.Theme.Surface(), app.Theme.Border(), true)
+						components.DrawChatBubble(d, size, false, pos, app.Theme.Surface(), 0, false)
 					}
 				},
 			},
 			core.View{
 				Style: core.Style{Gap: 4, MaxWidth: core.Pct(100), MinWidth: core.Pt(0)},
 				StyleFunc: func() core.Style {
-					if tailOnRight() {
-						return core.Style{Padding: core.Edges{Top: 8, Bottom: 8, Left: 12, Right: 12 + core.Points(bubbleTailWidth)}}
-					}
-					return core.Style{Padding: core.Edges{Top: 8, Bottom: 8, Left: 12 + core.Points(bubbleTailWidth), Right: 12}}
+					return core.Style{Padding: components.BubbleContentPadding(tailOnRight(), 8, 12)}
 				},
 				Children: []core.Node{
 					core.Show{
@@ -1332,7 +1206,7 @@ func messageBubble(
 			if tailOnRight() {
 				st.JustifyContent = core.JustifyEnd
 			}
-			if index() > 0 && posMemo.Get().isFirstInGroup() {
+			if index() > 0 && posMemo.Get().IsFirstInGroup() {
 				st.Margin = core.Edges{Top: 8}
 			}
 			return st

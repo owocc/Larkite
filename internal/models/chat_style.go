@@ -28,3 +28,9 @@ func (c ChatStyleConfig) Normalize() ChatStyleConfig {
 	}
 	return c
 }
+
+// BubbleMode reports whether outgoing messages are rendered on the right in bubble layout
+// (true) or all messages align to the left (false).
+func (c ChatStyleConfig) BubbleMode() bool {
+	return c.Normalize().MessageAlignment != MessageAlignmentLeftOnly
+}

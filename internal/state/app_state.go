@@ -37,6 +37,7 @@ type AppState struct {
 	ActiveAccountID      *core.Signal[string]
 	ThemeMode            *core.Signal[services.ThemeMode]
 	ThemePreset          *core.Signal[string]
+	AccentColor          *core.Signal[string]
 	ActiveWallpaperID    *core.Signal[string]
 	CustomWallpapers     *core.Signal[[]models.WallpaperItem]
 	WallpaperConfig      *core.Signal[models.WallpaperConfig]
@@ -123,6 +124,7 @@ func NewAppState(cx *core.Scope) *AppState {
 	accounts, activeID := store.LoadAccounts()
 	themeMode := store.LoadThemeMode()
 	themePreset := store.LoadThemePreset()
+	accentColor := store.LoadAccentColor()
 	activeWallpaperID := store.LoadActiveWallpaperID()
 	customWallpapers := store.LoadCustomWallpapers()
 	wallpaperConfig := store.LoadWallpaperConfig()
@@ -225,6 +227,7 @@ func NewAppState(cx *core.Scope) *AppState {
 		ActiveAccountID:      core.NewSignal(cx, activeID),
 		ThemeMode:            core.NewSignal(cx, themeMode),
 		ThemePreset:          core.NewSignal(cx, themePreset),
+		AccentColor:          core.NewSignal(cx, accentColor),
 		ActiveWallpaperID:    core.NewSignal(cx, activeWallpaperID),
 		CustomWallpapers:     core.NewSignalFunc(cx, customWallpapers, nil),
 		WallpaperConfig:      core.NewSignal(cx, wallpaperConfig),
@@ -278,9 +281,7 @@ func NewAppState(cx *core.Scope) *AppState {
 	}
 
 	s.ApplyTheme(themeMode)
-	if themePreset != "" && themePreset != theme.PresetDefault {
-		s.RootScope.SetTheme(theme.PresetByID(themePreset).Theme)
-	}
+	s.rebuildEffectiveTheme()
 
 	if initialSession != nil && initialSession.AccessToken != "" {
 		s.restoreChatsOrLoad()
@@ -348,6 +349,21 @@ func (s *AppState) ChatMessageAlignment() models.MessageAlignment {
 	return s.ChatStyleConfig.Get().Normalize().MessageAlignment
 }
 
+// SetBubbleMode updates and persists whether messages use Bubble Mode
+// (outgoing messages aligned right) or left-aligned mode.
+func (s *AppState) SetBubbleMode(enabled bool) {
+	if enabled {
+		s.SetChatMessageAlignment(models.MessageAlignmentLeftRight)
+		return
+	}
+	s.SetChatMessageAlignment(models.MessageAlignmentLeftOnly)
+}
+
+// BubbleMode reports whether Bubble Mode (left/right message alignment) is enabled.
+func (s *AppState) BubbleMode() bool {
+	return s.ChatStyleConfig.Get().BubbleMode()
+}
+
 // SetInsetLayout updates and persists whether the main workspace uses SidebarShellInset.
 func (s *AppState) SetInsetLayout(inset bool) {
 	cfg := s.ChatStyleConfig.Get()
@@ -391,7 +407,7 @@ func (s *AppState) ApplyThemePreset(id string) {
 	preset := theme.PresetByID(id)
 	s.ThemePreset.Set(preset.ID)
 	s.Store.SaveThemePreset(preset.ID)
-	s.RootScope.SetTheme(preset.Theme)
+	s.rebuildEffectiveTheme()
 	if preset.ID != theme.PresetDefault {
 		if preset.IsDark {
 			s.ApplyTheme(services.ThemeDark)
@@ -399,6 +415,31 @@ func (s *AppState) ApplyThemePreset(id string) {
 			s.ApplyTheme(services.ThemeLight)
 		}
 	}
+}
+
+// ApplyAccentColor overrides the primary/accent color on top of the active theme preset.
+// Passing an empty string resets to the active theme preset's default accent color.
+func (s *AppState) ApplyAccentColor(hex string) {
+	normalized := ""
+	if hex != "" {
+		if c, ok := theme.ParseHexColor(hex); ok {
+			normalized = theme.FormatHex(c)
+		}
+	}
+	s.AccentColor.Set(normalized)
+	s.Store.SaveAccentColor(normalized)
+	s.rebuildEffectiveTheme()
+}
+
+func (s *AppState) rebuildEffectiveTheme() {
+	preset := theme.PresetByID(s.ThemePreset.Get())
+	th := preset.Theme
+	if hex := s.AccentColor.Get(); hex != "" {
+		if c, ok := theme.ParseHexColor(hex); ok {
+			th = theme.ApplyAccentOverride(th, c)
+		}
+	}
+	s.RootScope.SetTheme(th)
 }
 
 func (s *AppState) Notify(title, body string, toastType ui.ToastType) {

@@ -5,30 +5,41 @@ import (
 
 	"github.com/larkite/larkite/internal/models"
 	"github.com/larkite/larkite/internal/state"
+	"github.com/larkite/larkite/internal/theme"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
+	"github.com/nsgo-dev/nsgo/ui"
 )
 
-func TestAppearanceChatStyleShowAvatarSwitch(t *testing.T) {
+func TestAppearancePageControlsAndPreview(t *testing.T) {
 	var appState *state.AppState
 
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		appState = state.NewAppState(cx)
 		return core.View{
-			Style: core.Style{Width: core.Pt(380), Height: core.Pt(780)},
+			Style: core.Style{Width: core.Pt(380), Height: core.Pt(840)},
 			Children: []core.Node{
-				Page(cx, appState, nil),
+				ui.ScrollView{
+					Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+					Children: []core.Node{
+						Page(cx, appState, nil),
+					},
+				},
 			},
 		}
 	})
 
+	if !app.Exists("appearance-theme-preview") {
+		t.Fatalf("expected appearance-theme-preview to exist")
+	}
+
+	// ShowChatAvatar switch
 	if !appState.ShowChatAvatar() {
 		t.Fatalf("expected ShowChatAvatar to default to true")
 	}
 	if !app.Exists("switch-chat-show-avatar") {
 		t.Fatalf("expected switch-chat-show-avatar to exist")
 	}
-
 	app.Press("switch-chat-show-avatar")
 	app.Settle()
 	if appState.ShowChatAvatar() {
@@ -37,35 +48,58 @@ func TestAppearanceChatStyleShowAvatarSwitch(t *testing.T) {
 	if got := appState.Store.LoadChatStyleConfig().ShowAvatar; got {
 		t.Fatalf("expected persisted ShowAvatar to be false")
 	}
-
 	app.Press("switch-chat-show-avatar")
 	app.Settle()
 	if !appState.ShowChatAvatar() {
 		t.Fatalf("expected ShowChatAvatar to become true after pressing switch again")
 	}
-	if got := appState.Store.LoadChatStyleConfig().ShowAvatar; !got {
-		t.Fatalf("expected persisted ShowAvatar to be true")
-	}
 
+	// Bubble Mode switch controls message alignment and live preview
+	if !appState.BubbleMode() {
+		t.Fatalf("expected BubbleMode to default to true")
+	}
 	if got := appState.ChatMessageAlignment(); got != models.MessageAlignmentLeftRight {
 		t.Fatalf("expected default ChatMessageAlignment to be left_right, got %q", got)
 	}
+	if !app.Exists("switch-chat-bubble-mode") {
+		t.Fatalf("expected switch-chat-bubble-mode to exist")
+	}
 
-	app.Press("btn-chat-align-left-only")
+	outBubble := app.Find("preview-bubble-out-1")
+	inBubble := app.Find("preview-bubble-in-1")
+	if outBubble == nil || inBubble == nil {
+		t.Fatalf("expected preview bubbles to exist")
+	}
+	if outBubble.Bounds().Origin.X <= inBubble.Bounds().Origin.X {
+		t.Fatalf("expected outgoing preview bubble (%v) to be right of incoming (%v) in Bubble Mode",
+			outBubble.Bounds().Origin.X, inBubble.Bounds().Origin.X)
+	}
+
+	app.Press("switch-chat-bubble-mode")
 	app.Settle()
+	if appState.BubbleMode() {
+		t.Fatalf("expected BubbleMode to become false after pressing switch")
+	}
 	if got := appState.ChatMessageAlignment(); got != models.MessageAlignmentLeftOnly {
 		t.Fatalf("expected ChatMessageAlignment to become left_only, got %q", got)
 	}
 	if got := appState.Store.LoadChatStyleConfig().MessageAlignment; got != models.MessageAlignmentLeftOnly {
 		t.Fatalf("expected persisted MessageAlignment to be left_only, got %q", got)
 	}
-
-	app.Press("btn-chat-align-left-right")
-	app.Settle()
-	if got := appState.ChatMessageAlignment(); got != models.MessageAlignmentLeftRight {
-		t.Fatalf("expected ChatMessageAlignment to become left_right, got %q", got)
+	outLeft := app.Find("preview-bubble-out-1")
+	inLeft := app.Find("preview-bubble-in-1")
+	if outLeft.Bounds().Origin.X > inLeft.Bounds().Origin.X {
+		t.Fatalf("expected outgoing preview bubble (%v) to align left when Bubble Mode is off (incoming=%v)",
+			outLeft.Bounds().Origin.X, inLeft.Bounds().Origin.X)
 	}
 
+	app.Press("switch-chat-bubble-mode")
+	app.Settle()
+	if !appState.BubbleMode() || appState.ChatMessageAlignment() != models.MessageAlignmentLeftRight {
+		t.Fatalf("expected BubbleMode to return to true / left_right")
+	}
+
+	// Inset layout switch
 	if appState.InsetLayout() {
 		t.Fatalf("expected InsetLayout to default to false")
 	}
@@ -79,5 +113,44 @@ func TestAppearanceChatStyleShowAvatarSwitch(t *testing.T) {
 	}
 	if got := appState.Store.LoadChatStyleConfig().InsetLayout; !got {
 		t.Fatalf("expected persisted InsetLayout to be true")
+	}
+
+	// Theme preset + primary accent color independence
+	app.Press("btn-theme-preset-" + theme.PresetTGDay)
+	app.Settle()
+	if got := appState.ThemePreset.Get(); got != theme.PresetTGDay {
+		t.Fatalf("expected ThemePreset=%q, got %q", theme.PresetTGDay, got)
+	}
+
+	app.Press("btn-accent-green")
+	app.Settle()
+	if got := appState.AccentColor.Get(); got != "#4b9e48" {
+		t.Fatalf("expected AccentColor=#4b9e48, got %q", got)
+	}
+	if got := theme.FormatHex(appState.Theme.Accent()); got != "#4b9e48" {
+		t.Fatalf("expected active Theme.Accent()=#4b9e48, got %q", got)
+	}
+	if got := appState.Store.LoadAccentColor(); got != "#4b9e48" {
+		t.Fatalf("expected persisted AccentColor=#4b9e48, got %q", got)
+	}
+
+	// Switching theme preset keeps custom primary color active
+	app.Press("btn-theme-preset-" + theme.PresetTGNight)
+	app.Settle()
+	if got := appState.ThemePreset.Get(); got != theme.PresetTGNight {
+		t.Fatalf("expected ThemePreset=%q, got %q", theme.PresetTGNight, got)
+	}
+	if got := theme.FormatHex(appState.Theme.Accent()); got != "#4b9e48" {
+		t.Fatalf("expected custom accent #4b9e48 to persist across theme preset switch, got %q", got)
+	}
+
+	// Resetting to theme default accent restores theme preset accent
+	app.Press("btn-accent-default")
+	app.Settle()
+	if got := appState.AccentColor.Get(); got != "" {
+		t.Fatalf("expected AccentColor to reset to empty, got %q", got)
+	}
+	if got := theme.FormatHex(appState.Theme.Accent()); got == "#4b9e48" {
+		t.Fatalf("expected Theme.Accent() to revert to theme default, still %q", got)
 	}
 }

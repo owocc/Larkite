@@ -11,6 +11,7 @@ import (
 const (
 	keyThemeMode         = "Larkite_ThemeMode"
 	keyThemePreset       = "Larkite_ThemePreset"
+	keyAccentColor       = "Larkite_AccentColor"
 	keyAppConfig         = "Larkite_AppConfig"
 	keyCredentials      = "Larkite_AppCredentials"
 	keyNetworkConfig    = "Larkite_NetworkConfig"
@@ -91,6 +92,19 @@ func (s *ConfigStore) LoadThemePreset() string {
 
 func (s *ConfigStore) SaveThemePreset(id string) {
 	_ = s.storage.SetItem(keyThemePreset, id)
+}
+
+func (s *ConfigStore) LoadAccentColor() string {
+	v, _ := s.storage.GetItem(keyAccentColor)
+	return v
+}
+
+func (s *ConfigStore) SaveAccentColor(hex string) {
+	if hex == "" {
+		s.storage.RemoveItem(keyAccentColor)
+		return
+	}
+	_ = s.storage.SetItem(keyAccentColor, hex)
 }
 
 func (s *ConfigStore) LoadActiveWallpaperID() string {

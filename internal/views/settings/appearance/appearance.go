@@ -3,11 +3,12 @@ package appearance
 import (
 	"fmt"
 	"math"
+	"strings"
 
-	"github.com/larkite/larkite/internal/models"
 	"github.com/larkite/larkite/internal/services"
 	"github.com/larkite/larkite/internal/state"
 	"github.com/larkite/larkite/internal/theme"
+	"github.com/larkite/larkite/internal/views/components"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/ui"
@@ -16,13 +17,12 @@ import (
 type themeOption struct {
 	mode  services.ThemeMode
 	title string
-	desc  string
 }
 
 var themeOptions = []themeOption{
-	{mode: services.ThemeSystem, title: "跟随系统", desc: "自动匹配当前操作系统的浅色或深色外观"},
-	{mode: services.ThemeLight, title: "浅色模式", desc: "始终使用明亮清爽的浅色界面"},
-	{mode: services.ThemeDark, title: "深色模式", desc: "始终使用柔和护眼的深色界面"},
+	{mode: services.ThemeSystem, title: "跟随系统"},
+	{mode: services.ThemeLight, title: "浅色模式"},
+	{mode: services.ThemeDark, title: "深色模式"},
 }
 
 // Label returns a human-readable label for the given ThemeMode.
@@ -39,238 +39,18 @@ func Label(mode services.ThemeMode) string {
 
 // Page renders the Appearance & Theme settings subpage.
 func Page(cx *core.Scope, app *state.AppState, onOpenGallery func()) core.Node {
-	rows := make([]core.Node, 0, len(themeOptions))
-	for _, opt := range themeOptions {
-		o := opt
-		hovered := core.NewSignal(cx, false)
-		rows = append(rows, core.View{
-			Role: core.RoleButton,
-			OnMouseEnter: func(core.MouseEvent) {
-				hovered.Set(true)
-			},
-			OnMouseLeave: func(core.MouseEvent) {
-				hovered.Set(false)
-			},
-			OnPress: func(core.PressEvent) {
-				app.ApplyTheme(o.mode)
-			},
-			Style: core.Style{
-				Direction:      core.Row,
-				AlignItems:     core.AlignCenter,
-				JustifyContent: core.JustifySpaceBetween,
-				Padding:        core.Symmetric(12, 16),
-				CornerRadius:   16,
-				Gap:            12,
-			},
-			StyleFunc: func() core.Style {
-				bg := app.Theme.Inset()
-				if app.ThemeMode.Get() == o.mode {
-					bg = ui.Alpha(app.Theme.Accent(), 0.14)
-				} else if hovered.Get() {
-					bg = app.Theme.Hover()
-				}
-				return core.Style{
-					Background: bg,
-				}
-			},
-			Children: []core.Node{
-				core.View{
-					Style: core.Style{Gap: 2, FlexShrink: 1},
-					Children: []core.Node{
-						core.Text{
-							Content:   o.title,
-							Style:     core.Style{FontSize: 13, FontWeight: core.FontWeightSemibold},
-							StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Text()} },
-						},
-						core.Text{
-							Content:   o.desc,
-							Style:     core.Style{FontSize: 11},
-							StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
-						},
-					},
-				},
-				core.Show{
-					When: func() bool { return app.ThemeMode.Get() == o.mode },
-					Then: func(cx *core.Scope) core.Node {
-						return core.Icon{
-							SVG:       lucide.Check(),
-							Style:     core.Style{FontSize: 18},
-							StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Accent()} },
-						}
-					},
-				},
-			},
-		})
-	}
-
-	presets := theme.BuiltinPresets()
-	presetRows := make([]core.Node, 0, len(presets))
-	for _, preset := range presets {
-		p := preset
-		hovered := core.NewSignal(cx, false)
-		presetRows = append(presetRows, core.View{
-			Role:   core.RoleButton,
-			TestID: "btn-theme-preset-" + p.ID,
-			OnMouseEnter: func(core.MouseEvent) {
-				hovered.Set(true)
-			},
-			OnMouseLeave: func(core.MouseEvent) {
-				hovered.Set(false)
-			},
-			OnPress: func(core.PressEvent) {
-				app.ApplyThemePreset(p.ID)
-			},
-			Style: core.Style{
-				Direction:      core.Row,
-				AlignItems:     core.AlignCenter,
-				JustifyContent: core.JustifySpaceBetween,
-				Padding:        core.Symmetric(10, 14),
-				CornerRadius:   16,
-				Gap:            12,
-			},
-			StyleFunc: func() core.Style {
-				bg := app.Theme.Inset()
-				if app.ThemePreset.Get() == p.ID {
-					bg = ui.Alpha(app.Theme.Accent(), 0.14)
-				} else if hovered.Get() {
-					bg = app.Theme.Hover()
-				}
-				return core.Style{
-					Background: bg,
-				}
-			},
-			Children: []core.Node{
-				core.View{
-					Style: core.Style{Gap: 2, FlexShrink: 1},
-					Children: []core.Node{
-						core.Text{
-							Content:   p.Name,
-							Style:     core.Style{FontSize: 13, FontWeight: core.FontWeightSemibold},
-							StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Text()} },
-						},
-						core.Text{
-							Content:   p.Description,
-							Style:     core.Style{FontSize: 11},
-							StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
-						},
-					},
-				},
-				core.Show{
-					When: func() bool { return app.ThemePreset.Get() == p.ID },
-					Then: func(cx *core.Scope) core.Node {
-						return core.Icon{
-							SVG:       lucide.Check(),
-							Style:     core.Style{FontSize: 18},
-							StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Accent()} },
-						}
-					},
-				},
-			},
-		})
-	}
-
 	return core.View{
-		Style: core.Style{Padding: core.All(18), Gap: 18},
+		Style: core.Style{Padding: core.All(18), Gap: 20},
 		Children: []core.Node{
+			// Color Theme + Live Preview + Presets + Accent Colors
 			core.View{
 				Style: core.Style{Gap: 10},
 				Children: []core.Node{
-					core.Text{
-						Content:   "选择界面外观主题",
-						Style:     core.Style{FontSize: 12, FontWeight: core.FontWeightMedium},
-						StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
-					},
-					core.View{
-						Style:    core.Style{Gap: 8},
-						Children: rows,
-					},
-				},
-			},
-
-			// Built-in & Official Telegram Theme Presets
-			core.View{
-				Style: core.Style{Gap: 10},
-				Children: []core.Node{
-					core.Text{
-						Content:   "主题配色（兼容 Telegram 官方主题）",
-						Style:     core.Style{FontSize: 12, FontWeight: core.FontWeightMedium},
-						StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
-					},
-					core.View{
-						Style:    core.Style{Gap: 8},
-						Children: presetRows,
-					},
-				},
-			},
-
-			// Window Layout Section
-			core.View{
-				Style: core.Style{Gap: 10},
-				Children: []core.Node{
-					core.Text{
-						Content:   "窗口布局",
-						Style:     core.Style{FontSize: 12, FontWeight: core.FontWeightMedium},
-						StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
-					},
+					sectionTitle(app, "主题与配色"),
 					core.View{
 						Style: core.Style{
-							Direction:      core.Row,
-							AlignItems:     core.AlignCenter,
-							JustifyContent: core.JustifySpaceBetween,
-							Padding:        core.All(14),
-							CornerRadius:   16,
-							Gap:            12,
-						},
-						StyleFunc: func() core.Style {
-							return core.Style{
-								Background: app.Theme.Inset(),
-							}
-						},
-						Children: []core.Node{
-							core.View{
-								Style: core.Style{Gap: 2, FlexShrink: 1},
-								Children: []core.Node{
-									core.Text{
-										Content:   "内嵌卡片布局 (Inset)",
-										Style:     core.Style{FontSize: 13, FontWeight: core.FontWeightMedium},
-										StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Text()} },
-									},
-									core.Text{
-										Content:   "将侧边栏显示为带圆角与边距的悬浮卡片",
-										Style:     core.Style{FontSize: 11},
-										StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
-									},
-								},
-							},
-							ui.Switch{
-								Checked: app.InsetLayout,
-								Size:    ui.SizeSmall,
-								Variant: ui.SwitchSystem,
-								Label:   "内嵌卡片布局",
-								TestID:  "switch-layout-inset",
-								OnChange: func(on bool) {
-									app.SetInsetLayout(on)
-								},
-							},
-						},
-					},
-				},
-			},
-
-			// Chat Style Section
-			core.View{
-				Style: core.Style{Gap: 10},
-				Children: []core.Node{
-					core.Text{
-						Content:   "对话样式",
-						Style:     core.Style{FontSize: 12, FontWeight: core.FontWeightMedium},
-						StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
-					},
-					core.View{
-						Style: core.Style{
-							Padding:      core.All(14),
 							CornerRadius: 16,
-							Gap:          14,
+							Overflow:     core.Hidden,
 						},
 						StyleFunc: func() core.Style {
 							return core.Style{
@@ -278,68 +58,58 @@ func Page(cx *core.Scope, app *state.AppState, onOpenGallery func()) core.Node {
 							}
 						},
 						Children: []core.Node{
-							core.View{
-								Style: core.Style{
-									Direction:      core.Row,
-									AlignItems:     core.AlignCenter,
-									JustifyContent: core.JustifySpaceBetween,
-									Gap:            12,
-								},
-								Children: []core.Node{
-									core.View{
-										Style: core.Style{Gap: 2, FlexShrink: 1},
-										Children: []core.Node{
-											core.Text{
-												Content:   "显示头像",
-												Style:     core.Style{FontSize: 13, FontWeight: core.FontWeightMedium},
-												StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Text()} },
-											},
-											core.Text{
-												Content:   "在对话消息旁显示发送者头像",
-												Style:     core.Style{FontSize: 11},
-												StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
-											},
-										},
-									},
-									ui.Switch{
-										Checked: app.ShowChatAvatar,
-										Size:    ui.SizeSmall,
-										Variant: ui.SwitchSystem,
-										Label:   "显示头像",
-										TestID:  "switch-chat-show-avatar",
-										OnChange: func(on bool) {
-											app.SetShowChatAvatar(on)
-										},
-									},
-								},
-							},
-							core.View{
-								Style: core.Style{Gap: 10},
-								Children: []core.Node{
-									core.View{
-										Style: core.Style{Gap: 2},
-										Children: []core.Node{
-											core.Text{
-												Content:   "消息对齐",
-												Style:     core.Style{FontSize: 13, FontWeight: core.FontWeightMedium},
-												StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Text()} },
-											},
-											core.Text{
-												Content:   "设置自己发送的消息靠右显示，或所有消息统一靠左显示",
-												Style:     core.Style{FontSize: 11},
-												StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
-											},
-										},
-									},
-									core.View{
-										Style: core.Style{Direction: core.Row, Gap: 10},
-										Children: []core.Node{
-											chatAlignPreviewCard(cx, app, "仅左侧显示", models.MessageAlignmentLeftOnly, true, "btn-chat-align-left-only"),
-											chatAlignPreviewCard(cx, app, "左右都显示", models.MessageAlignmentLeftRight, false, "btn-chat-align-left-right"),
-										},
-									},
-								},
-							},
+							themePreviewBanner(cx, app),
+							themePresetStrip(cx, app),
+							listDivider(app),
+							accentColorStrip(cx, app),
+						},
+					},
+					appearanceModeSegmented(cx, app),
+				},
+			},
+
+			// Chat & Layout Section (Bubble Mode, Avatar, Inset)
+			core.View{
+				Style: core.Style{Gap: 10},
+				Children: []core.Node{
+					sectionTitle(app, "对话与布局"),
+					core.View{
+						Style: core.Style{
+							Padding:      core.Symmetric(4, 14),
+							CornerRadius: 16,
+						},
+						StyleFunc: func() core.Style {
+							return core.Style{
+								Background: app.Theme.Inset(),
+							}
+						},
+						Children: []core.Node{
+							switchSettingRow(
+								app,
+								"气泡模式 (Bubble Mode)",
+								"开启时自己发送的消息靠右显示，关闭后所有消息统一靠左对齐",
+								app.BubbleMode,
+								"switch-chat-bubble-mode",
+								app.SetBubbleMode,
+							),
+							listDivider(app),
+							switchSettingRow(
+								app,
+								"显示头像",
+								"在对话消息旁显示发送者头像",
+								app.ShowChatAvatar,
+								"switch-chat-show-avatar",
+								app.SetShowChatAvatar,
+							),
+							listDivider(app),
+							switchSettingRow(
+								app,
+								"内嵌卡片布局 (Inset)",
+								"将侧边栏显示为带圆角与边距的悬浮卡片",
+								app.InsetLayout,
+								"switch-layout-inset",
+								app.SetInsetLayout,
+							),
 						},
 					},
 				},
@@ -352,11 +122,7 @@ func Page(cx *core.Scope, app *state.AppState, onOpenGallery func()) core.Node {
 					core.View{
 						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifySpaceBetween},
 						Children: []core.Node{
-							core.Text{
-								Content:   "聊天背景",
-								Style:     core.Style{FontSize: 12, FontWeight: core.FontWeightMedium},
-								StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
-							},
+							sectionTitle(app, "聊天背景"),
 							core.Text{
 								ContentFunc: app.ActiveWallpaperLabel,
 								MaxLines:    1,
@@ -367,8 +133,6 @@ func Page(cx *core.Scope, app *state.AppState, onOpenGallery func()) core.Node {
 					},
 					core.View{
 						Style: core.Style{
-							Direction:    core.Row,
-							AlignItems:   core.AlignCenter,
 							Padding:      core.All(14),
 							CornerRadius: 16,
 							Gap:          14,
@@ -379,76 +143,71 @@ func Page(cx *core.Scope, app *state.AppState, onOpenGallery func()) core.Node {
 							}
 						},
 						Children: []core.Node{
-							// Thumbnail Preview
 							core.View{
 								Style: core.Style{
-									Width:          core.Pt(72),
-									Height:         core.Pt(96),
-									CornerRadius:   8,
-									Overflow:       core.Hidden,
-									AlignItems:     core.AlignCenter,
-									JustifyContent: core.JustifyCenter,
-									FlexShrink:     0,
-								},
-								StyleFunc: func() core.Style {
-									return core.Style{
-										Background: app.Theme.Background(),
-									}
+									Direction:  core.Row,
+									AlignItems: core.AlignCenter,
+									Gap:        14,
 								},
 								Children: []core.Node{
-									core.Dynamic(func(cx *core.Scope) core.Node {
-										if wp := app.ActiveWallpaper(); wp != nil {
-											return RenderWallpaperLayer(cx, app, *wp, true)
-										}
-										return core.Icon{
-											SVG:       lucide.Image(),
-											Style:     core.Style{FontSize: 22},
-											StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Faint()} },
-										}
-									}),
-								},
-							},
-							// Actions: Choose from gallery / Choose from file / Reset
-							core.View{
-								Style: core.Style{FlexGrow: 1, FlexShrink: 1, Gap: 6},
-								Children: []core.Node{
-									wallpaperOptionRow(cx, app, lucide.Images, "从相册选择", "btn-wallpaper-gallery", func() {
-										if onOpenGallery != nil {
-											onOpenGallery()
-										}
-									}),
-									wallpaperOptionRow(cx, app, lucide.FolderOpen, "从文件选择", "btn-wallpaper-file", func() {
-										PickWallpaperFromFile(cx, app)
-									}),
-									core.Show{
-										When: func() bool { return app.ActiveWallpaperID.Get() != "" },
-										Then: func(cx *core.Scope) core.Node {
-											return ui.Button{
-												Text:    "恢复默认无背景",
-												Variant: ui.ButtonGhost,
-												Size:    ui.SizeSmall,
-												TestID:  "btn-wallpaper-clear",
-												OnPress: func() { app.SelectWallpaper("") },
+									// Thumbnail Preview
+									core.View{
+										Style: core.Style{
+											Width:          core.Pt(72),
+											Height:         core.Pt(96),
+											CornerRadius:   8,
+											Overflow:       core.Hidden,
+											AlignItems:     core.AlignCenter,
+											JustifyContent: core.JustifyCenter,
+											FlexShrink:     0,
+										},
+										StyleFunc: func() core.Style {
+											return core.Style{
+												Background: app.Theme.Background(),
 											}
+										},
+										Children: []core.Node{
+											core.Dynamic(func(cx *core.Scope) core.Node {
+												if wp := app.ActiveWallpaper(); wp != nil {
+													return RenderWallpaperLayer(cx, app, *wp, true)
+												}
+												return core.Icon{
+													SVG:       lucide.Image(),
+													Style:     core.Style{FontSize: 22},
+													StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Faint()} },
+												}
+											}),
+										},
+									},
+									// Actions: Choose from gallery / Choose from file / Reset
+									core.View{
+										Style: core.Style{FlexGrow: 1, FlexShrink: 1, Gap: 6},
+										Children: []core.Node{
+											wallpaperOptionRow(cx, app, lucide.Images, "从相册选择", "btn-wallpaper-gallery", func() {
+												if onOpenGallery != nil {
+													onOpenGallery()
+												}
+											}),
+											wallpaperOptionRow(cx, app, lucide.FolderOpen, "从文件选择", "btn-wallpaper-file", func() {
+												PickWallpaperFromFile(cx, app)
+											}),
+											core.Show{
+												When: func() bool { return app.ActiveWallpaperID.Get() != "" },
+												Then: func(cx *core.Scope) core.Node {
+													return ui.Button{
+														Text:    "恢复默认无背景",
+														Variant: ui.ButtonGhost,
+														Size:    ui.SizeSmall,
+														TestID:  "btn-wallpaper-clear",
+														OnPress: func() { app.SelectWallpaper("") },
+													}
+												},
+											},
 										},
 									},
 								},
 							},
-						},
-					},
-					// Opacity & Blur Controls
-					core.View{
-						Style: core.Style{
-							Padding:      core.All(14),
-							CornerRadius: 16,
-							Gap:          14,
-						},
-						StyleFunc: func() core.Style {
-							return core.Style{
-								Background: app.Theme.Inset(),
-							}
-						},
-						Children: []core.Node{
+							listDivider(app),
 							// Opacity Slider
 							core.View{
 								Style: core.Style{Gap: 8},
@@ -492,6 +251,7 @@ func Page(cx *core.Scope, app *state.AppState, onOpenGallery func()) core.Node {
 									Direction:      core.Row,
 									AlignItems:     core.AlignCenter,
 									JustifyContent: core.JustifySpaceBetween,
+									Gap:            12,
 								},
 								Children: []core.Node{
 									core.View{
@@ -529,54 +289,316 @@ func Page(cx *core.Scope, app *state.AppState, onOpenGallery func()) core.Node {
 	}
 }
 
-func chatAlignPreviewCard(
-	cx *core.Scope,
+func sectionTitle(app *state.AppState, title string) core.Node {
+	return core.Text{
+		Content:   title,
+		Style:     core.Style{FontSize: 12, FontWeight: core.FontWeightMedium},
+		StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
+	}
+}
+
+func listDivider(app *state.AppState) core.Node {
+	return core.View{
+		Style: core.Style{Height: core.Pt(1), Width: core.Pct(100)},
+		StyleFunc: func() core.Style {
+			return core.Style{Background: app.Theme.Line()}
+		},
+	}
+}
+
+func switchSettingRow(
 	app *state.AppState,
-	label string,
-	mode models.MessageAlignment,
-	leftOnly bool,
+	title string,
+	desc string,
+	checked func() bool,
+	testID string,
+	onChange func(bool),
+) core.Node {
+	return core.View{
+		Style: core.Style{
+			Direction:      core.Row,
+			AlignItems:     core.AlignCenter,
+			JustifyContent: core.JustifySpaceBetween,
+			Padding:        core.Symmetric(10, 0),
+			Gap:            12,
+		},
+		Children: []core.Node{
+			core.View{
+				Style: core.Style{Gap: 2, FlexShrink: 1},
+				Children: []core.Node{
+					core.Text{
+						Content:   title,
+						Style:     core.Style{FontSize: 13, FontWeight: core.FontWeightMedium},
+						StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Text()} },
+					},
+					core.Text{
+						Content:   desc,
+						Style:     core.Style{FontSize: 11},
+						StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
+					},
+				},
+			},
+			ui.Switch{
+				Checked:  checked,
+				Size:     ui.SizeSmall,
+				Variant:  ui.SwitchSystem,
+				Label:    title,
+				TestID:   testID,
+				OnChange: onChange,
+			},
+		},
+	}
+}
+
+// themePreviewBanner renders a live Telegram-style chat preview reflecting the
+// active theme preset, accent color, Bubble Mode alignment, avatar setting, and wallpaper.
+func themePreviewBanner(cx *core.Scope, app *state.AppState) core.Node {
+	return core.View{
+		TestID: "appearance-theme-preview",
+		Style: core.Style{
+			Position:       core.Relative,
+			MinHeight:      core.Pt(188),
+			Overflow:       core.Hidden,
+			Padding:        core.Symmetric(14, 16),
+			JustifyContent: core.JustifyCenter,
+			Gap:            8,
+		},
+		StyleFunc: func() core.Style {
+			return core.Style{
+				Background: app.Theme.Background(),
+			}
+		},
+		Children: []core.Node{
+			// Active wallpaper layer behind sample bubbles
+			core.View{
+				Style: core.Style{
+					Position:      core.Absolute,
+					Top:           core.Pt(0),
+					Right:         core.Pt(0),
+					Bottom:        core.Pt(0),
+					Left:          core.Pt(0),
+					PointerEvents: core.PointerEventsNone,
+				},
+				Children: []core.Node{
+					core.Dynamic(func(cx *core.Scope) core.Node {
+						if wp := app.ActiveWallpaper(); wp != nil {
+							return RenderWallpaperLayer(cx, app, *wp, false)
+						}
+						return nil
+					}),
+				},
+			},
+			// Sample bubbles
+			previewMessageBubble(app, true, "", "", "早上好！👋", "1:18 PM", "preview-bubble-out-1"),
+			previewMessageBubble(app, false, "owocc", "早上好！👋", "现在东京几点了？", "1:20 PM", "preview-bubble-in-1"),
+			previewMessageBubble(app, true, "", "", "东京现在也是早上 😎", "1:22 PM", "preview-bubble-out-2"),
+		},
+	}
+}
+
+func previewMessageBubble(
+	app *state.AppState,
+	isSelf bool,
+	replySender string,
+	replyText string,
+	bodyText string,
+	timeText string,
 	testID string,
 ) core.Node {
-	hovered := core.NewSignal(cx, false)
-	isActive := func() bool { return app.ChatMessageAlignment() == mode }
+	showAvatar := func() bool {
+		return app.ShowChatAvatar() && (!isSelf || !app.BubbleMode())
+	}
 
-	previewRow := func(self bool, barWidthPct float32) core.Node {
-		dot := core.View{
-			Style: core.Style{Width: core.Pt(11), Height: core.Pt(11), CornerRadius: 6, FlexShrink: 0},
-			StyleFunc: func() core.Style {
-				return core.Style{Background: ui.Alpha(app.Theme.Muted(), 0.35)}
-			},
-		}
-		bar := core.View{
-			Style: core.Style{Width: core.Pct(barWidthPct), Height: core.Pt(14), CornerRadius: 4},
-			StyleFunc: func() core.Style {
-				if self {
-					return core.Style{Background: ui.Alpha(app.Theme.Accent(), 0.38)}
-				}
-				return core.Style{Background: ui.Alpha(app.Theme.Muted(), 0.25)}
-			},
-		}
-		justify := core.JustifyStart
-		children := []core.Node{dot, bar}
-		if self && !leftOnly {
-			justify = core.JustifyEnd
-			children = []core.Node{bar, dot}
-		}
-		return core.View{
+	bubbleChildren := make([]core.Node, 0, 2)
+	if replySender != "" {
+		bubbleChildren = append(bubbleChildren, core.View{
 			Style: core.Style{
-				Direction:      core.Row,
-				AlignItems:     core.AlignCenter,
-				JustifyContent: justify,
-				Gap:            6,
+				Padding:      core.Symmetric(4, 8),
+				CornerRadius: 6,
+				Borders:      core.Edges{Left: 3},
+				Gap:          1,
 			},
-			Children: children,
+			StyleFunc: func() core.Style {
+				return core.Style{
+					Background:   app.Theme.AccentTint(),
+					BorderColors: core.EdgeColors{Left: app.Theme.Accent()},
+				}
+			},
+			Children: []core.Node{
+				core.Text{
+					Content:   replySender,
+					Style:     core.Style{FontSize: 11, FontWeight: core.FontWeightSemibold},
+					StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Accent()} },
+				},
+				core.Text{
+					Content:   replyText,
+					MaxLines:  1,
+					Style:     core.Style{FontSize: 11},
+					StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Text()} },
+				},
+			},
+		})
+	}
+
+	bubbleChildren = append(bubbleChildren, core.View{
+		Style: core.Style{
+			Direction:  core.Row,
+			AlignItems: core.AlignEnd,
+			Gap:        8,
+			Wrap:       core.Wrap,
+		},
+		Children: []core.Node{
+			core.Text{
+				Content: bodyText,
+				Style:   core.Style{FontSize: 12.5},
+				StyleFunc: func() core.Style {
+					if isSelf {
+						return core.Style{Color: app.Theme.OnAccent()}
+					}
+					return core.Style{Color: app.Theme.Text()}
+				},
+			},
+			core.Text{
+				Content: timeText,
+				Style:   core.Style{FontSize: 10},
+				StyleFunc: func() core.Style {
+					if isSelf {
+						return core.Style{Color: ui.Alpha(app.Theme.OnAccent(), 0.72)}
+					}
+					return core.Style{Color: app.Theme.Faint()}
+				},
+			},
+		},
+	})
+
+	tailOnRight := func() bool {
+		return isSelf && app.BubbleMode()
+	}
+
+	bubble := core.View{
+		TestID: testID,
+		Style: core.Style{
+			Position: core.Relative,
+			MaxWidth: core.Pct(84),
+			MinWidth: core.Pt(0),
+		},
+		Children: []core.Node{
+			core.Canvas{
+				Style: core.Style{
+					Position:      core.Absolute,
+					Top:           core.Pt(0),
+					Right:         core.Pt(0),
+					Bottom:        core.Pt(0),
+					Left:          core.Pt(0),
+					PointerEvents: core.PointerEventsNone,
+				},
+				Draw: func(d *core.Drawing, size core.Size) {
+					if isSelf {
+						components.DrawChatBubble(d, size, tailOnRight(), components.BubbleSingle, app.Theme.AccentFill(), 0, false)
+					} else {
+						components.DrawChatBubble(d, size, false, components.BubbleSingle, app.Theme.Surface(), 0, false)
+					}
+				},
+			},
+			core.View{
+				Style: core.Style{Gap: 5},
+				StyleFunc: func() core.Style {
+					return core.Style{Padding: components.BubbleContentPadding(tailOnRight(), 7, 11)}
+				},
+				Children: bubbleChildren,
+			},
+		},
+	}
+
+	return core.View{
+		Style: core.Style{
+			Direction:  core.Row,
+			AlignItems: core.AlignEnd,
+			Gap:        6,
+		},
+		StyleFunc: func() core.Style {
+			if isSelf && app.BubbleMode() {
+				return core.Style{JustifyContent: core.JustifyEnd}
+			}
+			return core.Style{JustifyContent: core.JustifyStart}
+		},
+		Children: []core.Node{
+			core.Show{
+				When: showAvatar,
+				Then: func(cx *core.Scope) core.Node {
+					initials := "O"
+					if isSelf {
+						initials = "我"
+					}
+					return core.View{
+						Style: core.Style{
+							Width:          core.Pt(22),
+							Height:         core.Pt(22),
+							CornerRadius:   11,
+							AlignItems:     core.AlignCenter,
+							JustifyContent: core.JustifyCenter,
+							FlexShrink:     0,
+						},
+						StyleFunc: func() core.Style {
+							return core.Style{Background: ui.Alpha(app.Theme.Accent(), 0.22)}
+						},
+						Children: []core.Node{
+							core.Text{
+								Content:   initials,
+								Style:     core.Style{FontSize: 10, FontWeight: core.FontWeightSemibold},
+								StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Accent()} },
+							},
+						},
+					}
+				},
+			},
+			bubble,
+		},
+	}
+}
+
+func themePresetStrip(cx *core.Scope, app *state.AppState) core.Node {
+	presets := theme.BuiltinPresets()
+	cards := make([]core.Node, 0, len(presets))
+	for _, preset := range presets {
+		cards = append(cards, themePresetCard(cx, app, preset))
+	}
+	return ui.ScrollView{
+		Horizontal:   true,
+		EdgeColor:    func() core.Color { return app.Theme.Inset() },
+		Style:        core.Style{Height: core.Pt(92), FlexShrink: 0},
+		ContentStyle: core.Style{Direction: core.Row, AlignItems: core.AlignStart, Gap: 10, Padding: core.Symmetric(12, 14)},
+		Children:     cards,
+	}
+}
+
+func themePresetCard(cx *core.Scope, app *state.AppState, preset theme.Preset) core.Node {
+	hovered := core.NewSignal(cx, false)
+	isSelected := func() bool { return app.ThemePreset.Get() == preset.ID }
+
+	paletteForPreset := func() core.Palette {
+		if preset.ID == theme.PresetDefault && app.IsDark() {
+			return preset.Theme.Dark
 		}
+		if preset.IsDark {
+			return preset.Theme.Dark
+		}
+		return preset.Theme.Light
+	}
+
+	accentForPreset := func(pal core.Palette) core.Color {
+		if hex := app.AccentColor.Get(); hex != "" {
+			if c, ok := theme.ParseHexColor(hex); ok {
+				return c
+			}
+		}
+		return pal.Accent
 	}
 
 	return core.View{
 		Role:   core.RoleButton,
-		TestID: testID,
-		Label:  label,
+		TestID: "btn-theme-preset-" + preset.ID,
+		Label:  preset.Name,
 		OnMouseEnter: func(core.MouseEvent) {
 			hovered.Set(true)
 		},
@@ -584,91 +606,313 @@ func chatAlignPreviewCard(
 			hovered.Set(false)
 		},
 		OnPress: func(core.PressEvent) {
-			app.SetChatMessageAlignment(mode)
+			app.ApplyThemePreset(preset.ID)
 		},
 		Style: core.Style{
-			FlexGrow:     1,
-			FlexShrink:   1,
-			FlexBasis:    core.Pt(0),
-			CornerRadius: 10,
-			Overflow:     core.Hidden,
-		},
-		StyleFunc: func() core.Style {
-			bg := app.Theme.Background()
-			if isActive() {
-				bg = ui.Alpha(app.Theme.Accent(), 0.14)
-			} else if hovered.Get() {
-				bg = app.Theme.Hover()
-			}
-			return core.Style{
-				Background: bg,
-			}
+			AlignItems: core.AlignCenter,
+			Gap:        5,
+			Width:      core.Pt(80),
+			FlexShrink: 0,
 		},
 		Children: []core.Node{
 			core.View{
-				Style: core.Style{Padding: core.All(12), Gap: 7},
-				Children: []core.Node{
-					previewRow(false, 62),
-					previewRow(true, 76),
-					previewRow(false, 42),
-				},
-			},
-			core.View{
 				Style: core.Style{
-					Direction:  core.Row,
-					AlignItems: core.AlignCenter,
-					Padding:    core.Symmetric(8, 10),
-					Gap:        8,
+					Width:          core.Pt(78),
+					Height:         core.Pt(50),
+					CornerRadius:   10,
+					Padding:        core.All(7),
+					Gap:            4,
+					JustifyContent: core.JustifyCenter,
 				},
 				StyleFunc: func() core.Style {
-					if isActive() {
-						return core.Style{Background: ui.Alpha(app.Theme.Accent(), 0.14)}
+					pal := paletteForPreset()
+					border := pal.Border
+					bw := core.Points(1)
+					if isSelected() {
+						border = app.Theme.Accent()
+						bw = 2
+					} else if hovered.Get() {
+						border = app.Theme.Muted()
 					}
-					return core.Style{}
+					return core.Style{
+						Background:  pal.Background,
+						Borders:     core.All(bw),
+						BorderColor: border,
+					}
+				},
+				Children: []core.Node{
+					// Mini incoming bubble
+					core.View{
+						Style: core.Style{
+							Width:        core.Pct(64),
+							Height:       core.Pt(12),
+							CornerRadius: 6,
+							AlignSelf:    core.AlignStart,
+						},
+						StyleFunc: func() core.Style {
+							pal := paletteForPreset()
+							return core.Style{
+								Background:  pal.Surface,
+								Borders:     core.All(0.75),
+								BorderColor: pal.Border,
+							}
+						},
+					},
+					// Mini outgoing bubble
+					core.View{
+						Style: core.Style{
+							Width:        core.Pct(68),
+							Height:       core.Pt(12),
+							CornerRadius: 6,
+							AlignSelf:    core.AlignEnd,
+						},
+						StyleFunc: func() core.Style {
+							pal := paletteForPreset()
+							return core.Style{
+								Background: accentForPreset(pal),
+							}
+						},
+					},
+				},
+			},
+			core.Text{
+				Content:  preset.Name,
+				MaxLines: 1,
+				Style:    core.Style{FontSize: 11, FontWeight: core.FontWeightMedium, TextAlign: core.TextAlignCenter},
+				StyleFunc: func() core.Style {
+					if isSelected() {
+						return core.Style{Color: app.Theme.Accent(), FontWeight: core.FontWeightSemibold}
+					}
+					return core.Style{Color: app.Theme.Text()}
+				},
+			},
+		},
+	}
+}
+
+func accentColorStrip(cx *core.Scope, app *state.AppState) core.Node {
+	presets := theme.BuiltinAccentPresets()
+	swatches := make([]core.Node, 0, len(presets)+1)
+	swatches = append(swatches, accentDefaultSwatch(cx, app))
+	for _, p := range presets {
+		swatches = append(swatches, accentColorSwatch(cx, app, p))
+	}
+	return ui.ScrollView{
+		Horizontal:   true,
+		EdgeColor:    func() core.Color { return app.Theme.Inset() },
+		Style:        core.Style{Height: core.Pt(56), FlexShrink: 0},
+		ContentStyle: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10, Padding: core.Symmetric(12, 14)},
+		Children:     swatches,
+	}
+}
+
+func accentDefaultSwatch(cx *core.Scope, app *state.AppState) core.Node {
+	isSelected := func() bool { return app.AccentColor.Get() == "" }
+	wheelDots := []core.Color{
+		core.RGB(0xFF3B30),
+		core.RGB(0xFF9500),
+		core.RGB(0x34C759),
+		core.RGB(0x00C7BE),
+		core.RGB(0x007AFF),
+		core.RGB(0xAF52DE),
+	}
+
+	return core.View{
+		Role:   core.RoleButton,
+		TestID: "btn-accent-default",
+		Label:  "跟随主题默认主色",
+		OnPress: func(core.PressEvent) {
+			app.ApplyAccentColor("")
+		},
+		Style: core.Style{
+			Width:          core.Pt(32),
+			Height:         core.Pt(32),
+			CornerRadius:   16,
+			AlignItems:     core.AlignCenter,
+			JustifyContent: core.JustifyCenter,
+			FlexShrink:     0,
+		},
+		StyleFunc: func() core.Style {
+			if isSelected() {
+				return core.Style{
+					Borders:     core.All(2),
+					BorderColor: app.Theme.Accent(),
+					Background:  app.Theme.Surface(),
+				}
+			}
+			return core.Style{
+				Borders:     core.All(1),
+				BorderColor: app.Theme.Border(),
+				Background:  app.Theme.Surface(),
+			}
+		},
+		Children: []core.Node{
+			core.Canvas{
+				Style: core.Style{Width: core.Pt(24), Height: core.Pt(24), PointerEvents: core.PointerEventsNone},
+				Draw: func(d *core.Drawing, size core.Size) {
+					cxPt := float32(size.Width) / 2
+					cyPt := float32(size.Height) / 2
+					radius := float32(7.5)
+					fillDot := func(x, y, r float32, col core.Color) {
+						d.BeginPath()
+						d.Arc(x, y, r, 0, 2*math.Pi, false)
+						d.ClosePath()
+						d.SetFillColor(col)
+						d.Fill()
+					}
+					for i, col := range wheelDots {
+						angle := float64(i) * (2 * math.Pi / float64(len(wheelDots)))
+						x := cxPt + float32(math.Cos(angle))*radius
+						y := cyPt + float32(math.Sin(angle))*radius
+						fillDot(x, y, 2.3, col)
+					}
+					fillDot(cxPt, cyPt, 2.5, app.Theme.Accent())
+				},
+			},
+		},
+	}
+}
+
+func accentColorSwatch(cx *core.Scope, app *state.AppState, preset theme.AccentPreset) core.Node {
+	hex := theme.FormatHex(preset.Color)
+	isSelected := func() bool { return strings.EqualFold(app.AccentColor.Get(), hex) }
+
+	return core.View{
+		Role:   core.RoleButton,
+		TestID: "btn-accent-" + preset.ID,
+		Label:  preset.Name,
+		OnPress: func(core.PressEvent) {
+			app.ApplyAccentColor(hex)
+		},
+		Style: core.Style{
+			Width:          core.Pt(32),
+			Height:         core.Pt(32),
+			CornerRadius:   16,
+			AlignItems:     core.AlignCenter,
+			JustifyContent: core.JustifyCenter,
+			FlexShrink:     0,
+		},
+		StyleFunc: func() core.Style {
+			if isSelected() {
+				return core.Style{
+					Borders:     core.All(2),
+					BorderColor: preset.Color,
+					Background:  app.Theme.Inset(),
+				}
+			}
+			return core.Style{}
+		},
+		Children: []core.Node{
+			core.View{
+				Style: core.Style{
+					AlignItems:     core.AlignCenter,
+					JustifyContent: core.JustifyCenter,
+					PointerEvents:  core.PointerEventsNone,
+				},
+				StyleFunc: func() core.Style {
+					if isSelected() {
+						return core.Style{
+							Width:        core.Pt(24),
+							Height:       core.Pt(24),
+							CornerRadius: 12,
+							Background:   preset.Color,
+						}
+					}
+					return core.Style{
+						Width:        core.Pt(28),
+						Height:       core.Pt(28),
+						CornerRadius: 14,
+						Background:   preset.Color,
+					}
 				},
 				Children: []core.Node{
 					core.View{
 						Style: core.Style{
-							Width:          core.Pt(14),
-							Height:         core.Pt(14),
-							CornerRadius:   7,
-							AlignItems:     core.AlignCenter,
-							JustifyContent: core.JustifyCenter,
-							FlexShrink:     0,
+							Width:         core.Pt(10),
+							Height:        core.Pt(10),
+							CornerRadius:  5,
+							PointerEvents: core.PointerEventsNone,
 						},
 						StyleFunc: func() core.Style {
-							if isActive() {
-								return core.Style{Background: app.Theme.Accent()}
-							}
 							return core.Style{
-								Borders:     core.All(1.5),
-								BorderColor: app.Theme.Muted(),
+								Background: ui.Mix(preset.Color, core.RGB(0xFFFFFF), 0.72),
 							}
-						},
-						Children: []core.Node{
-							core.Show{
-								When: isActive,
-								Then: func(cx *core.Scope) core.Node {
-									return core.View{
-										Style: core.Style{Width: core.Pt(6), Height: core.Pt(6), CornerRadius: 3},
-										StyleFunc: func() core.Style {
-											return core.Style{Background: app.Theme.OnAccent()}
-										},
-									}
-								},
-							},
-						},
-					},
-					core.Text{
-						Content: label,
-						Style:   core.Style{FontSize: 12, FontWeight: core.FontWeightMedium},
-						StyleFunc: func() core.Style {
-							return core.Style{Color: app.Theme.Text()}
 						},
 					},
 				},
 			},
 		},
+	}
+}
+
+func appearanceModeSegmented(cx *core.Scope, app *state.AppState) core.Node {
+	items := make([]core.Node, 0, len(themeOptions))
+	for _, opt := range themeOptions {
+		o := opt
+		hovered := core.NewSignal(cx, false)
+		isSelected := func() bool { return app.ThemeMode.Get() == o.mode }
+		items = append(items, core.View{
+			Role:   core.RoleButton,
+			TestID: "btn-theme-mode-" + string(o.mode),
+			Label:  o.title,
+			OnMouseEnter: func(core.MouseEvent) {
+				hovered.Set(true)
+			},
+			OnMouseLeave: func(core.MouseEvent) {
+				hovered.Set(false)
+			},
+			OnPress: func(core.PressEvent) {
+				app.ApplyTheme(o.mode)
+			},
+			Style: core.Style{
+				FlexGrow:       1,
+				FlexShrink:     1,
+				FlexBasis:      core.Pt(0),
+				Padding:        core.Symmetric(7, 10),
+				CornerRadius:   9,
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifyCenter,
+			},
+			StyleFunc: func() core.Style {
+				if isSelected() {
+					return core.Style{
+						Background: app.Theme.Surface(),
+						Shadows: []core.BoxShadow{
+							{Offset: core.Point{Y: 1}, Blur: 3, Color: app.Theme.ShadowSubtle()},
+						},
+					}
+				}
+				if hovered.Get() {
+					return core.Style{Background: app.Theme.Hover()}
+				}
+				return core.Style{}
+			},
+			Children: []core.Node{
+				core.Text{
+					Content:  o.title,
+					MaxLines: 1,
+					Style:    core.Style{FontSize: 12},
+					StyleFunc: func() core.Style {
+						if isSelected() {
+							return core.Style{Color: app.Theme.Accent(), FontWeight: core.FontWeightSemibold}
+						}
+						return core.Style{Color: app.Theme.Text(), FontWeight: core.FontWeightMedium}
+					},
+				},
+			},
+		})
+	}
+	return core.View{
+		Style: core.Style{
+			Direction:    core.Row,
+			Padding:      core.All(4),
+			CornerRadius: 12,
+			Gap:          4,
+		},
+		StyleFunc: func() core.Style {
+			return core.Style{Background: app.Theme.Inset()}
+		},
+		Children: items,
 	}
 }
 
