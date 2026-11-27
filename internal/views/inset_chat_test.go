@@ -96,12 +96,16 @@ func assertFloatingChatStyle(t *testing.T, app *nsgotest.App, mode string) {
 	}
 
 	// Composer floats over the bottom of the scroll list as a full pill.
-	if composer.Frame.Origin.Y+composer.Frame.Size.Height > scroll.Frame.Size.Height {
-		t.Fatalf("[%s] expected floating composer (bottom=%v) to sit inside scroll height (%v)",
-			mode, composer.Frame.Origin.Y+composer.Frame.Size.Height, scroll.Frame.Size.Height)
+	composerY := composer.Frame.Origin.Y
+	if composer.Parent != nil && composer.Parent != chromeLayer {
+		composerY += composer.Parent.Frame.Origin.Y
 	}
-	if composer.Frame.Origin.Y < scroll.Frame.Size.Height-120 {
-		t.Fatalf("[%s] expected floating composer near bottom of chat, got Y=%v", mode, composer.Frame.Origin.Y)
+	if composerY+composer.Frame.Size.Height > scroll.Frame.Size.Height {
+		t.Fatalf("[%s] expected floating composer (bottom=%v) to sit inside scroll height (%v)",
+			mode, composerY+composer.Frame.Size.Height, scroll.Frame.Size.Height)
+	}
+	if composerY < scroll.Frame.Size.Height-120 {
+		t.Fatalf("[%s] expected floating composer near bottom of chat, got Y=%v", mode, composerY)
 	}
 	if composer.Style.CornerRadius < 999 {
 		t.Fatalf("[%s] expected floating composer to be full pill (CornerRadius >= 999), got %v", mode, composer.Style.CornerRadius)

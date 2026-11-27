@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/larkite/larkite/assets"
 	"github.com/larkite/larkite/internal/state"
@@ -332,50 +333,219 @@ func telegramComposer(
 		},
 	}
 
-	return core.View{
-		TestID:          "chat-composer",
-		OnFileDragEnter: func() { dragging.Set(true) },
-		OnFileDragLeave: func() { dragging.Set(false) },
-		OnFileDrop: func(uris []string) {
-			dragging.Set(false)
-			handleFileURIs(uris)
+	composerPillStyle := func(cornerRadius core.Points) core.Style {
+		style := core.Style{
+			CornerRadius:    cornerRadius,
+			Overflow:        core.Hidden,
+			BackdropFilters: []core.Filter{core.Blur(16)},
+			Shadows: []core.BoxShadow{
+				{Offset: core.Point{Y: 2}, Blur: 12, Color: app.Theme.ShadowSubtle()},
+				{Offset: core.Point{Y: 6}, Blur: 20, Color: app.Theme.ShadowMedium()},
+			},
+		}
+		if runtime.GOOS == "darwin" {
+			style.GlassEffect = core.GlassRegular
+			if dragging.Get() {
+				style.Background = ui.Alpha(colors.Accent(), 0.12)
+				style.Borders = core.All(1)
+				style.BorderColor = colors.Accent()
+			}
+		} else {
+			bg := app.Theme.GlassSurface()
+			if dragging.Get() {
+				bg = ui.Mix(bg, colors.Accent(), 0.08)
+				style.Borders = core.All(1)
+				style.BorderColor = colors.Accent()
+			}
+			style.Background = bg
+		}
+		return style
+	}
+
+	sendSlotVisible := core.NewSignal(cx, false)
+	stopSyncSendSlot := cx.Effect(func() {
+		sendSlotVisible.Set(app.IsSendingMessage.Get() || hasContent())
+	})
+	cx.Cleanup(stopSyncSendSlot)
+
+	iconsSlideX := core.NewAnimatedValue(cx, 0)
+	prevSendVisible := sendSlotVisible.Get()
+	firstSlide := true
+	var slideRun *core.AnimationRun
+	stopSlideEffect := cx.Effect(func() {
+		visible := sendSlotVisible.Get()
+		if firstSlide {
+			firstSlide = false
+			prevSendVisible = visible
+			return
+		}
+		if visible == prevSendVisible {
+			return
+		}
+		prevSendVisible = visible
+		if slideRun != nil {
+			slideRun.Stop()
+			slideRun = nil
+		}
+		if !app.InterfaceAnimationsEnabled() {
+			iconsSlideX.Set(0)
+			return
+		}
+		startX := 54.0
+		if !visible {
+			startX = -54.0
+		}
+		iconsSlideX.Set(startX)
+		slideRun = cx.StartAnimation(
+			core.Timing(iconsSlideX, 0, core.TimingConfig{
+				Duration: 240 * time.Millisecond,
+				Easing:   core.BezierEasing(core.Curve{X1: 0.22, Y1: 1, X2: 0.36, Y2: 1}),
+			}),
+			nil,
+		)
+	})
+	cx.Cleanup(func() {
+		stopSlideEffect()
+		if slideRun != nil {
+			slideRun.Stop()
+		}
+	})
+
+	// composerIconBtn renders a transparent icon button (24pt icon) whose icon
+	// highlights to the theme accent color on hover/selected without showing a
+	// hover background.
+	composerIconBtn := func(
+		icon func() *core.SVG,
+		label string,
+		testID string,
+		size core.Points,
+		selected func() bool,
+		onPress func(),
+	) core.Node {
+		groupName := "composer-icon-" + testID
+		btn := base.Button{
+			Label:    label,
+			TestID:   testID,
+			Selected: selected,
+			Desktop:  core.DesktopViewProps{WindowDrag: core.WindowDragOff},
+			Style: core.Style{
+				Group:          groupName,
+				Width:          core.Pt(size),
+				Height:         core.Pt(size),
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifyCenter,
+				CornerRadius:   999,
+				Cursor:         core.CursorPointer,
+			},
+			StyleFunc: func() core.Style {
+				return core.Style{
+					FocusVisible: ui.FocusRing(cx, -2),
+				}
+			},
+			OnPress: func(core.PressEvent) {
+				if onPress != nil {
+					onPress()
+				}
+			},
+			Children: []core.Node{
+				core.View{
+					StyleFunc: func() core.Style {
+						col := colors.Text()
+						if selected != nil && selected() {
+							col = colors.Accent()
+						}
+						return core.Style{
+							Color: col,
+							GroupStyle: &core.GroupStyle{
+								Name:  groupName,
+								Hover: &core.Style{Color: colors.Accent()},
+							},
+						}
+					},
+					Children: []core.Node{
+						ui.IconOf(icon, 24, ui.Inherited),
+					},
+				},
+			},
+		}
+		return ui.Tooltip{Text: label, Trigger: btn}
+	}
+
+	attachPill := core.View{
+		StyleFunc: func() core.Style {
+			s := composerPillStyle(999)
+			s.Width = core.Pt(48)
+			s.Height = core.Pt(48)
+			s.FlexShrink = 0
+			s.AlignItems = core.AlignCenter
+			s.JustifyContent = core.JustifyCenter
+			return s
 		},
+		Children: []core.Node{
+			ui.Popover{
+				Open:         attachMenuOpen.Get,
+				OnOpenChange: func(open bool, _ base.Reason) { attachMenuOpen.Set(open) },
+				Placement:    core.PlaceTop,
+				Align:        core.AlignStart,
+				Label:        "添加附件",
+				TestID:       "btn-attach-menu",
+				Trigger: ui.Button{
+					Variant:  ui.ButtonGhost,
+					Icon:     assets.Paperclip,
+					IconSize: 24,
+					Style:    core.Style{Width: core.Pt(48), Height: core.Pt(48), Padding: core.All(0), CornerRadius: 999},
+				},
+				Children: []core.Node{
+					core.View{
+						Style: core.Style{Gap: 2, Width: core.Pt(168)},
+						Children: []core.Node{
+							ui.Button{
+								Text:    "发送图片",
+								Icon:    lucide.Image,
+								Variant: ui.ButtonGhost,
+								Size:    ui.SizeSmall,
+								Style:   core.Style{Width: core.Pct(100), JustifyContent: core.JustifyStart},
+								OnPress: pickImages,
+							},
+							ui.Button{
+								Text:    "发送文件",
+								Icon:    lucide.FileText,
+								Variant: ui.ButtonGhost,
+								Size:    ui.SizeSmall,
+								Style:   core.Style{Width: core.Pct(100), JustifyContent: core.JustifyStart},
+								OnPress: pickFiles,
+							},
+							ui.Button{
+								Text:    "切换富文本工具栏",
+								Icon:    lucide.ALargeSmall,
+								Variant: ui.ButtonGhost,
+								Size:    ui.SizeSmall,
+								Style:   core.Style{Width: core.Pct(100), JustifyContent: core.JustifyStart},
+								OnPress: func() {
+									attachMenuOpen.Set(false)
+									toolbarOpen.Set(!toolbarOpen.Get())
+									ref.Focus()
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	inputPill := core.View{
+		TestID: "chat-composer",
 		StyleFunc: func() core.Style {
 			cornerRadius := core.Points(999)
 			if app.ReplyingTo.Get() != nil || len(attachments.Get()) > 0 || toolbarOpen.Get() {
 				cornerRadius = 22
 			}
-			style := core.Style{
-				Position:        core.Absolute,
-				Bottom:          core.Pt(12),
-				Left:            core.Pt(14),
-				Right:           core.Pt(14),
-				ZIndex:          3,
-				CornerRadius:    cornerRadius,
-				Borders:         core.All(1),
-				Overflow:        core.Hidden,
-				BorderColor:     app.Theme.Border(),
-				BackdropFilters: []core.Filter{core.Blur(16)},
-				Shadows: []core.BoxShadow{
-					{Offset: core.Point{Y: 2}, Blur: 12, Color: app.Theme.ShadowSubtle()},
-					{Offset: core.Point{Y: 6}, Blur: 20, Color: app.Theme.ShadowMedium()},
-				},
-			}
-			if runtime.GOOS == "darwin" {
-				style.GlassEffect = core.GlassRegular
-				if dragging.Get() {
-					style.Background = ui.Alpha(colors.Accent(), 0.12)
-					style.BorderColor = colors.Accent()
-				}
-			} else {
-				bg := app.Theme.GlassSurface()
-				if dragging.Get() {
-					bg = ui.Mix(bg, colors.Accent(), 0.08)
-					style.BorderColor = colors.Accent()
-				}
-				style.Background = bg
-			}
-			return style
+			s := composerPillStyle(cornerRadius)
+			s.FlexGrow = 1
+			s.FlexShrink = 1
+			s.MinWidth = core.Pt(0)
+			return s
 		},
 		Children: []core.Node{
 			// Reply indicator bar (TG-style)
@@ -499,125 +669,225 @@ func telegramComposer(
 				},
 			},
 
-			// Main Telegram-style input row: [Paperclip] [Rich Input] [Format] [Emoji] [Send]
+			// Main input row: [Rich Input] [Right Actions Group: Format + Emoji + Send]
 			core.View{
 				Style: core.Style{
 					Direction:  core.Row,
 					AlignItems: core.AlignEnd,
-					Padding:    core.Symmetric(6, 10),
+					Padding:    core.Edges{Top: 6, Bottom: 6, Left: 14, Right: 8},
 					Gap:        6,
 				},
 				Children: []core.Node{
-					// Left attachment menu button
-					ui.Popover{
-						Open:         attachMenuOpen.Get,
-						OnOpenChange: func(open bool, _ base.Reason) { attachMenuOpen.Set(open) },
-						Placement:    core.PlaceTop,
-						Align:        core.AlignStart,
-						Label:        "添加附件",
-						TestID:       "btn-attach-menu",
-						Trigger: ui.Button{
-							Variant: ui.ButtonGhost,
-							Size:    ui.SizeSmall,
-							Icon:    lucide.Paperclip,
-							Style:   core.Style{Width: core.Pt(34), Height: core.Pt(34), Padding: core.All(0), CornerRadius: 17},
+					core.View{
+						Style: core.Style{
+							FlexGrow:   1,
+							FlexShrink: 1,
+							MinWidth:   core.Pt(0),
+						},
+						Children: []core.Node{editorView},
+					},
+					core.View{
+						Style: core.Style{
+							Direction:  core.Row,
+							AlignItems: core.AlignCenter,
+							FlexShrink: 0,
 						},
 						Children: []core.Node{
 							core.View{
-								Style: core.Style{Gap: 2, Width: core.Pt(168)},
+								Style: core.Style{
+									Direction:  core.Row,
+									AlignItems: core.AlignCenter,
+									Gap:        6,
+									FlexShrink: 0,
+									Animated:   &core.AnimatedStyle{TranslateX: iconsSlideX},
+								},
 								Children: []core.Node{
-									ui.Button{
-										Text:    "发送图片",
-										Icon:    lucide.Image,
-										Variant: ui.ButtonGhost,
-										Size:    ui.SizeSmall,
-										Style:   core.Style{Width: core.Pct(100), JustifyContent: core.JustifyStart},
-										OnPress: pickImages,
-									},
-									ui.Button{
-										Text:    "发送文件",
-										Icon:    lucide.FileText,
-										Variant: ui.ButtonGhost,
-										Size:    ui.SizeSmall,
-										Style:   core.Style{Width: core.Pct(100), JustifyContent: core.JustifyStart},
-										OnPress: pickFiles,
-									},
-									ui.Button{
-										Text:    "切换富文本工具栏",
-										Icon:    lucide.ALargeSmall,
-										Variant: ui.ButtonGhost,
-										Size:    ui.SizeSmall,
-										Style:   core.Style{Width: core.Pct(100), JustifyContent: core.JustifyStart},
-										OnPress: func() {
-											attachMenuOpen.Set(false)
+									composerIconBtn(
+										lucide.ALargeSmall,
+										"富文本格式",
+										"btn-toggle-format",
+										36,
+										toolbarOpen.Get,
+										func() {
 											toolbarOpen.Set(!toolbarOpen.Get())
 											ref.Focus()
+										},
+									),
+									composerIconBtn(
+										assets.EmojiCircleOutline,
+										"打开表情面板",
+										"btn-emoji-picker",
+										36,
+										func() bool { return app.ShowInspector.Get() && app.RightPanelMode.Get() == "emoji" },
+										func() {
+											if app.ShowInspector.Get() && app.RightPanelMode.Get() == "emoji" {
+												app.ShowInspector.Set(false)
+												return
+											}
+											app.RightPanelMode.Set("emoji")
+											app.ShowInspector.Set(true)
+										},
+									),
+								},
+							},
+							core.View{
+								Style: core.Style{
+									Height:         core.Pt(36),
+									FlexShrink:     0,
+									AlignItems:     core.AlignCenter,
+									JustifyContent: core.JustifyCenter,
+									Overflow:       core.Hidden,
+								},
+								StyleFunc: func() core.Style {
+									visible := sendSlotVisible.Get()
+									w := core.Points(0)
+									ml := core.Points(0)
+									if visible {
+										w = 48
+										ml = 6
+									}
+									return core.Style{
+										Width:  core.Pt(w),
+										Margin: core.Edges{Left: ml},
+									}
+								},
+								Children: []core.Node{
+									core.Show{
+										When: app.IsSendingMessage.Get,
+										Then: func(cx *core.Scope) core.Node {
+											return core.View{
+												Style: core.Style{Width: core.Pt(48), Height: core.Pt(36), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
+												Children: []core.Node{
+													ui.Spinner{Label: "正在发送"},
+												},
+											}
+										},
+									},
+									core.Show{
+										When: func() bool { return !app.IsSendingMessage.Get() && hasContent() },
+										Then: func(cx *core.Scope) core.Node {
+											btnStyle := core.Style{
+												Width:          core.Pt(48),
+												Height:         core.Pt(36),
+												CornerRadius:   18,
+												Overflow:       core.Hidden,
+												AlignItems:     core.AlignCenter,
+												JustifyContent: core.JustifyCenter,
+												Cursor:         core.CursorPointer,
+											}
+											iconStyle := core.Style{
+												AlignItems:     core.AlignCenter,
+												JustifyContent: core.JustifyCenter,
+											}
+
+											if app.InterfaceAnimationsEnabled() {
+												progress := core.NewAnimatedValue(cx, 0)
+												run := cx.StartAnimation(
+													core.Timing(progress, 1, core.TimingConfig{
+														Duration: 360 * time.Millisecond,
+														Easing:   core.BezierEasing(core.Curve{X1: 0.22, Y1: 1, X2: 0.36, Y2: 1}),
+													}),
+													nil,
+												)
+												cx.Cleanup(func() {
+													if run != nil {
+														run.Stop()
+													}
+												})
+												btnStyle.Animated = &core.AnimatedStyle{
+													Opacity: core.Interpolate(progress, core.Interpolation{
+														Input:       []float64{0, 0.45, 1},
+														Output:      []float64{0, 1, 1},
+														Extrapolate: core.ExtrapolateClamp,
+													}),
+													Scale: core.Interpolate(progress, core.Interpolation{
+														Input:       []float64{0, 0.45, 1},
+														Output:      []float64{0.72, 1, 1},
+														Extrapolate: core.ExtrapolateClamp,
+													}),
+												}
+												iconStyle.Animated = &core.AnimatedStyle{
+													Opacity: core.Interpolate(progress, core.Interpolation{
+														Input:       []float64{0, 0.3, 0.65, 1},
+														Output:      []float64{0, 0, 1, 1},
+														Extrapolate: core.ExtrapolateClamp,
+													}),
+													TranslateX: core.Interpolate(progress, core.Interpolation{
+														Input:       []float64{0, 0.3, 1},
+														Output:      []float64{-20, -20, 0},
+														Extrapolate: core.ExtrapolateClamp,
+													}),
+													TranslateY: core.Interpolate(progress, core.Interpolation{
+														Input:       []float64{0, 0.3, 1},
+														Output:      []float64{20, 20, 0},
+														Extrapolate: core.ExtrapolateClamp,
+													}),
+													Scale: core.Interpolate(progress, core.Interpolation{
+														Input:       []float64{0, 0.3, 1},
+														Output:      []float64{0.6, 0.6, 1},
+														Extrapolate: core.ExtrapolateClamp,
+													}),
+												}
+											}
+
+											btn := base.Button{
+												Label:   "发送",
+												TestID:  "btn-send-message",
+												Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOff},
+												Style:   btnStyle,
+												StyleFunc: func() core.Style {
+													p := cx.Palette()
+													return core.Style{
+														Background:   p.Accent,
+														Hover:        &core.Style{Background: p.AccentHover},
+														Active:       &core.Style{Background: p.AccentPressed},
+														FocusVisible: ui.FocusRing(cx, 2),
+													}
+												},
+												OnPress: func(core.PressEvent) {
+													sendComposer()
+												},
+												Children: []core.Node{
+													core.View{
+														Style: iconStyle,
+														Children: []core.Node{
+															ui.IconOf(assets.SendFilled, 24, colors.OnAccent),
+														},
+													},
+												},
+											}
+											return ui.Tooltip{Text: "发送", Trigger: btn}
 										},
 									},
 								},
 							},
 						},
 					},
-
-					// Middle rich-text input
-					editorView,
-
-					// Right action icons: Format toggle, Emoji picker, Send button
-					ui.IconButton{
-						Icon:     lucide.ALargeSmall,
-						Label:    "富文本格式",
-						Variant:  ui.IconButtonGhost,
-						Selected: toolbarOpen.Get,
-						Size:     32,
-						TestID:   "btn-toggle-format",
-						OnPress: func() {
-							toolbarOpen.Set(!toolbarOpen.Get())
-							ref.Focus()
-						},
-					},
-					ui.IconButton{
-						Icon:     assets.EmojiCircleOutline,
-						Label:    "打开表情面板",
-						Variant:  ui.IconButtonGhost,
-						Selected: func() bool { return app.ShowInspector.Get() && app.RightPanelMode.Get() == "emoji" },
-						Size:     34,
-						TestID:   "btn-emoji-picker",
-						OnPress: func() {
-							if app.ShowInspector.Get() && app.RightPanelMode.Get() == "emoji" {
-								app.ShowInspector.Set(false)
-								return
-							}
-							app.RightPanelMode.Set("emoji")
-							app.ShowInspector.Set(true)
-						},
-					},
-					core.Dynamic(func(cx *core.Scope) core.Node {
-						if app.IsSendingMessage.Get() {
-							return core.View{
-								Style: core.Style{Width: core.Pt(34), Height: core.Pt(34), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
-								Children: []core.Node{
-									ui.Spinner{Label: "正在发送"},
-								},
-							}
-						}
-						ready := hasContent()
-						variant := ui.ButtonGhost
-						if ready {
-							variant = ui.ButtonPrimary
-						}
-						return ui.Button{
-							Icon:     lucide.SendHorizontal,
-							Label:    "发送",
-							Variant:  variant,
-							Size:     ui.SizeSmall,
-							Disabled: func() bool { return !ready },
-							Style:    core.Style{Width: core.Pt(34), Height: core.Pt(34), Padding: core.All(0), CornerRadius: 17},
-							TestID:   "btn-send-message",
-							OnPress:  sendComposer,
-						}
-					}),
 				},
 			},
+		},
+	}
+
+	return core.View{
+		OnFileDragEnter: func() { dragging.Set(true) },
+		OnFileDragLeave: func() { dragging.Set(false) },
+		OnFileDrop: func(uris []string) {
+			dragging.Set(false)
+			handleFileURIs(uris)
+		},
+		Style: core.Style{
+			Position:   core.Absolute,
+			Bottom:     core.Pt(12),
+			Left:       core.Pt(14),
+			Right:      core.Pt(14),
+			ZIndex:     3,
+			Direction:  core.Row,
+			AlignItems: core.AlignEnd,
+			Gap:        8,
+		},
+		Children: []core.Node{
+			attachPill,
+			inputPill,
 		},
 	}
 }
