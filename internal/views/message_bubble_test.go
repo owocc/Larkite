@@ -382,3 +382,48 @@ func TestMessageBubbleLinkPreview(t *testing.T) {
 		t.Fatalf("expected bubble width (%v) <= 80%% of container (336)", b.Size.Width)
 	}
 }
+
+func TestMessageBubbleSystemCentered(t *testing.T) {
+	base := time.Date(2026, 11, 27, 18, 58, 0, 0, time.Local)
+	var appState *state.AppState
+
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		appState = state.NewAppState(cx)
+		appState.Messages.Set([]models.MessageItem{
+			{
+				MessageID:  "sys1",
+				MsgType:    "system",
+				CreateTime: fmt.Sprintf("%d", base.UnixMilli()),
+				Sender:     &models.MessageSender{},
+				Body:       &models.MessageBody{Content: `{"template":"{from_user} started the group chat.","from_user":["刘鑫"],"to_chatters":[],"divider_text":{}}`},
+			},
+		})
+		return core.View{
+			Style: core.Style{Width: core.Pt(420), Height: core.Pt(200)},
+			Children: []core.Node{
+				core.Each(appState.Messages.Get, func(m models.MessageItem) string { return m.MessageID },
+					func(cx *core.Scope, item func() models.MessageItem, index func() int) core.Node {
+						return messageBubble(cx, appState, item, index, func() string { return "self" })
+					},
+				),
+			},
+		}
+	})
+
+	if !app.Exists("msg-system-sys1") {
+		t.Fatalf("expected centered system message view")
+	}
+	if app.Exists("msg-bubble-sys1") || app.Exists("msg-avatar-sys1") {
+		t.Fatalf("expected no chat bubble or avatar on system message")
+	}
+	txtNode := app.Find("msg-system-text-sys1")
+	if txtNode == nil || txtNode.Text != "刘鑫 started the group chat." {
+		t.Fatalf("unexpected system message text: %+v", txtNode)
+	}
+	pill := app.Find("msg-system-sys1").Bounds()
+	leftMargin := pill.Origin.X
+	rightMargin := 420 - (pill.Origin.X + pill.Size.Width)
+	if diff := leftMargin - rightMargin; diff < -2 || diff > 2 {
+		t.Fatalf("expected system message to be horizontally centered (left=%v, right=%v)", leftMargin, rightMargin)
+	}
+}

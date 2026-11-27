@@ -142,16 +142,42 @@ func (m MessageItem) ParseContent() string {
 	case "share_user":
 		return "[分享个人名片]"
 	case "system":
-		if tmpl, ok := raw["template"].(string); ok && tmpl != "" {
-			return "[系统消息] " + tmpl
-		}
-		return "[系统消息]"
+		return formatSystemMessage(raw)
 	}
 
 	if txt, ok := raw["text"].(string); ok && txt != "" {
 		return replaceMentions(txt, m.Mentions)
 	}
 	return fmt.Sprintf("[%s]", m.MsgType)
+}
+
+func formatSystemMessage(raw map[string]any) string {
+	tmpl, _ := raw["template"].(string)
+	if tmpl == "" {
+		if div, ok := raw["divider_text"].(map[string]any); ok {
+			if t, ok := div["text"].(string); ok && t != "" {
+				return t
+			}
+		}
+		return "系统消息"
+	}
+	out := strings.ReplaceAll(tmpl, "{from_user}", joinStringSlice(raw["from_user"]))
+	out = strings.ReplaceAll(out, "{to_chatters}", joinStringSlice(raw["to_chatters"]))
+	return strings.TrimSpace(out)
+}
+
+func joinStringSlice(v any) string {
+	arr, ok := v.([]any)
+	if !ok || len(arr) == 0 {
+		return ""
+	}
+	parts := make([]string, 0, len(arr))
+	for _, item := range arr {
+		if s, ok := item.(string); ok && strings.TrimSpace(s) != "" {
+			parts = append(parts, strings.TrimSpace(s))
+		}
+	}
+	return strings.Join(parts, "、")
 }
 
 func replaceMentions(text string, mentions []MessageMention) string {

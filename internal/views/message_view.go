@@ -877,6 +877,75 @@ func drawChatBubble(
 	}
 }
 
+func systemMessageRow(
+	cx *core.Scope,
+	app *state.AppState,
+	item func() models.MessageItem,
+) core.Node {
+	m := item()
+	pill := core.View{
+		TestID: "msg-system-" + m.MessageID,
+		Style: core.Style{
+			MaxWidth:     core.Pct(80),
+			Padding:      core.Symmetric(4, 12),
+			CornerRadius: 12,
+		},
+		StyleFunc: func() core.Style {
+			return core.Style{
+				Background: ui.Alpha(app.Theme.Muted(), 0.14),
+			}
+		},
+		Children: []core.Node{
+			core.Text{
+				TestID:   "msg-system-text-" + m.MessageID,
+				Content:  m.ParseContent(),
+				MaxLines: 3,
+				Style:    core.Style{FontSize: 12, LineHeight: 16, TextAlign: core.TextAlignCenter},
+				StyleFunc: func() core.Style {
+					return core.Style{Color: app.Theme.Muted()}
+				},
+			},
+		},
+	}
+
+	content := core.Show{
+		When: app.CopyRawMessageEnabled,
+		Then: func(cx *core.Scope) core.Node {
+			return ui.ContextMenu{
+				TestID:  "msg-context-menu-" + m.MessageID,
+				Trigger: pill,
+				Children: []core.Node{
+					ui.MenuItem{
+						TestID: "msg-menu-copy-raw-" + m.MessageID,
+						Text:   "复制原始内容",
+						Icon:   lucide.Braces,
+						OnSelect: func() {
+							if raw := item().RawJSON(); raw != "" {
+								cx.SetClipboard(raw)
+								app.Notify("已复制", "已复制原始消息内容到剪贴板", ui.ToastSuccess)
+							}
+						},
+					},
+				},
+			}
+		},
+		Else: func(cx *core.Scope) core.Node {
+			return pill
+		},
+	}
+
+	return core.View{
+		TestID: "msg-row-" + m.MessageID,
+		Style: core.Style{
+			Direction:      core.Row,
+			JustifyContent: core.JustifyCenter,
+			AlignItems:     core.AlignCenter,
+			Margin:         core.Symmetric(4, 0),
+		},
+		Children: []core.Node{content},
+	}
+}
+
 func messageBubble(
 	cx *core.Scope,
 	app *state.AppState,
@@ -885,6 +954,9 @@ func messageBubble(
 	currentUserID func() string,
 ) core.Node {
 	m := item()
+	if m.MsgType == "system" {
+		return systemMessageRow(cx, app, item)
+	}
 	senderID := ""
 	if m.Sender != nil {
 		senderID = m.Sender.ID
