@@ -34,3 +34,12 @@ var Search = loadSVG("search.svg")
 
 // MoreHFilled returns the custom horizontal more icon from assets/icons/more-h-filled.svg.
 var MoreHFilled = loadSVG("more-h-filled.svg")
+
+// MessagesFilled returns the custom filled messages icon from assets/icons/messages-filled.svg.
+var MessagesFilled = loadSVG("messages-filled.svg")
+
+// ContactFilled returns the custom filled contact icon from assets/icons/contact-filled.svg.
+var ContactFilled = loadSVG("contact-filled.svg")
+
+// GroupFilled returns the custom filled group icon from assets/icons/group-filled.svg.
+var GroupFilled = loadSVG("group-filled.svg")
