@@ -1,6 +1,9 @@
 package models
 
-import "testing"
+import (
+	"encoding/json"
+	"testing"
+)
 
 func TestMessageParseContent(t *testing.T) {
 	tests := []struct {
@@ -52,6 +55,14 @@ func TestMessageParseContent(t *testing.T) {
 			},
 			want: "周报\n已完成重构",
 		},
+		{
+			name: "post markdown with files",
+			msg: MessageItem{
+				MsgType: "post",
+				Body:    &MessageBody{Content: `{"content":[[{"tag":"md","text":"**加粗**内容"}]],"files":[{"key":"file_1","name":"spec.pdf"}]}`},
+			},
+			want: "**加粗**内容\n[文件] spec.pdf",
+		},
 	}
 
 	for _, tc := range tests {
@@ -82,5 +93,63 @@ func TestChatDisplayName(t *testing.T) {
 	u := searchItem.ToSearchedUser()
 	if u.Name != "张三" || u.P2PChatID != "oc_p2p_123" {
 		t.Fatalf("ToSearchedUser() = %+v", u)
+	}
+}
+
+func TestBuildPostContent(t *testing.T) {
+	got, err := BuildPostContent("**Hello**", []string{"img_123"}, []string{"file_456"})
+	if err != nil {
+		t.Fatalf("BuildPostContent failed: %v", err)
+	}
+	var parsed map[string]any
+	if err := json.Unmarshal([]byte(got), &parsed); err != nil {
+		t.Fatalf("unmarshal failed: %v", err)
+	}
+	zhCN, ok := parsed["zh_cn"].(map[string]any)
+	if !ok {
+		t.Fatalf("missing zh_cn: %s", got)
+	}
+	content, ok := zhCN["content"].([]any)
+	if !ok || len(content) != 2 {
+		t.Fatalf("expected 2 content rows, got %v", zhCN["content"])
+	}
+	files, ok := parsed["files"].([]any)
+	if !ok || len(files) != 1 {
+		t.Fatalf("expected 1 file entry, got %v", parsed["files"])
+	}
+}
+
+func TestParsePostContentAndMediaHelpers(t *testing.T) {
+	postMsg := MessageItem{
+		MsgType: "post",
+		Body: &MessageBody{
+			Content: `{"zh_cn":{"title":"发布公告","content":[[{"tag":"text","text":"重要","style":["bold"]},{"tag":"a","text":"文档","href":"https://feishu.cn"}],[{"tag":"img","image_key":"img_abc"}],[{"tag":"code_block","language":"go","text":"fmt.Println(1)"}]]},"files":[{"file_key":"file_xyz","file_name":"notes.pdf"}]}`,
+		},
+	}
+	parsed := postMsg.ParsePostContent()
+	if parsed == nil || parsed.Title != "发布公告" {
+		t.Fatalf("unexpected parsed post: %+v", parsed)
+	}
+	if len(parsed.Rows) != 3 {
+		t.Fatalf("expected 3 rows, got %d", len(parsed.Rows))
+	}
+	if parsed.Rows[0][0].Tag != "text" || len(parsed.Rows[0][0].Styles) != 1 || parsed.Rows[0][0].Styles[0] != "bold" {
+		t.Fatalf("unexpected styled text elem: %+v", parsed.Rows[0][0])
+	}
+	if parsed.Rows[1][0].Tag != "img" || parsed.Rows[1][0].ImageKey != "img_abc" {
+		t.Fatalf("unexpected img elem: %+v", parsed.Rows[1][0])
+	}
+	if len(parsed.Files) != 1 || parsed.Files[0].FileKey != "file_xyz" || parsed.Files[0].FileName != "notes.pdf" {
+		t.Fatalf("unexpected files: %+v", parsed.Files)
+	}
+
+	imgMsg := MessageItem{MsgType: "image", Body: &MessageBody{Content: `{"image_key":"img_only"}`}}
+	if got := imgMsg.ImageKey(); got != "img_only" {
+		t.Fatalf("ImageKey() = %q, want img_only", got)
+	}
+
+	fileMsg := MessageItem{MsgType: "file", Body: &MessageBody{Content: `{"file_key":"file_only","file_name":"report.xlsx"}`}}
+	if fk, fn := fileMsg.FileInfo(); fk != "file_only" || fn != "report.xlsx" {
+		t.Fatalf("FileInfo() = (%q, %q), want (file_only, report.xlsx)", fk, fn)
 	}
 }

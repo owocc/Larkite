@@ -9,8 +9,10 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"mime/multipart"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -560,18 +562,17 @@ func (c *FeishuClient) FetchChatMessages(ctx context.Context, token, chatID, sor
 	return resp.Data, nil
 }
 
-// SendTextMessage sends a text message to a chat_id or open_id.
-func (c *FeishuClient) SendTextMessage(ctx context.Context, token, receiveIDType, receiveID, text string) (*models.MessageItem, error) {
+// SendMessage sends a message of arbitrary msg_type (text, post, image, file, etc.) to a chat_id or open_id.
+func (c *FeishuClient) SendMessage(ctx context.Context, token, receiveIDType, receiveID, msgType, contentJSON string) (*models.MessageItem, error) {
 	u, _ := url.Parse(c.baseURL + "/open-apis/im/v1/messages")
 	q := u.Query()
 	q.Set("receive_id_type", receiveIDType)
 	u.RawQuery = q.Encode()
 
-	contentBytes, _ := json.Marshal(map[string]string{"text": text})
 	payload := map[string]string{
 		"receive_id": receiveID,
-		"msg_type":   "text",
-		"content":    string(contentBytes),
+		"msg_type":   msgType,
+		"content":    contentJSON,
 	}
 
 	var resp models.SingleMessageResponse
@@ -587,13 +588,18 @@ func (c *FeishuClient) SendTextMessage(ctx context.Context, token, receiveIDType
 	return resp.Data, nil
 }
 
-// ReplyTextMessage replies to an existing message.
-func (c *FeishuClient) ReplyTextMessage(ctx context.Context, token, messageID, text string) (*models.MessageItem, error) {
-	endpoint := c.baseURL + "/open-apis/im/v1/messages/" + url.PathEscape(messageID) + "/reply"
+// SendTextMessage sends a text message to a chat_id or open_id.
+func (c *FeishuClient) SendTextMessage(ctx context.Context, token, receiveIDType, receiveID, text string) (*models.MessageItem, error) {
 	contentBytes, _ := json.Marshal(map[string]string{"text": text})
+	return c.SendMessage(ctx, token, receiveIDType, receiveID, "text", string(contentBytes))
+}
+
+// ReplyMessage replies to an existing message with arbitrary msg_type and content JSON.
+func (c *FeishuClient) ReplyMessage(ctx context.Context, token, messageID, msgType, contentJSON string) (*models.MessageItem, error) {
+	endpoint := c.baseURL + "/open-apis/im/v1/messages/" + url.PathEscape(messageID) + "/reply"
 	payload := map[string]string{
-		"msg_type": "text",
-		"content":  string(contentBytes),
+		"msg_type": msgType,
+		"content":  contentJSON,
 	}
 
 	var resp models.SingleMessageResponse
@@ -607,6 +613,179 @@ func (c *FeishuClient) ReplyTextMessage(ctx context.Context, token, messageID, t
 		return nil, errors.New("服务器未返回回复结果")
 	}
 	return resp.Data, nil
+}
+
+// ReplyTextMessage replies to an existing message with plain text.
+func (c *FeishuClient) ReplyTextMessage(ctx context.Context, token, messageID, text string) (*models.MessageItem, error) {
+	contentBytes, _ := json.Marshal(map[string]string{"text": text})
+	return c.ReplyMessage(ctx, token, messageID, "text", string(contentBytes))
+}
+
+// DetectIMFileType maps a filename extension to the Feishu IM file_type parameter.
+func DetectIMFileType(fileName string) string {
+	switch strings.ToLower(filepath.Ext(fileName)) {
+	case ".opus", ".ogg":
+		return "opus"
+	case ".mp4", ".mov", ".avi", ".mkv", ".webm":
+		return "mp4"
+	case ".pdf":
+		return "pdf"
+	case ".doc", ".docx":
+		return "doc"
+	case ".xls", ".xlsx", ".csv":
+		return "xls"
+	case ".ppt", ".pptx":
+		return "ppt"
+	default:
+		return "stream"
+	}
+}
+
+// UploadImage uploads an image to Feishu IM (/open-apis/im/v1/images) and returns its image_key.
+func (c *FeishuClient) UploadImage(ctx context.Context, token, fileName string, data []byte) (string, error) {
+	if fileName == "" {
+		fileName = "image.png"
+	}
+	dataMap, err := c.doMultipartUpload(ctx, c.baseURL+"/open-apis/im/v1/images", token,
+		map[string]string{"image_type": "message"}, "image", fileName, data)
+	if err != nil {
+		return "", err
+	}
+	key, _ := dataMap["image_key"].(string)
+	if key == "" {
+		return "", errors.New("上传图片成功但未返回 image_key")
+	}
+	return key, nil
+}
+
+// UploadFile uploads a file to Feishu IM (/open-apis/im/v1/files) and returns its file_key.
+func (c *FeishuClient) UploadFile(ctx context.Context, token, fileName, fileType string, data []byte) (string, error) {
+	if fileName == "" {
+		fileName = "file.bin"
+	}
+	if fileType == "" {
+		fileType = DetectIMFileType(fileName)
+	}
+	dataMap, err := c.doMultipartUpload(ctx, c.baseURL+"/open-apis/im/v1/files", token,
+		map[string]string{"file_type": fileType, "file_name": fileName}, "file", fileName, data)
+	if err != nil {
+		return "", err
+	}
+	key, _ := dataMap["file_key"].(string)
+	if key == "" {
+		return "", errors.New("上传文件成功但未返回 file_key")
+	}
+	return key, nil
+}
+
+// DownloadMessageResource downloads an image or file attached to a message via
+// GET /open-apis/im/v1/messages/:message_id/resources/:file_key?type={image|file}.
+func (c *FeishuClient) DownloadMessageResource(ctx context.Context, token, messageID, fileKey, resourceType string) ([]byte, string, error) {
+	if messageID == "" || fileKey == "" {
+		return nil, "", errors.New("缺少 message_id 或 file_key")
+	}
+	if resourceType == "" {
+		resourceType = "file"
+	}
+	u, _ := url.Parse(c.baseURL + "/open-apis/im/v1/messages/" + url.PathEscape(messageID) + "/resources/" + url.PathEscape(fileKey))
+	q := u.Query()
+	q.Set("type", resourceType)
+	u.RawQuery = q.Encode()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		return nil, "", err
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+
+	resp, err := c.do(req)
+	if err != nil {
+		return nil, "", err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode == http.StatusUnauthorized {
+		return nil, "", ErrUnauthorized
+	}
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, "", err
+	}
+	ct := resp.Header.Get("Content-Type")
+	if resp.StatusCode >= 400 {
+		var apiErr struct {
+			Code int    `json:"code"`
+			Msg  string `json:"msg"`
+		}
+		if json.Unmarshal(raw, &apiErr) == nil && apiErr.Code != 0 {
+			return nil, ct, &APIError{Code: apiErr.Code, Msg: apiErr.Msg}
+		}
+		return nil, ct, fmt.Errorf("下载资源失败 (%d)", resp.StatusCode)
+	}
+	return raw, ct, nil
+}
+
+func (c *FeishuClient) doMultipartUpload(
+	ctx context.Context,
+	endpoint, token string,
+	fields map[string]string,
+	fileField, fileName string,
+	data []byte,
+) (map[string]any, error) {
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	for k, v := range fields {
+		if err := mw.WriteField(k, v); err != nil {
+			return nil, err
+		}
+	}
+	part, err := mw.CreateFormFile(fileField, filepath.Base(fileName))
+	if err != nil {
+		return nil, err
+	}
+	if _, err := part.Write(data); err != nil {
+		return nil, err
+	}
+	if err := mw.Close(); err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, &body)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+
+	resp, err := c.do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode == http.StatusUnauthorized {
+		return nil, ErrUnauthorized
+	}
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+	var out struct {
+		Code int            `json:"code"`
+		Msg  string         `json:"msg"`
+		Data map[string]any `json:"data"`
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, err
+	}
+	if out.Code != 0 {
+		return nil, &APIError{Code: out.Code, Msg: out.Msg}
+	}
+	return out.Data, nil
 }
 
 // RecallMessage recalls a sent message.

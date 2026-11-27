@@ -19,11 +19,11 @@ import (
 // MainView renders the primary master-detail Larkite workspace using ui.SidebarShell.
 func MainView(cx *core.Scope, app *state.AppState) core.Node {
 	colors := ui.ColorsOf(cx)
-	composerText := core.NewSignal(cx, "")
 	addChatInput := core.NewSignal(cx, "")
 	addChatError := core.NewSignal(cx, "")
 	isOpeningChat := core.NewSignal(cx, false)
 	menuOpen := core.NewSignal(cx, false)
+	var insertEmoji func(string)
 
 	currentUserName := func() string {
 		if sess := app.Session.Get(); sess != nil && sess.User != nil {
@@ -44,18 +44,6 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 		return ""
 	}
 
-	sendComposer := func() {
-		txt := composerText.Get()
-		if txt == "" {
-			return
-		}
-		app.SendTextMessage(txt, func(err error) {
-			if err == nil {
-				composerText.Set("")
-			}
-		})
-	}
-
 	return core.View{
 		Style: core.Style{FlexGrow: 1, FlexShrink: 1},
 		Children: []core.Node{
@@ -63,9 +51,20 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 				DefaultWidth:      290,
 				MinWidth:          240,
 				MaxWidth:          400,
-				RightOpen:         app.ShowInspector.Get,
-				OnRightOpenChange: app.ShowInspector.Set,
-				RightToggleLabel:  "群组详情",
+				RightOpen: app.ShowInspector.Get,
+				OnRightOpenChange: func(open bool) {
+					if !open && app.RightPanelMode.Get() == "emoji" {
+						// Clicking "群组详情" while Emoji is open switches to details instead of closing.
+						app.RightPanelMode.Set("inspector")
+						app.ShowInspector.Set(true)
+						return
+					}
+					if open {
+						app.RightPanelMode.Set("inspector")
+					}
+					app.ShowInspector.Set(open)
+				},
+				RightToggleLabel: "群组详情",
 				RightDefaultWidth: 300,
 				RightMinWidth:     240,
 				RightMaxWidth:     420,
@@ -98,11 +97,11 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 										TestID:  "btn-sidebar-menu",
 										OnPress: func() { menuOpen.Set(!menuOpen.Get()) },
 									},
-									ui.Input{
+									searchInput{
 										Value:       app.SearchQuery.Get,
 										OnChange:    app.SearchQuery.Set,
 										Placeholder: "搜索群名称、描述或 Chat ID...",
-										Role:        core.RoleSearchField,
+										TestID:      "sidebar-search-input",
 										Style:       core.Style{FlexGrow: 1, FlexShrink: 1},
 									},
 								},
@@ -271,15 +270,32 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 							}
 						},
 						Else: func(cx *core.Scope) core.Node {
-							return chatDetailContent(cx, app, composerText, sendComposer, currentUserID)
+							return chatDetailContent(cx, app, currentUserID, func(fn func(string)) { insertEmoji = fn })
 						},
 					},
 				},
 				RightHeader: []core.Node{
-					core.Text{Content: "会话详情", Style: core.Style{FontSize: 14, FontWeight: core.FontWeightSemibold}},
+					core.Text{
+						ContentFunc: func() string {
+							if app.RightPanelMode.Get() == "emoji" {
+								return "表情"
+							}
+							return "会话详情"
+						},
+						Style: core.Style{FontSize: 14, FontWeight: core.FontWeightSemibold},
+					},
 				},
 				Right: []core.Node{
-					inspectorPanel(cx, app, currentUserName, currentUserID),
+					core.Dynamic(func(cx *core.Scope) core.Node {
+						if app.RightPanelMode.Get() == "emoji" {
+							return telegramEmojiPanel(cx, func(glyph string) {
+								if insertEmoji != nil {
+									insertEmoji(glyph)
+								}
+							})
+						}
+						return inspectorPanel(cx, app, currentUserName, currentUserID)
+					}),
 				},
 			},
 
@@ -633,9 +649,8 @@ func chatRow(
 func chatDetailContent(
 	cx *core.Scope,
 	app *state.AppState,
-	composerText *core.Signal[string],
-	sendComposer func(),
 	currentUserID func() string,
+	setEmojiInserter func(func(string)),
 ) core.Node {
 	colors := ui.ColorsOf(cx)
 	var msgScrollRef core.Ref
@@ -664,7 +679,7 @@ func chatDetailContent(
 	})
 
 	return core.View{
-		Style: core.Style{FlexGrow: 1, FlexShrink: 1},
+		Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
 		Children: []core.Node{
 			// Messages Area
 			core.Show{
@@ -721,63 +736,8 @@ func chatDetailContent(
 				},
 			},
 
-			// Reply indicator
-			core.Show{
-				When: func() bool { return app.ReplyingTo.Get() != nil },
-				Then: func(cx *core.Scope) core.Node {
-					return core.View{
-						Style: core.Style{
-							Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifySpaceBetween,
-							Padding: core.Symmetric(6, 14), Background: colors.Inset(),
-							Borders: core.Edges{Top: 1}, BorderColor: colors.Line(),
-						},
-						Children: []core.Node{
-							core.Text{
-								ContentFunc: func() string {
-									if r := app.ReplyingTo.Get(); r != nil {
-										return "正在回复: " + r.ParseContent()
-									}
-									return ""
-								},
-								MaxLines: 1,
-								Style:    core.Style{FontSize: 12, Color: colors.Muted(), FlexShrink: 1},
-							},
-							ui.Button{
-								Text:    "取消",
-								Variant: ui.ButtonGhost,
-								Size:    ui.SizeSmall,
-								OnPress: func() { app.ReplyingTo.Set(nil) },
-							},
-						},
-					}
-				},
-			},
-
-			// Composer Bar
-			core.View{
-				Style: core.Style{
-					Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8,
-					Padding: core.Symmetric(10, 14), Borders: core.Edges{Top: 1}, BorderColor: colors.Line(),
-					Background: colors.Surface(),
-				},
-				Children: []core.Node{
-					ui.Input{
-						Value:       composerText.Get,
-						OnChange:    composerText.Set,
-						OnSubmit:    func(string) { sendComposer() },
-						Placeholder: "输入消息，按 Enter 发送...",
-						Style:       core.Style{FlexGrow: 1, FlexShrink: 1},
-						TestID:      "message-composer-input",
-					},
-					ui.Button{
-						Text:      "发送",
-						Variant:   ui.ButtonPrimary,
-						Busy:      app.IsSendingMessage.Get,
-						OnPress:   sendComposer,
-						TestID:    "btn-send-message",
-					},
-				},
-			},
+			// Telegram-style Rich Composer Bar
+			telegramComposer(cx, app, setEmojiInserter),
 		},
 	}
 }
@@ -820,11 +780,7 @@ func messageBubble(cx *core.Scope, app *state.AppState, item func() models.Messa
 					BorderColor: colors.Border(), BorderWidth: borderWidth,
 				},
 				Children: []core.Node{
-					core.Text{
-						ContentFunc: func() string { return item().ParseContent() },
-						Selectable:  core.SelectableOn,
-						Style:       core.Style{FontSize: 13, Color: textCol},
-					},
+					messageBubbleContent(cx, app, item, isSelf, textCol),
 				},
 			},
 			core.Show{

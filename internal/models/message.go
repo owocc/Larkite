@@ -153,11 +153,12 @@ func replaceMentions(text string, mentions []MessageMention) string {
 }
 
 func extractPostText(raw map[string]any, mentions []MessageMention) string {
+	postObj := unwrapPostLocale(raw)
 	var parts []string
-	if title, ok := raw["title"].(string); ok && title != "" {
+	if title, ok := postObj["title"].(string); ok && title != "" {
 		parts = append(parts, title)
 	}
-	if contentArr, ok := raw["content"].([]any); ok {
+	if contentArr, ok := postObj["content"].([]any); ok {
 		for _, lineAny := range contentArr {
 			line, ok := lineAny.([]any)
 			if !ok {
@@ -171,7 +172,7 @@ func extractPostText(raw map[string]any, mentions []MessageMention) string {
 				}
 				tag, _ := elem["tag"].(string)
 				switch tag {
-				case "text":
+				case "text", "md":
 					if t, ok := elem["text"].(string); ok {
 						lineStr.WriteString(t)
 					}
@@ -187,6 +188,14 @@ func extractPostText(raw map[string]any, mentions []MessageMention) string {
 					}
 				case "img":
 					lineStr.WriteString("[图片]")
+				case "media":
+					lineStr.WriteString("[视频]")
+				case "code_block":
+					lang, _ := elem["language"].(string)
+					code, _ := elem["text"].(string)
+					lineStr.WriteString("\n```" + lang + "\n" + code + "\n```")
+				case "hr":
+					lineStr.WriteString("---")
 				}
 			}
 			if s := strings.TrimSpace(lineStr.String()); s != "" {
@@ -194,8 +203,236 @@ func extractPostText(raw map[string]any, mentions []MessageMention) string {
 			}
 		}
 	}
+	if filesArr, ok := raw["files"].([]any); ok && len(filesArr) > 0 {
+		for _, fAny := range filesArr {
+			if fMap, ok := fAny.(map[string]any); ok {
+				name, _ := fMap["file_name"].(string)
+				if name == "" {
+					name, _ = fMap["name"].(string)
+				}
+				if name != "" {
+					parts = append(parts, "[文件] "+name)
+				} else {
+					parts = append(parts, "[文件]")
+				}
+			}
+		}
+	}
 	if len(parts) == 0 {
 		return "[富文本消息]"
 	}
 	return replaceMentions(strings.Join(parts, "\n"), mentions)
+}
+
+func unwrapPostLocale(raw map[string]any) map[string]any {
+	if _, hasContent := raw["content"]; hasContent {
+		return raw
+	}
+	if _, hasTitle := raw["title"]; hasTitle {
+		return raw
+	}
+	for _, loc := range []string{"zh_cn", "en_us", "ja_jp"} {
+		if sub, ok := raw[loc].(map[string]any); ok {
+			return sub
+		}
+	}
+	for _, v := range raw {
+		if sub, ok := v.(map[string]any); ok {
+			if _, hasContent := sub["content"]; hasContent {
+				return sub
+			}
+		}
+	}
+	return raw
+}
+
+// PostAttachment represents a file/folder entry in a post message's attachment zone.
+type PostAttachment struct {
+	FileKey  string
+	FileName string
+	IsFolder bool
+}
+
+// PostElement represents a single element inside a Feishu post rich-text row.
+type PostElement struct {
+	Tag       string
+	Text      string
+	Href      string
+	UserID    string
+	UserName  string
+	ImageKey  string
+	FileKey   string
+	Language  string
+	EmojiType string
+	Styles    []string
+}
+
+// ParsedPost holds the structured representation of a Feishu post message.
+type ParsedPost struct {
+	Title string
+	Rows  [][]PostElement
+	Files []PostAttachment
+}
+
+// ImageKey extracts the image_key for an image message.
+func (m MessageItem) ImageKey() string {
+	if m.Body == nil || m.Body.Content == "" {
+		return ""
+	}
+	var raw map[string]any
+	if json.Unmarshal([]byte(m.Body.Content), &raw) != nil {
+		return ""
+	}
+	key, _ := raw["image_key"].(string)
+	return key
+}
+
+// FileInfo extracts (fileKey, fileName) for a file/media/audio message.
+func (m MessageItem) FileInfo() (string, string) {
+	if m.Body == nil || m.Body.Content == "" {
+		return "", ""
+	}
+	var raw map[string]any
+	if json.Unmarshal([]byte(m.Body.Content), &raw) != nil {
+		return "", ""
+	}
+	key, _ := raw["file_key"].(string)
+	name, _ := raw["file_name"].(string)
+	if name == "" {
+		name, _ = raw["name"].(string)
+	}
+	return key, name
+}
+
+// ParsePostContent parses a Feishu "post" message body into structured rows and attachments.
+func (m MessageItem) ParsePostContent() *ParsedPost {
+	if m.Body == nil || m.Body.Content == "" {
+		return nil
+	}
+	var raw map[string]any
+	if json.Unmarshal([]byte(m.Body.Content), &raw) != nil {
+		return nil
+	}
+	postObj := unwrapPostLocale(raw)
+	out := &ParsedPost{}
+	if title, ok := postObj["title"].(string); ok {
+		out.Title = replaceMentions(title, m.Mentions)
+	}
+	if contentArr, ok := postObj["content"].([]any); ok {
+		for _, lineAny := range contentArr {
+			line, ok := lineAny.([]any)
+			if !ok {
+				continue
+			}
+			var row []PostElement
+			for _, elemAny := range line {
+				elem, ok := elemAny.(map[string]any)
+				if !ok {
+					continue
+				}
+				tag, _ := elem["tag"].(string)
+				pe := PostElement{Tag: tag}
+				pe.Text, _ = elem["text"].(string)
+				pe.Text = replaceMentions(pe.Text, m.Mentions)
+				pe.Href, _ = elem["href"].(string)
+				pe.UserID, _ = elem["user_id"].(string)
+				pe.UserName, _ = elem["user_name"].(string)
+				if pe.UserName == "" && pe.UserID != "" {
+					for _, mention := range m.Mentions {
+						if mention.ID == pe.UserID || mention.Key == pe.UserID {
+							pe.UserName = mention.Name
+							break
+						}
+					}
+				}
+				pe.ImageKey, _ = elem["image_key"].(string)
+				pe.FileKey, _ = elem["file_key"].(string)
+				pe.Language, _ = elem["language"].(string)
+				pe.EmojiType, _ = elem["emoji_type"].(string)
+				if stylesRaw, ok := elem["style"].([]any); ok {
+					for _, s := range stylesRaw {
+						if str, ok := s.(string); ok && str != "" {
+							pe.Styles = append(pe.Styles, str)
+						}
+					}
+				}
+				row = append(row, pe)
+			}
+			if len(row) > 0 {
+				out.Rows = append(out.Rows, row)
+			}
+		}
+	}
+	if filesArr, ok := raw["files"].([]any); ok {
+		for _, fAny := range filesArr {
+			if fMap, ok := fAny.(map[string]any); ok {
+				fk, _ := fMap["file_key"].(string)
+				if fk == "" {
+					fk, _ = fMap["key"].(string)
+				}
+				fn, _ := fMap["file_name"].(string)
+				if fn == "" {
+					fn, _ = fMap["name"].(string)
+				}
+				isFolder, _ := fMap["is_folder"].(bool)
+				if fk != "" {
+					out.Files = append(out.Files, PostAttachment{
+						FileKey:  fk,
+						FileName: fn,
+						IsFolder: isFolder,
+					})
+				}
+			}
+		}
+	}
+	return out
+}
+
+// BuildPostContent builds a Feishu IM "post" (rich text / mixed message) JSON payload
+// combining optional markdown text, inline image keys, and attachment file keys.
+func BuildPostContent(markdown string, imageKeys []string, fileKeys []string) (string, error) {
+	var rows [][]map[string]any
+	if trimmed := strings.TrimSpace(markdown); trimmed != "" {
+		rows = append(rows, []map[string]any{
+			{"tag": "md", "text": trimmed},
+		})
+	}
+	return BuildPostContentFromRows(rows, imageKeys, fileKeys)
+}
+
+// BuildPostContentFromRows builds a Feishu IM "post" JSON payload from native
+// Feishu post content rows, optional inline image keys, and attachment file keys.
+func BuildPostContentFromRows(rows [][]map[string]any, imageKeys []string, fileKeys []string) (string, error) {
+	outRows := make([][]map[string]any, 0, len(rows)+len(imageKeys))
+	outRows = append(outRows, rows...)
+	for _, imgKey := range imageKeys {
+		if imgKey == "" {
+			continue
+		}
+		outRows = append(outRows, []map[string]any{
+			{"tag": "img", "image_key": imgKey},
+		})
+	}
+
+	payload := map[string]any{
+		"zh_cn": map[string]any{
+			"content": outRows,
+		},
+	}
+	if len(fileKeys) > 0 {
+		files := make([]map[string]any, 0, len(fileKeys))
+		for _, fk := range fileKeys {
+			if fk != "" {
+				files = append(files, map[string]any{"key": fk})
+			}
+		}
+		if len(files) > 0 {
+			payload["files"] = files
+		}
+	}
+	b, err := json.Marshal(payload)
+	if err != nil {
+		return "", err
+	}
+	return string(b), nil
 }

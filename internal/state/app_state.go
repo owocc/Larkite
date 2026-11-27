@@ -2,10 +2,12 @@ package state
 
 import (
 	"context"
+	"encoding/json"
 	"log"
 	"net/url"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/larkite/larkite/internal/models"
@@ -39,6 +41,7 @@ type AppState struct {
 	ShowSettings      *core.Signal[bool]
 	ShowDebug         *core.Signal[bool]
 	ShowInspector     *core.Signal[bool]
+	RightPanelMode    *core.Signal[string]
 	ShowAddChatDialog *core.Signal[bool]
 	SidebarOpen       *core.Signal[bool]
 
@@ -69,6 +72,13 @@ type AppState struct {
 	MemberNameIndex  *core.Signal[map[string]string]
 	SearchedUsers    *core.Signal[[]models.SearchedUser]
 	IsSearchingUsers *core.Signal[bool]
+
+	// Message resource cache (images / files)
+	ResourceRev     *core.Signal[int]
+	resourceMu      sync.RWMutex
+	resourceCache   map[string][]byte
+	resourceLoading map[string]bool
+	resourceErr     map[string]string
 
 	oauthCancel context.CancelFunc
 }
@@ -116,6 +126,7 @@ func NewAppState(cx *core.Scope) *AppState {
 		ShowSettings:         core.NewSignal(cx, false),
 		ShowDebug:            core.NewSignal(cx, false),
 		ShowInspector:        core.NewSignal(cx, false),
+		RightPanelMode:       core.NewSignal(cx, "inspector"),
 		ShowAddChatDialog:    core.NewSignal(cx, false),
 		SidebarOpen:          core.NewSignal(cx, true),
 		Chats:                core.NewSignalFunc(cx, []models.ChatItem(nil), nil),
@@ -140,6 +151,10 @@ func NewAppState(cx *core.Scope) *AppState {
 		MemberNameIndex:      core.NewSignalFunc(cx, map[string]string{}, nil),
 		SearchedUsers:        core.NewSignalFunc(cx, []models.SearchedUser(nil), nil),
 		IsSearchingUsers:     core.NewSignal(cx, false),
+		ResourceRev:          core.NewSignal(cx, 0),
+		resourceCache:        make(map[string][]byte),
+		resourceLoading:      make(map[string]bool),
+		resourceErr:          make(map[string]string),
 	}
 
 	s.ApplyTheme(themeMode)
@@ -1084,33 +1099,114 @@ func (s *AppState) LoadChatMembers(chatID string) {
 	}()
 }
 
+// PendingAttachment represents an image or file queued in the chat composer.
+type PendingAttachment struct {
+	ID      string
+	Name    string
+	MIME    string
+	Size    int64
+	Data    []byte
+	IsImage bool
+}
+
 // SendTextMessage sends or replies to a text message in the selected chat.
 func (s *AppState) SendTextMessage(text string, onDone func(error)) {
-	clean := strings.TrimSpace(text)
+	s.SendComposerMessage(text, nil, false, nil, onDone)
+}
+
+// SendComposerMessage sends a plain text, native Feishu rich text (post),
+// single image/file, or mixed text+media message (post) to the selected chat.
+func (s *AppState) SendComposerMessage(
+	plainText string,
+	postRows [][]map[string]any,
+	isRich bool,
+	attachments []PendingAttachment,
+	onDone func(error),
+) {
+	cleanText := strings.TrimSpace(plainText)
 	chat := s.SelectedChat.Get()
 	sess := s.Session.Get()
-	if clean == "" || chat == nil || sess == nil {
+	if (cleanText == "" && len(postRows) == 0 && len(attachments) == 0) || chat == nil || sess == nil {
 		return
 	}
 
 	replyTarget := s.ReplyingTo.Get()
 	token := sess.AccessToken
+	receiveType := "chat_id"
+	if chat.IsP2P() && !strings.HasPrefix(chat.ChatID, "oc_") {
+		receiveType = "open_id"
+	}
+	chatID := chat.ChatID
+	atts := append([]PendingAttachment(nil), attachments...)
 	s.IsSendingMessage.Set(true)
 
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cancel()
 
-		var sent *models.MessageItem
+		var msgType, contentJSON string
 		var err error
-		if replyTarget != nil {
-			sent, err = s.Client.ReplyTextMessage(ctx, token, replyTarget.MessageID, clean)
-		} else {
-			receiveType := "chat_id"
-			if chat.IsP2P() && !strings.HasPrefix(chat.ChatID, "oc_") {
-				receiveType = "open_id"
+
+		switch {
+		case len(atts) == 1 && cleanText == "" && len(postRows) == 0:
+			att := atts[0]
+			if att.IsImage {
+				var imgKey string
+				imgKey, err = s.Client.UploadImage(ctx, token, att.Name, att.Data)
+				if err == nil {
+					b, _ := json.Marshal(map[string]string{"image_key": imgKey})
+					msgType, contentJSON = "image", string(b)
+				}
+			} else {
+				var fileKey string
+				fileKey, err = s.Client.UploadFile(ctx, token, att.Name, "", att.Data)
+				if err == nil {
+					b, _ := json.Marshal(map[string]string{"file_key": fileKey})
+					msgType, contentJSON = "file", string(b)
+				}
 			}
-			sent, err = s.Client.SendTextMessage(ctx, token, receiveType, chat.ChatID, clean)
+
+		case !isRich && len(atts) == 0:
+			b, _ := json.Marshal(map[string]string{"text": cleanText})
+			msgType, contentJSON = "text", string(b)
+
+		default:
+			var imageKeys []string
+			var fileKeys []string
+			for _, att := range atts {
+				if att.IsImage {
+					var imgKey string
+					imgKey, err = s.Client.UploadImage(ctx, token, att.Name, att.Data)
+					if err != nil {
+						break
+					}
+					imageKeys = append(imageKeys, imgKey)
+				} else {
+					var fileKey string
+					fileKey, err = s.Client.UploadFile(ctx, token, att.Name, "", att.Data)
+					if err != nil {
+						break
+					}
+					fileKeys = append(fileKeys, fileKey)
+				}
+			}
+			if err == nil {
+				rows := postRows
+				if len(rows) == 0 && cleanText != "" {
+					rows = [][]map[string]any{{{"tag": "text", "text": cleanText}}}
+				}
+				msgType = "post"
+				contentJSON, err = models.BuildPostContentFromRows(rows, imageKeys, fileKeys)
+			}
+		}
+
+		var sent *models.MessageItem
+		if err == nil {
+			if replyTarget != nil {
+				sent, err = s.Client.ReplyMessage(ctx, token, replyTarget.MessageID, msgType, contentJSON)
+			} else {
+				sent, err = s.Client.SendMessage(ctx, token, receiveType, chatID, msgType, contentJSON)
+			}
 		}
 
 		s.RootScope.Post(func() {
@@ -1129,6 +1225,93 @@ func (s *AppState) SendTextMessage(text string, onDone func(error)) {
 			}
 			if onDone != nil {
 				onDone(nil)
+			}
+		})
+	}()
+}
+
+// GetCachedResource returns cached bytes, error string, and loading state for a message resource.
+func (s *AppState) GetCachedResource(messageID, fileKey string) (data []byte, errMsg string, loading bool) {
+	if messageID == "" || fileKey == "" {
+		return nil, "", false
+	}
+	k := messageID + ":" + fileKey
+	s.resourceMu.RLock()
+	defer s.resourceMu.RUnlock()
+	return s.resourceCache[k], s.resourceErr[k], s.resourceLoading[k]
+}
+
+// LoadMessageResource asynchronously fetches an image or file resource and caches it in memory.
+func (s *AppState) LoadMessageResource(messageID, fileKey, resourceType string) {
+	if messageID == "" || fileKey == "" {
+		return
+	}
+	sess := s.Session.Get()
+	if sess == nil || sess.AccessToken == "" {
+		return
+	}
+	k := messageID + ":" + fileKey
+	s.resourceMu.Lock()
+	if _, ok := s.resourceCache[k]; ok || s.resourceLoading[k] {
+		s.resourceMu.Unlock()
+		return
+	}
+	delete(s.resourceErr, k)
+	s.resourceLoading[k] = true
+	s.resourceMu.Unlock()
+
+	token := sess.AccessToken
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+		defer cancel()
+		data, _, err := s.Client.DownloadMessageResource(ctx, token, messageID, fileKey, resourceType)
+		s.resourceMu.Lock()
+		delete(s.resourceLoading, k)
+		if err != nil {
+			s.resourceErr[k] = err.Error()
+		} else {
+			s.resourceCache[k] = data
+		}
+		s.resourceMu.Unlock()
+		s.RootScope.Post(func() {
+			s.ResourceRev.Update(func(n int) int { return n + 1 })
+		})
+	}()
+}
+
+// FetchMessageResource downloads (or returns cached) bytes for a message resource and invokes onDone on the UI thread.
+func (s *AppState) FetchMessageResource(messageID, fileKey, resourceType string, onDone func([]byte, error)) {
+	if data, _, _ := s.GetCachedResource(messageID, fileKey); len(data) > 0 {
+		if onDone != nil {
+			onDone(data, nil)
+		}
+		return
+	}
+	sess := s.Session.Get()
+	if sess == nil || sess.AccessToken == "" {
+		if onDone != nil {
+			onDone(nil, services.ErrUnauthorized)
+		}
+		return
+	}
+	token := sess.AccessToken
+	k := messageID + ":" + fileKey
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		defer cancel()
+		data, _, err := s.Client.DownloadMessageResource(ctx, token, messageID, fileKey, resourceType)
+		if err == nil && len(data) > 0 {
+			s.resourceMu.Lock()
+			s.resourceCache[k] = data
+			delete(s.resourceErr, k)
+			s.resourceMu.Unlock()
+		}
+		s.RootScope.Post(func() {
+			if err == nil {
+				s.ResourceRev.Update(func(n int) int { return n + 1 })
+			}
+			if onDone != nil {
+				onDone(data, err)
 			}
 		})
 	}()

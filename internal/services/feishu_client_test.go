@@ -134,3 +134,68 @@ func TestFetchChatInfoPreservesChatIDAndResolveP2PChatID(t *testing.T) {
 		t.Fatalf("expected API error log in:\n%s", joined)
 	}
 }
+
+func TestUploadAndSendMessage(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/open-apis/im/v1/images":
+			if err := r.ParseMultipartForm(1024 * 1024); err != nil {
+				t.Fatalf("parse image multipart: %v", err)
+			}
+			if got := r.FormValue("image_type"); got != "message" {
+				t.Fatalf("image_type = %q, want message", got)
+			}
+			_, _ = w.Write([]byte(`{"code":0,"msg":"ok","data":{"image_key":"img_test_1"}}`))
+		case "/open-apis/im/v1/files":
+			if err := r.ParseMultipartForm(1024 * 1024); err != nil {
+				t.Fatalf("parse file multipart: %v", err)
+			}
+			if got := r.FormValue("file_type"); got != "pdf" {
+				t.Fatalf("file_type = %q, want pdf", got)
+			}
+			_, _ = w.Write([]byte(`{"code":0,"msg":"ok","data":{"file_key":"file_test_1"}}`))
+		case "/open-apis/im/v1/messages":
+			_, _ = w.Write([]byte(`{"code":0,"msg":"ok","data":{"message_id":"om_sent_1","msg_type":"post"}}`))
+		case "/open-apis/im/v1/messages/om_parent/reply":
+			_, _ = w.Write([]byte(`{"code":0,"msg":"ok","data":{"message_id":"om_reply_1","msg_type":"image"}}`))
+		case "/open-apis/im/v1/messages/om_res_1/resources/img_res_1":
+			if got := r.URL.Query().Get("type"); got != "image" {
+				t.Fatalf("resource type = %q, want image", got)
+			}
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write([]byte("raw-image-bytes"))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	c := NewFeishuClient()
+	c.baseURL = srv.URL
+
+	imgKey, err := c.UploadImage(context.Background(), "tok", "pic.png", []byte("png-bytes"))
+	if err != nil || imgKey != "img_test_1" {
+		t.Fatalf("UploadImage = (%q, %v), want img_test_1", imgKey, err)
+	}
+
+	fileKey, err := c.UploadFile(context.Background(), "tok", "doc.pdf", "", []byte("pdf-bytes"))
+	if err != nil || fileKey != "file_test_1" {
+		t.Fatalf("UploadFile = (%q, %v), want file_test_1", fileKey, err)
+	}
+
+	sent, err := c.SendMessage(context.Background(), "tok", "chat_id", "oc_1", "post", `{"zh_cn":{"content":[]}}`)
+	if err != nil || sent.MessageID != "om_sent_1" {
+		t.Fatalf("SendMessage = (%+v, %v)", sent, err)
+	}
+
+	replied, err := c.ReplyMessage(context.Background(), "tok", "om_parent", "image", `{"image_key":"img_test_1"}`)
+	if err != nil || replied.MessageID != "om_reply_1" {
+		t.Fatalf("ReplyMessage = (%+v, %v)", replied, err)
+	}
+
+	resBytes, ct, err := c.DownloadMessageResource(context.Background(), "tok", "om_res_1", "img_res_1", "image")
+	if err != nil || string(resBytes) != "raw-image-bytes" || ct != "image/png" {
+		t.Fatalf("DownloadMessageResource = (%q, %q, %v)", string(resBytes), ct, err)
+	}
+}
