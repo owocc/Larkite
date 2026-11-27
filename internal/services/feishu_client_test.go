@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -218,5 +219,27 @@ func TestFeishuClientBrandSwitching(t *testing.T) {
 	c.SetBrand(models.BrandFeishu)
 	if c.BaseURL() != "https://open.feishu.cn" || c.AuthURL() != "https://accounts.feishu.cn" {
 		t.Fatalf("unexpected feishu endpoints after switch back: base=%q auth=%q", c.BaseURL(), c.AuthURL())
+	}
+}
+
+func TestBuildAuthorizeURLIncludesOfflineAccess(t *testing.T) {
+	c := NewFeishuClient()
+
+	rawURL := c.BuildAuthorizeURL("cli_123", "http://127.0.0.1:8989/callback", "im:chat", "state1")
+	parsed, err := url.Parse(rawURL)
+	if err != nil {
+		t.Fatalf("parse url: %v", err)
+	}
+	if got := parsed.Query().Get("scope"); got != "im:chat offline_access" {
+		t.Fatalf("scope = %q, want %q", got, "im:chat offline_access")
+	}
+
+	rawWithOffline := c.BuildAuthorizeURL("cli_123", "http://127.0.0.1:8989/callback", "im:chat offline_access", "state1")
+	parsedWithOffline, err := url.Parse(rawWithOffline)
+	if err != nil {
+		t.Fatalf("parse url: %v", err)
+	}
+	if got := parsedWithOffline.Query().Get("scope"); got != "im:chat offline_access" {
+		t.Fatalf("scope = %q, want %q", got, "im:chat offline_access")
 	}
 }

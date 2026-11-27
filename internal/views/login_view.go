@@ -72,6 +72,14 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 		return id
 	}
 
+	isManualCredential := func() bool {
+		if len(app.Credentials.Get()) == 0 {
+			return true
+		}
+		id := selectedCredID.Get()
+		return id == "" || id == "__custom__"
+	}
+
 	credentialPicker := func() core.Node {
 		return core.Show{
 			When: func() bool { return len(app.Credentials.Get()) > 0 },
@@ -134,6 +142,22 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 						{Value: models.BrandLark, Label: "Lark 海外版"},
 					},
 				},
+			},
+		}
+	}
+
+	manualCredentialFields := func() core.Node {
+		return core.Show{
+			When: isManualCredential,
+			Then: func(cx *core.Scope) core.Node {
+				return core.View{
+					Style: core.Style{Gap: 12},
+					Children: []core.Node{
+						brandPicker(brand),
+						labeledField(cx, "App ID", "cli_xxxxxxxxxx", false, false, appID),
+						labeledField(cx, "App Secret", "应用密钥", true, false, appSecret),
+					},
+				}
 			},
 		}
 	}
@@ -227,10 +251,8 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 								Style: core.Style{Gap: 12},
 								Children: []core.Node{
 									credentialPicker(),
-									brandPicker(brand),
-									labeledField(cx, "App ID", "cli_xxxxxxxxxx", false, appID),
-									labeledField(cx, "App Secret", "应用密钥", true, appSecret),
-									labeledField(cx, "Redirect URI", "http://127.0.0.1:8989/callback", false, redirectURI),
+									manualCredentialFields(),
+									labeledField(cx, "Redirect URI", "http://127.0.0.1:8989/callback", false, true, redirectURI),
 									core.View{
 										Style: core.Style{Gap: 6},
 										Children: []core.Node{
@@ -320,9 +342,7 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 								Style: core.Style{Gap: 12},
 								Children: []core.Node{
 									credentialPicker(),
-									brandPicker(brand),
-									labeledField(cx, "App ID", "cli_xxxxxxxxxx", false, appID),
-									labeledField(cx, "App Secret", "应用密钥", true, appSecret),
+									manualCredentialFields(),
 									ui.Button{
 										Text:      "以自建应用身份连接",
 										Variant:   ui.ButtonPrimary,
@@ -357,7 +377,7 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 											{Value: models.TokenTypeTenantAccess, Label: "Tenant Token"},
 										},
 									},
-									labeledField(cx, "Access Token", "u-xxxx / t-xxxx", true, directToken),
+									labeledField(cx, "Access Token", "u-xxxx / t-xxxx", true, false, directToken),
 									ui.Button{
 										Text:      "验证并登录",
 										Variant:   ui.ButtonPrimary,
@@ -503,8 +523,12 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 	}
 }
 
-func labeledField(cx *core.Scope, label, placeholder string, masked bool, sig *core.Signal[string]) core.Node {
+func labeledField(cx *core.Scope, label, placeholder string, masked, readonly bool, sig *core.Signal[string]) core.Node {
 	colors := ui.ColorsOf(cx)
+	inputStyle := core.Style{Width: core.Pct(100)}
+	if readonly {
+		inputStyle.Color = colors.Muted()
+	}
 	return core.View{
 		Style: core.Style{Gap: 4},
 		Children: []core.Node{
@@ -514,7 +538,8 @@ func labeledField(cx *core.Scope, label, placeholder string, masked bool, sig *c
 				OnChange:    sig.Set,
 				Placeholder: placeholder,
 				Masked:      masked,
-				Style:       core.Style{Width: core.Pct(100)},
+				Readonly:    readonly,
+				Style:       inputStyle,
 			},
 		},
 	}

@@ -52,6 +52,11 @@ func HubPage(cx *core.Scope, app *state.AppState, onOpenAccountManage func(), on
 
 // Page renders the Account & Multi-Account management subpage.
 func Page(cx *core.Scope, app *state.AppState, onClose func()) core.Node {
+	closePage := func() {
+		if onClose != nil {
+			onClose()
+		}
+	}
 	return core.View{
 		Style: core.Style{Padding: core.All(18), Gap: 14},
 		Children: []core.Node{
@@ -69,7 +74,7 @@ func Page(cx *core.Scope, app *state.AppState, onClose func()) core.Node {
 						Variant: ui.ButtonSecondary,
 						Size:    ui.SizeSmall,
 						OnPress: func() {
-							onClose()
+							closePage()
 							app.IsAddingAccount.Set(true)
 						},
 					},
@@ -149,7 +154,7 @@ func Page(cx *core.Scope, app *state.AppState, onClose func()) core.Node {
 														Size:    ui.SizeSmall,
 														OnPress: func() {
 															app.SwitchAccount(item().ID)
-															onClose()
+															closePage()
 														},
 													}
 												},
@@ -195,7 +200,7 @@ func Page(cx *core.Scope, app *state.AppState, onClose func()) core.Node {
 								Variant: ui.ButtonDanger,
 								Size:    ui.SizeSmall,
 								OnPress: func() {
-									onClose()
+									closePage()
 									app.LogoutCurrentAccount()
 								},
 							},

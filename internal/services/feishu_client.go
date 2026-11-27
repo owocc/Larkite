@@ -180,8 +180,21 @@ func (c *FeishuClient) do(req *http.Request) (*http.Response, error) {
 	return resp, nil
 }
 
+func ensureOfflineAccessScope(scope string) string {
+	for _, field := range strings.Fields(scope) {
+		if field == "offline_access" {
+			return scope
+		}
+	}
+	if scope != "" {
+		return scope + " offline_access"
+	}
+	return "offline_access"
+}
+
 // BuildAuthorizeURL constructs the Feishu OAuth 2.0 web authorization URL.
 func (c *FeishuClient) BuildAuthorizeURL(appID, redirectURI, scopes, state string) string {
+	scopes = ensureOfflineAccessScope(scopes)
 	u, _ := url.Parse(c.AuthURL() + "/open-apis/authen/v1/authorize")
 	q := u.Query()
 	q.Set("client_id", appID)
@@ -397,13 +410,7 @@ type DeviceAuthResponse struct {
 
 // RequestDeviceAuthorization initiates an OAuth 2.0 Device Flow (no redirect URI required).
 func (c *FeishuClient) RequestDeviceAuthorization(ctx context.Context, appID, appSecret, scope string) (*DeviceAuthResponse, error) {
-	if !strings.Contains(scope, "offline_access") {
-		if scope != "" {
-			scope += " offline_access"
-		} else {
-			scope = "offline_access"
-		}
-	}
+	scope = ensureOfflineAccessScope(scope)
 	form := url.Values{}
 	form.Set("client_id", appID)
 	form.Set("scope", scope)
