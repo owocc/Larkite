@@ -608,13 +608,55 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 		})
 		sidebarChildren = append(sidebarChildren, sidebarNodes...)
 
-		sidebarTabIcon := func(tab sidebarTab, svg func() *core.SVG) core.Node {
-			return ui.Icon(svg, 24, func() core.Color {
+		isAndroid := cx.Env().OS() == core.OSAndroid
+		sidebarTabHeight := core.Points(40)
+		if isAndroid {
+			sidebarTabHeight = 46
+		}
+		sidebarTabLabel := func(tab sidebarTab, label string) core.Node {
+			return core.Text{
+				Content:  label,
+				MaxLines: 1,
+				Style:    core.Style{FontSize: 10, LineHeight: 12},
+				StyleFunc: func() core.Style {
+					if activeSidebarTab() == tab {
+						return core.Style{
+							Color:      app.Theme.Accent(),
+							FontWeight: core.FontWeightBold,
+						}
+					}
+					return core.Style{
+						Color:      app.Theme.Text(),
+						FontWeight: core.FontWeightNormal,
+					}
+				},
+			}
+		}
+		sidebarTabIcon := func(tab sidebarTab, label string, svg func() *core.SVG) core.Node {
+			iconSize := core.Points(24)
+			if isAndroid {
+				iconSize = 20
+			}
+			icon := ui.Icon(svg, iconSize, func() core.Color {
 				if activeSidebarTab() == tab {
 					return app.Theme.Accent()
 				}
 				return app.Theme.Text()
 			})
+			if !isAndroid {
+				return icon
+			}
+			return core.View{
+				Style: core.Style{
+					AlignItems:     core.AlignCenter,
+					JustifyContent: core.JustifyCenter,
+					Gap:            2,
+				},
+				Children: []core.Node{
+					icon,
+					sidebarTabLabel(tab, label),
+				},
+			}
 		}
 
 		topBlurMask := core.LinearGradient(180,
@@ -663,7 +705,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 							OnChange: onSelectSidebarTab,
 							Style:    core.Style{Width: core.Pct(100), MaxWidth: core.Pt(500)},
 							TabStyle: core.Style{
-								Height:       core.Pt(40),
+								Height:       core.Pt(sidebarTabHeight),
 								Padding:      core.All(0),
 								CornerRadius: 999,
 							},
@@ -672,29 +714,47 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 									Value:   sidebarTabAll,
 									Label:   "全部",
 									TestID:  "sidebar-tab-all",
-									Content: sidebarTabIcon(sidebarTabAll, assets.MessagesFilled),
+									Content: sidebarTabIcon(sidebarTabAll, "全部", assets.MessagesFilled),
 								},
 								{
 									Value:   sidebarTabContacts,
 									Label:   "联系人",
 									TestID:  "sidebar-tab-contacts",
-									Content: sidebarTabIcon(sidebarTabContacts, assets.ContactFilled),
+									Content: sidebarTabIcon(sidebarTabContacts, "联系人", assets.ContactFilled),
 								},
 								{
 									Value:   sidebarTabGroups,
 									Label:   "群聊",
 									TestID:  "sidebar-tab-groups",
-									Content: sidebarTabIcon(sidebarTabGroups, assets.GroupFilled),
+									Content: sidebarTabIcon(sidebarTabGroups, "群聊", assets.GroupFilled),
 								},
 								{
 									Value:  sidebarTabMe,
 									Label:  "我的",
 									TestID: "sidebar-tab-me",
 									Content: core.Dynamic(func(cx *core.Scope) core.Node {
-										return ui.Avatar{
+										avatarSize := core.Points(30)
+										if isAndroid {
+											avatarSize = 22
+										}
+										avatar := ui.Avatar{
 											Name:  currentUserName(),
 											Image: avatarSource(currentUserAvatar()),
-											Size:  30,
+											Size:  avatarSize,
+										}
+										if !isAndroid {
+											return avatar
+										}
+										return core.View{
+											Style: core.Style{
+												AlignItems:     core.AlignCenter,
+												JustifyContent: core.JustifyCenter,
+												Gap:            2,
+											},
+											Children: []core.Node{
+												avatar,
+												sidebarTabLabel(sidebarTabMe, "我的"),
+											},
 										}
 									}),
 								},
@@ -894,34 +954,54 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 													Children: []core.Node{
 														core.View{
 															TestID: "chat-top-progressive-blur",
-															Style: core.Style{
-																Position:        core.Absolute,
-																Top:             core.Pt(0),
-																Left:            core.Pt(0),
-																Right:           core.Pt(0),
-																PointerEvents:   core.PointerEventsNone,
-																BackdropFilters: []core.Filter{core.Blur(8)},
-																Mask:            &topBlurMask,
-															},
+															Style: func() core.Style {
+																s := core.Style{
+																	Position:      core.Absolute,
+																	Top:           core.Pt(0),
+																	Left:          core.Pt(0),
+																	Right:         core.Pt(0),
+																	PointerEvents: core.PointerEventsNone,
+																}
+																if components.IsApplePlatform(cx.Env()) {
+																	s.BackdropFilters = []core.Filter{core.Blur(8)}
+																	s.Mask = &topBlurMask
+																}
+																return s
+															}(),
 															StyleFunc: func() core.Style {
 																h := ui.ShellHeaderHeight(cx) + 20 + cx.Env().SafeArea().Top
 																if isCompact() && runtime.GOOS == "darwin" {
 																	h += ui.ShellHeaderHeight(cx) - 8
 																}
-																return core.Style{Height: core.Pt(h)}
+																s := core.Style{Height: core.Pt(h)}
+																if !components.IsApplePlatform(cx.Env()) {
+																	s = s.Merge(components.EdgeFadeStyle(cx.Env(), app.Theme, true))
+																}
+																return s
 															},
 														},
 														core.View{
 															TestID: "chat-bottom-progressive-blur",
-															Style: core.Style{
-																Position:        core.Absolute,
-																Bottom:          core.Pt(0),
-																Left:            core.Pt(0),
-																Right:           core.Pt(0),
-																Height:          core.Pt(84),
-																PointerEvents:   core.PointerEventsNone,
-																BackdropFilters: []core.Filter{core.Blur(8)},
-																Mask:            &bottomBlurMask,
+															Style: func() core.Style {
+																s := core.Style{
+																	Position:      core.Absolute,
+																	Bottom:        core.Pt(0),
+																	Left:          core.Pt(0),
+																	Right:         core.Pt(0),
+																	Height:        core.Pt(84),
+																	PointerEvents: core.PointerEventsNone,
+																}
+																if components.IsApplePlatform(cx.Env()) {
+																	s.BackdropFilters = []core.Filter{core.Blur(8)}
+																	s.Mask = &bottomBlurMask
+																}
+																return s
+															}(),
+															StyleFunc: func() core.Style {
+																if !components.IsApplePlatform(cx.Env()) {
+																	return components.EdgeFadeStyle(cx.Env(), app.Theme, false)
+																}
+																return core.Style{}
 															},
 														},
 													},

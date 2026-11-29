@@ -70,16 +70,13 @@ func (s searchInput) Render(cx *core.Scope) core.Node {
 			Height:       core.Pt(32),
 			Padding:      core.Edges{Left: 14, Right: 8},
 			CornerRadius: 9999,
-			BorderWidth:  1,
 			Cursor:       core.CursorText,
 		}.Merge(s.Style),
 		StyleFunc: func() core.Style {
 			bg := colors.Inset()
 			return core.Style{
-				Background:  bg,
-				BorderColor: core.Transparent,
-				Hover:       &core.Style{Background: ui.Mix(bg, colors.Text(), 0.04)},
-				FocusWithin: &core.Style{BorderColor: colors.FocusRing()},
+				Background: bg,
+				Hover:      &core.Style{Background: ui.Mix(bg, colors.Text(), 0.04)},
 			}
 		},
 		OnPress: func(core.PressEvent) {

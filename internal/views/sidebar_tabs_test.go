@@ -275,3 +275,60 @@ func TestSidebarBottomTabsAndFiltering(t *testing.T) {
 		t.Fatalf("expected dragging right from 全部 to select 联系人 (ChatFilterP2P), got %v", appState.FilterMode.Get())
 	}
 }
+
+func TestAndroidSidebarTabsShowCurrentLabel(t *testing.T) {
+	var appState *state.AppState
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		appState = state.NewAppState(cx)
+		return MainView(cx, appState)
+	}, nsgotest.Environment(core.Environment{OS: core.OSAndroid, Idiom: core.IdiomPhone}))
+	app.Resize(412, 840)
+	app.Settle()
+
+	var findTextView func(v *nsgotest.View, target string) *nsgotest.View
+	findTextView = func(v *nsgotest.View, target string) *nsgotest.View {
+		if v == nil {
+			return nil
+		}
+		if v.Text == target {
+			return v
+		}
+		for _, c := range v.Children {
+			if found := findTextView(c, target); found != nil {
+				return found
+			}
+		}
+		return nil
+	}
+
+	tabAll := app.Find("sidebar-tab-all")
+	tabContacts := app.Find("sidebar-tab-contacts")
+	allLabel := findTextView(tabAll, "全部")
+	contactsLabel := findTextView(tabContacts, "联系人")
+	if allLabel == nil {
+		t.Fatalf("expected active Android tab sidebar-tab-all to show label 全部")
+	}
+	if contactsLabel == nil {
+		t.Fatalf("expected inactive Android tab sidebar-tab-contacts to also show label 联系人")
+	}
+	if allLabel.TextStyle.Font.Weight != core.FontWeightBold {
+		t.Fatalf("expected active Android tab label to be bold, got %v", allLabel.TextStyle.Font.Weight)
+	}
+	if contactsLabel.TextStyle.Font.Weight == core.FontWeightBold {
+		t.Fatalf("expected inactive Android tab label not to be bold, got %v", contactsLabel.TextStyle.Font.Weight)
+	}
+
+	app.Press("sidebar-tab-contacts")
+	app.Settle()
+
+	tabAll = app.Find("sidebar-tab-all")
+	tabContacts = app.Find("sidebar-tab-contacts")
+	allLabel = findTextView(tabAll, "全部")
+	contactsLabel = findTextView(tabContacts, "联系人")
+	if allLabel == nil || allLabel.TextStyle.Font.Weight == core.FontWeightBold {
+		t.Fatalf("expected deselected Android tab label 全部 to remain visible without bold, got %+v", allLabel)
+	}
+	if contactsLabel == nil || contactsLabel.TextStyle.Font.Weight != core.FontWeightBold {
+		t.Fatalf("expected selected Android tab label 联系人 to be bold, got %+v", contactsLabel)
+	}
+}

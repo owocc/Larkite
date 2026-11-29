@@ -283,3 +283,42 @@ func TestCompactSinglePanelBreakpoint(t *testing.T) {
 		t.Fatalf("expected settings-right-panel to hide after returning to Me menu")
 	}
 }
+
+func TestChatEdgeFadeOnNonApplePlatforms(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		env  core.Environment
+		w, h core.Points
+	}{
+		{name: "Android", env: core.Environment{OS: core.OSAndroid, Idiom: core.IdiomPhone}, w: 412, h: 840},
+		{name: "Windows", env: core.Environment{OS: core.OSWindows, Idiom: core.IdiomDesktop}, w: 900, h: 640},
+		{name: "Linux", env: core.Environment{OS: core.OSLinux, Idiom: core.IdiomDesktop}, w: 900, h: 640},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var appState *state.AppState
+			app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+				appState = state.NewAppState(cx)
+				chat := &models.ChatItem{ChatID: "oc_fade", Name: "Fade Chat", ChatMode: "group"}
+				appState.Chats.Set([]models.ChatItem{*chat})
+				appState.SelectedChat.Set(chat)
+				return MainView(cx, appState)
+			}, nsgotest.Environment(tc.env))
+			app.Resize(tc.w, tc.h)
+			app.Settle()
+
+			for _, id := range []string{"chat-top-progressive-blur", "chat-bottom-progressive-blur"} {
+				v := app.Find(id)
+				if v == nil {
+					t.Fatalf("[%s] expected %s to exist", tc.name, id)
+				}
+				if v.Style.Effects == nil || len(v.Style.Effects.Gradients) == 0 {
+					t.Fatalf("[%s] expected %s to use gradient fade", tc.name, id)
+				}
+				if len(v.Style.Effects.BackdropFilters) > 0 || v.Style.Effects.Mask != nil {
+					t.Fatalf("[%s] expected %s to disable progressive blur (no BackdropFilters or Mask), got Filters=%v Mask=%v",
+						tc.name, id, v.Style.Effects.BackdropFilters, v.Style.Effects.Mask)
+				}
+			}
+		})
+	}
+}

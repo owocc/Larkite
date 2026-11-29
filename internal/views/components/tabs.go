@@ -270,8 +270,6 @@ func (t SegmentedTabs[T]) renderFloating(cx *core.Scope) core.Node {
 					s.ZIndex = 2
 					s.BackdropFilters = []core.Filter{core.Blur(16)}
 					s.Background = ui.Alpha(t.Theme.Surface(), 0.72)
-					s.Borders = core.All(1)
-					s.BorderColor = t.Theme.Border()
 					s.Transform = core.Transform{Scale: 1.40}
 					s.Transition = segmentedTabsLift
 				} else {

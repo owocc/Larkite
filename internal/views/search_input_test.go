@@ -32,6 +32,9 @@ func TestSearchInputPillAndClear(t *testing.T) {
 	if field.Parent.Style.CornerRadius != 9999 {
 		t.Fatalf("pill CornerRadius = %v, want 9999", field.Parent.Style.CornerRadius)
 	}
+	if field.Parent.Style.BorderWidth != 0 || field.Parent.Style.Borders != (core.Edges{}) {
+		t.Fatalf("expected search-field pill to have no border, got BorderWidth=%v Borders=%+v", field.Parent.Style.BorderWidth, field.Parent.Style.Borders)
+	}
 	if field.Parent.Frame.Size.Height != 32 {
 		t.Fatalf("pill height = %v, want 32", field.Parent.Frame.Size.Height)
 	}

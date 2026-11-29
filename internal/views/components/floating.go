@@ -65,7 +65,7 @@ type FloatingSurfaceOptions struct {
 }
 
 // FloatingSurfaceStyle returns a style that renders macOS 26 Liquid Glass, macOS < 26 blur,
-// or an opaque solid surface with a subtle border (Windows/Linux/disabled).
+// or an opaque solid surface (Windows/Linux/disabled).
 func FloatingSurfaceStyle(opts FloatingSurfaceOptions) core.Style {
 	radius := opts.CornerRadius
 	if radius <= 0 {
@@ -99,8 +99,6 @@ func FloatingSurfaceStyle(opts FloatingSurfaceOptions) core.Style {
 		}
 		if opts.Highlighted {
 			style.Background = ui.Alpha(opts.Theme.Accent(), 0.12)
-			style.Borders = core.All(1)
-			style.BorderColor = opts.Theme.Accent()
 		}
 		return style
 
@@ -109,17 +107,13 @@ func FloatingSurfaceStyle(opts FloatingSurfaceOptions) core.Style {
 		if bg == 0 {
 			bg = opts.Theme.Surface()
 		}
-		borderCol := opts.Theme.Border()
 		if opts.Highlighted {
 			bg = ui.Mix(bg, opts.Theme.Accent(), 0.10)
-			borderCol = opts.Theme.Accent()
 		}
 		return core.Style{
 			CornerRadius:    radius,
 			Background:      ui.Alpha(bg, 0.78),
 			BackdropFilters: []core.Filter{core.Blur(16)},
-			Borders:         core.All(1),
-			BorderColor:     borderCol,
 			Shadows:         shadows,
 		}
 	}
@@ -128,16 +122,12 @@ func FloatingSurfaceStyle(opts FloatingSurfaceOptions) core.Style {
 	if bg == 0 {
 		bg = opts.Theme.Surface()
 	}
-	borderCol := opts.Theme.Border()
 	if opts.Highlighted {
 		bg = ui.Mix(bg, opts.Theme.Accent(), 0.08)
-		borderCol = opts.Theme.Accent()
 	}
 	return core.Style{
 		CornerRadius: radius,
 		Background:   bg,
-		Borders:      core.All(1),
-		BorderColor:  borderCol,
 		Shadows:      shadows,
 	}
 }
@@ -270,6 +260,55 @@ func MenuActionButton(text string, icon func() *core.SVG, onPress func()) ui.But
 	}
 }
 
+// IsApplePlatform reports whether the target environment is macOS or iOS.
+func IsApplePlatform(env *core.Env) bool {
+	if env == nil {
+		return runtime.GOOS == "darwin" || runtime.GOOS == "ios"
+	}
+	os := env.OS()
+	if os == "" {
+		return runtime.GOOS == "darwin" || runtime.GOOS == "ios"
+	}
+	return os == core.OSMacOS || os == core.OSIOS
+}
+
+// EdgeFadeStyle returns a progressive linear-gradient overlay style matching
+// Telegram's edge fade (180deg for bottom edge, 0deg for top edge).
+func EdgeFadeStyle(env *core.Env, colors theme.Colors, top bool) core.Style {
+	angle := float32(180)
+	if top {
+		angle = 0
+	}
+	if env != nil && env.Dark() {
+		// Dark mode: keep the edge fade subtle so Liquid Glass stays crisp like system chrome.
+		fadeCol := colors.Background()
+		return core.Style{
+			Gradients: []core.Gradient{
+				core.LinearGradient(angle,
+					ui.Alpha(fadeCol, 0),
+					ui.Alpha(fadeCol, 0.04),
+					ui.Alpha(fadeCol, 0.14),
+					ui.Alpha(fadeCol, 0.24),
+					ui.Alpha(fadeCol, 0.30),
+				),
+			},
+		}
+	}
+	// Light mode: match Telegram TabBarController.tabShadowView (#EFEFF3, alpha 0.6).
+	fadeCol := core.RGB(0xEFEFF3)
+	return core.Style{
+		Gradients: []core.Gradient{
+			core.LinearGradient(angle,
+				ui.Alpha(fadeCol, 0),
+				ui.Alpha(fadeCol, 0.08),
+				ui.Alpha(fadeCol, 0.30),
+				ui.Alpha(fadeCol, 0.50),
+				ui.Alpha(fadeCol, 0.60),
+			),
+		},
+	}
+}
+
 // BottomEdgeFade renders a Telegram-style progressive bottom gradient mask behind
 // floating bottom chrome so scrolled list items fade smoothly underneath.
 type BottomEdgeFade struct {
@@ -298,34 +337,7 @@ func (f BottomEdgeFade) Render(cx *core.Scope) core.Node {
 			ZIndex:   f.ZIndex,
 		},
 		StyleFunc: func() core.Style {
-			if !env.Dark() {
-				// Light mode: match Telegram TabBarController.tabShadowView (#EFEFF3, alpha 0.6).
-				fadeCol := core.RGB(0xEFEFF3)
-				return core.Style{
-					Gradients: []core.Gradient{
-						core.LinearGradient(180,
-							ui.Alpha(fadeCol, 0),
-							ui.Alpha(fadeCol, 0.08),
-							ui.Alpha(fadeCol, 0.30),
-							ui.Alpha(fadeCol, 0.50),
-							ui.Alpha(fadeCol, 0.60),
-						),
-					},
-				}
-			}
-			// Dark mode: keep the edge fade subtle so Liquid Glass stays crisp like system chrome.
-			fadeCol := f.Theme.Background()
-			return core.Style{
-				Gradients: []core.Gradient{
-					core.LinearGradient(180,
-						ui.Alpha(fadeCol, 0),
-						ui.Alpha(fadeCol, 0.04),
-						ui.Alpha(fadeCol, 0.14),
-						ui.Alpha(fadeCol, 0.24),
-						ui.Alpha(fadeCol, 0.30),
-					),
-				},
-			}
+			return EdgeFadeStyle(env, f.Theme, false)
 		},
 	}
 }

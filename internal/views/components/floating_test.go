@@ -147,6 +147,9 @@ func TestFloatingComponentsGlassAndSolidModes(t *testing.T) {
 		if v.Style.Background&0xff != 0xff {
 			t.Fatalf("expected %s solid opaque background when glass=false, got %#08x", id, uint32(v.Style.Background))
 		}
+		if v.Style.BorderWidth != 0 || v.Style.Borders != (core.Edges{}) {
+			t.Fatalf("expected %s to have no border when glass=false, got BorderWidth=%v Borders=%+v", id, v.Style.BorderWidth, v.Style.Borders)
+		}
 	}
 
 	solidTabs := app.Find("test-glass-tabs")
@@ -256,12 +259,18 @@ func TestFloatingPlatformAndAccessibilityFallbacks(t *testing.T) {
 		if pill.Style.Effects == nil || len(pill.Style.Effects.BackdropFilters) == 0 {
 			t.Fatal("expected backdrop blur fallback on macOS 15")
 		}
+		if pill.Style.BorderWidth != 0 || pill.Style.Borders != (core.Edges{}) {
+			t.Fatalf("expected macOS 15 blur pill to have no border, got BorderWidth=%v Borders=%+v", pill.Style.BorderWidth, pill.Style.Borders)
+		}
 		app.Report(nsgotest.Event{Kind: nsgotest.EventPan, ID: tabs.ID, Phase: core.GestureBegan, Point: core.Point{X: 12}})
 		app.Settle()
 		ind := app.Find("env-tabs-indicator")
 		if ind.Style.Glass != core.GlassNone || ind.Style.Transform.Scale < 1.2 || ind.Style.Effects == nil || len(ind.Style.Effects.BackdropFilters) == 0 {
 			t.Fatalf("expected blurred lifted fallback on macOS 15 drag, got Glass=%v Scale=%v Effects=%+v",
 				ind.Style.Glass, ind.Style.Transform.Scale, ind.Style.Effects)
+		}
+		if ind.Style.BorderWidth != 0 || ind.Style.Borders != (core.Edges{}) {
+			t.Fatalf("expected macOS 15 lifted tab indicator to have no border, got BorderWidth=%v Borders=%+v", ind.Style.BorderWidth, ind.Style.Borders)
 		}
 	})
 
