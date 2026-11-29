@@ -5,7 +5,9 @@ import (
 	"testing"
 
 	"github.com/larkite/larkite/internal/models"
+	"github.com/larkite/larkite/internal/state"
 	"github.com/nsgo-dev/nsgo/base/richeditor"
+	"github.com/nsgo-dev/nsgo/core"
 )
 
 func TestDeleteCharFallbackExtension(t *testing.T) {
@@ -112,5 +114,80 @@ func TestDocToFeishuPostRows(t *testing.T) {
 	styles := firstElem["style"].([]any)
 	if len(styles) != 1 || styles[0] != "bold" {
 		t.Fatalf("expected bold style, got %+v", styles)
+	}
+}
+
+func TestClampEditorHeight(t *testing.T) {
+	cases := []struct {
+		raw, minH, maxH, want core.Points
+	}{
+		{0, 32, 168, 32},
+		{20, 32, 168, 32},
+		{32, 32, 168, 32},
+		{72, 32, 168, 72},
+		{168, 32, 168, 168},
+		{240, 32, 168, 168},
+	}
+	for _, tc := range cases {
+		got := clampEditorHeight(tc.raw, tc.minH, tc.maxH)
+		if got != tc.want {
+			t.Fatalf("clampEditorHeight(%v, %v, %v) = %v, want %v", tc.raw, tc.minH, tc.maxH, got, tc.want)
+		}
+	}
+}
+
+func TestComposerDraftStore(t *testing.T) {
+	store := newComposerDraftStore()
+	if _, ok := store.Load("chat_1"); ok {
+		t.Fatalf("expected empty store to miss")
+	}
+
+	store.Save("chat_1", "hello **world**", []state.PendingAttachment{{ID: "a1", Name: "pic.png"}})
+	d, ok := store.Load("chat_1")
+	if !ok {
+		t.Fatalf("expected saved draft for chat_1")
+	}
+	if d.Markdown != "hello **world**" || len(d.Attachments) != 1 || d.Attachments[0].ID != "a1" {
+		t.Fatalf("unexpected draft loaded: %+v", d)
+	}
+
+	// Mutating returned slice must not mutate stored draft.
+	d.Attachments[0].ID = "mutated"
+	d2, _ := store.Load("chat_1")
+	if d2.Attachments[0].ID != "a1" {
+		t.Fatalf("expected defensive copy of attachments, got %q", d2.Attachments[0].ID)
+	}
+
+	// Saving empty text with no attachments clears the draft.
+	store.Save("chat_1", "   ", nil)
+	if _, ok := store.Load("chat_1"); ok {
+		t.Fatalf("expected whitespace-only draft with no attachments to be cleared")
+	}
+
+	store.Save("chat_2", "draft 2", nil)
+	store.Clear("chat_2")
+	if _, ok := store.Load("chat_2"); ok {
+		t.Fatalf("expected Clear to remove chat_2 draft")
+	}
+}
+
+func TestComposerCharCount(t *testing.T) {
+	if got := composerCharCount("你好abc"); got != 5 {
+		t.Fatalf("composerCharCount = %d, want 5", got)
+	}
+}
+
+func TestShouldShowExpandButton(t *testing.T) {
+	if shouldShowExpandButton(32) {
+		t.Fatalf("expected 32pt (1 line) not to show expand button")
+	}
+	if shouldShowExpandButton(72) {
+		t.Fatalf("expected 72pt (3 lines) not to show expand button")
+	}
+	if !shouldShowExpandButton(92) {
+		t.Fatalf("expected 92pt (4 lines) to show expand button")
+	}
+	if !shouldShowExpandButton(168) {
+		t.Fatalf("expected 168pt (max height) to show expand button")
 	}
 }

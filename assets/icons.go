@@ -58,3 +58,6 @@ var Code = loadSVG("code.svg")
 
 // UsersFilled returns the custom filled users icon from assets/icons/users-filled.svg.
 var UsersFilled = loadSVG("users-filled.svg")
+
+// Fullscreen returns the custom fullscreen expand icon from assets/icons/fullscreen.svg.
+var Fullscreen = loadSVG("fullscreen.svg")
