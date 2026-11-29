@@ -13,10 +13,11 @@ type SizeConfig struct {
 
 	HeaderPillHeight core.Points
 
-	SegmentedTabHeight   core.Points
-	SidebarTabHeight     core.Points
-	SidebarTabIconSize   core.Points
-	SidebarTabAvatarSize core.Points
+	SegmentedTabHeight    core.Points
+	SidebarTabHeight      core.Points
+	SidebarTabIconSize    core.Points
+	SidebarTabAvatarSize  core.Points
+	SidebarChatAvatarSize core.Points
 
 	EdgeFadeHeight core.Points
 
@@ -35,10 +36,11 @@ func DefaultSizeConfig() SizeConfig {
 
 		HeaderPillHeight: 40,
 
-		SegmentedTabHeight:   36,
-		SidebarTabHeight:     40,
-		SidebarTabIconSize:   24,
-		SidebarTabAvatarSize: 30,
+		SegmentedTabHeight:    36,
+		SidebarTabHeight:      40,
+		SidebarTabIconSize:    24,
+		SidebarTabAvatarSize:  30,
+		SidebarChatAvatarSize: 50,
 
 		EdgeFadeHeight: 84,
 
@@ -87,6 +89,9 @@ func (c SizeConfig) Merge(override SizeConfig) SizeConfig {
 	}
 	if override.SidebarTabAvatarSize > 0 {
 		c.SidebarTabAvatarSize = override.SidebarTabAvatarSize
+	}
+	if override.SidebarChatAvatarSize > 0 {
+		c.SidebarChatAvatarSize = override.SidebarChatAvatarSize
 	}
 	if override.EdgeFadeHeight > 0 {
 		c.EdgeFadeHeight = override.EdgeFadeHeight

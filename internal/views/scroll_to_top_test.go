@@ -38,6 +38,7 @@ func TestScrollToTopButtonVisibilityAndPress(t *testing.T) {
 					Children: items,
 				},
 				floatingScrollButton(
+					nil,
 					show.Get,
 					func() bool { return true },
 					lucide.ChevronUp,
@@ -68,15 +69,15 @@ func TestScrollToTopButtonVisibilityAndPress(t *testing.T) {
 		t.Fatalf("expected scroll-to-top button to appear after scrolling past threshold")
 	}
 
-	// Hovering should keep an opaque background instead of turning transparent
+	// Hovering should keep an opaque pill background behind the button
 	app.Hover("btn-test-scroll-top")
 	app.Settle()
-	hoveredBtn := app.Find("btn-test-scroll-top")
-	if hoveredBtn == nil || len(hoveredBtn.Children) == 0 {
-		t.Fatalf("expected hovered scroll-to-top button face to remain mounted")
+	hoveredPill := app.Find("btn-test-scroll-top-pill")
+	if hoveredPill == nil {
+		t.Fatalf("expected hovered scroll-to-top pill to remain mounted")
 	}
-	if bg := hoveredBtn.Children[0].Style.Background; bg&0xff != 0xff {
-		t.Fatalf("expected opaque hover background, got color %#08x (alpha %d)", uint32(bg), bg&0xff)
+	if bg := hoveredPill.Style.Background; bg&0xff != 0xff {
+		t.Fatalf("expected opaque hover pill background, got color %#08x (alpha %d)", uint32(bg), bg&0xff)
 	}
 
 	// Pressing the button scrolls back to top and hides the button
@@ -116,6 +117,7 @@ func TestScrollToBottomButtonVisibilityAndPress(t *testing.T) {
 					Children: items,
 				},
 				floatingScrollButton(
+					nil,
 					show.Get,
 					func() bool { return false },
 					lucide.ChevronDown,

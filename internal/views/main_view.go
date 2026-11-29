@@ -9,6 +9,7 @@ import (
 	"github.com/larkite/larkite/assets"
 	"github.com/larkite/larkite/internal/models"
 	"github.com/larkite/larkite/internal/state"
+	"github.com/larkite/larkite/internal/theme"
 	"github.com/larkite/larkite/internal/views/components"
 	"github.com/larkite/larkite/internal/views/settings"
 	"github.com/larkite/larkite/internal/views/settings/appearance"
@@ -31,16 +32,18 @@ const (
 const scrollButtonThreshold = 200
 
 func floatingScrollButton(
+	app *state.AppState,
 	visible func() bool,
 	animate func() bool,
 	icon func() *core.SVG,
 	label, testID string,
 	onPress func(),
 ) core.Node {
-	return floatingScrollButtonAt(visible, animate, icon, label, testID, 14, onPress)
+	return floatingScrollButtonAt(app, visible, animate, icon, label, testID, 14, onPress)
 }
 
 func floatingScrollButtonAt(
+	app *state.AppState,
 	visible func() bool,
 	animate func() bool,
 	icon func() *core.SVG,
@@ -51,7 +54,6 @@ func floatingScrollButtonAt(
 	return core.Show{
 		When: visible,
 		Then: func(cx *core.Scope) core.Node {
-			colors := ui.ColorsOf(cx)
 			style := core.Style{
 				Position: core.Absolute,
 				Bottom:   core.Pt(bottom),
@@ -92,17 +94,32 @@ func floatingScrollButtonAt(
 				}
 			}
 
+			tColors := theme.Of(cx)
+			var glassFn func() bool
+			var materialFn func() models.SurfaceMaterial
+			if app != nil {
+				tColors = app.Theme
+				glassFn = app.LiquidGlassEnabled
+				materialFn = app.SurfaceMaterial
+			} else {
+				glassFn = func() bool { return false }
+				materialFn = func() models.SurfaceMaterial { return models.MaterialSolid }
+			}
+			sizes := components.SizeConfigFor(cx.Env())
+
 			return core.View{
 				Style: style,
 				Children: []core.Node{
-					ui.IconButton{
+					components.FloatingIconButton{
+						Theme:    tColors,
+						Glass:    glassFn,
+						Material: materialFn,
 						Icon:     icon,
+						IconSize: sizes.ToolbarButtonIconSize,
+						Size:     sizes.FloatingButtonSize,
 						Label:    label,
-						Variant:  ui.IconButtonFilled,
-						Fill:     colors.Raised,
-						Size:     36,
-						IconSize: 18,
 						TestID:   testID,
+						PillID:   testID + "-pill",
 						OnPress:  onPress,
 					},
 				},
@@ -305,6 +322,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 															},
 														},
 														floatingScrollButtonAt(
+															app,
 															showChatScrollTop.Get,
 															app.InterfaceAnimationsEnabled,
 															lucide.ChevronUp,
@@ -1391,7 +1409,7 @@ func chatRow(
 			}
 		},
 		Children: []core.Node{
-			ui.Avatar{Name: displayName, Image: avatarSource(c.Avatar), Size: 40},
+			ui.Avatar{Name: displayName, Image: avatarSource(c.Avatar), Size: components.SizeConfigFor(cx.Env()).SidebarChatAvatarSize},
 			core.Show{
 				When: func() bool { return !app.SidebarCollapsed.Get() },
 				Then: func(cx *core.Scope) core.Node {
@@ -1568,6 +1586,7 @@ func chatDetailContent(
 								},
 							},
 							floatingScrollButtonAt(
+								app,
 								showMsgScrollBottom.Get,
 								app.InterfaceAnimationsEnabled,
 								lucide.ChevronDown,

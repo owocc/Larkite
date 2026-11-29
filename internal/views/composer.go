@@ -741,9 +741,11 @@ func telegramComposer(
 			{Offset: core.Point{Y: 6}, Blur: 20, Color: app.Theme.ShadowMedium()},
 		},
 		Style: core.Style{
-			FlexGrow:   1,
-			FlexShrink: 1,
-			MinWidth:   core.Pt(0),
+			FlexGrow:       1,
+			FlexShrink:     1,
+			MinWidth:       core.Pt(0),
+			MinHeight:      core.Pt(sizes.FloatingButtonSize),
+			JustifyContent: core.JustifyCenter,
 		},
 		Children: []core.Node{
 			// Reply indicator bar (TG-style)

@@ -325,6 +325,18 @@ func TestChatEdgeFadeOnNonApplePlatforms(t *testing.T) {
 						tc.name, id, v.Style.Effects.BackdropFilters, v.Style.Effects.Mask)
 				}
 			}
+
+			composer := app.Find("chat-composer")
+			if composer == nil {
+				t.Fatalf("[%s] expected chat-composer to exist", tc.name)
+			}
+			wantMinH := float32(40)
+			if tc.env.OS == core.OSAndroid {
+				wantMinH = 48
+			}
+			if composer.Frame.Size.Height != core.Points(wantMinH) {
+				t.Fatalf("[%s] expected chat-composer height=%v, got %v", tc.name, wantMinH, composer.Frame.Size.Height)
+			}
 		})
 	}
 }
