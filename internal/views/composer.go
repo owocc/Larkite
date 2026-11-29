@@ -798,14 +798,12 @@ func telegramComposer(
 				When: func() bool { return app.ReplyingTo.Get() != nil },
 				Then: func(cx *core.Scope) core.Node {
 					return core.View{
+						TestID: "composer-reply-bar",
 						Style: core.Style{
 							Direction:      core.Row,
 							AlignItems:     core.AlignCenter,
 							JustifyContent: core.JustifySpaceBetween,
-							Padding:        core.Symmetric(6, 12),
-							Background:     colors.Inset(),
-							Borders:        core.Edges{Bottom: 1},
-							BorderColor:    colors.Line(),
+							Padding:        core.Edges{Top: 8, Bottom: 2, Left: 14, Right: 10},
 							Gap:            8,
 						},
 						Children: []core.Node{

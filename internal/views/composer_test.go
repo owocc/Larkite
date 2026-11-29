@@ -318,3 +318,31 @@ func TestComposerAttachmentsUseFloatingPillsWithoutStripBackground(t *testing.T)
 		t.Fatalf("expected chat-composer to remain full pill (>= 999), got %v", composer.Style.CornerRadius)
 	}
 }
+
+func TestComposerReplyBarHasNoExtraBackground(t *testing.T) {
+	var appState *state.AppState
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		appState = state.NewAppState(cx)
+		chat := models.ChatItem{ChatID: "oc_reply", Name: "Reply Chat", ChatMode: "group"}
+		appState.Chats.Set([]models.ChatItem{chat})
+		appState.SelectedChat.Set(&chat)
+		appState.ReplyingTo.Set(&models.MessageItem{
+			MessageID: "m1",
+			MsgType:   "text",
+			Body:      &models.MessageBody{Content: `{"text":"hello"}`},
+		})
+		return MainView(cx, appState)
+	}, nsgotest.Environment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop}))
+
+	app.Resize(900, 640)
+	app.Settle()
+
+	replyBar := app.Find("composer-reply-bar")
+	if replyBar == nil {
+		t.Fatalf("expected composer-reply-bar to exist")
+	}
+	if replyBar.Style.Background != 0 || replyBar.Style.Borders != (core.Edges{}) {
+		t.Fatalf("expected composer-reply-bar to have no extra background or border, got bg=%#08x borders=%+v",
+			uint32(replyBar.Style.Background), replyBar.Style.Borders)
+	}
+}
