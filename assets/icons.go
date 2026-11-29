@@ -64,3 +64,6 @@ var Fullscreen = loadSVG("fullscreen.svg")
 
 // ChevronLeft returns the custom left chevron back icon from assets/icons/chevron-left.svg.
 var ChevronLeft = loadSVG("chevron-left.svg")
+
+// UserID returns the custom user-id detail icon from assets/icons/user-id.svg.
+var UserID = loadSVG("user-id.svg")

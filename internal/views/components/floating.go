@@ -191,6 +191,7 @@ type FloatingPill struct {
 	Shadows         []core.BoxShadow
 	TestID          string
 	Desktop         core.DesktopViewProps
+	OnPress         func()
 	Style           core.Style
 	StyleFunc       func() core.Style
 	Children        []core.Node
@@ -199,9 +200,14 @@ type FloatingPill struct {
 // Render implements core.Node.
 func (p FloatingPill) Render(cx *core.Scope) core.Node {
 	env := cx.Env()
+	var onPress func(core.PressEvent)
+	if p.OnPress != nil {
+		onPress = func(core.PressEvent) { p.OnPress() }
+	}
 	return core.View{
 		TestID:  p.TestID,
 		Desktop: p.Desktop,
+		OnPress: onPress,
 		Style:   p.Style,
 		StyleFunc: func() core.Style {
 			radius := p.CornerRadius

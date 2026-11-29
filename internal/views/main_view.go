@@ -446,6 +446,51 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 		}
 		app.ShowInspector.Set(open)
 	}
+	openChatDetail := func() {
+		if app.SelectedChat.Get() == nil {
+			return
+		}
+		app.RightPanelMode.Set("inspector")
+		app.ShowInspector.Set(true)
+	}
+	var moreBtnRef core.Ref
+	var moreClickPos core.Point
+	hasMoreClickPos := false
+	showNativeMoreMenu := func() {
+		items := []desktop.MenuItem{
+			{
+				Label:   "查看详情",
+				Icon:    core.MenuIcon{SVG: assets.UserID(), Template: true},
+				Checked: app.ShowInspector.Get() && app.RightPanelMode.Get() == "inspector",
+				OnSelect: func() {
+					toggleRightPanel()
+				},
+			},
+		}
+		if c := app.SelectedChat.Get(); c != nil {
+			chatID := c.ChatID
+			items = append(items, desktop.MenuItem{
+				Label: "刷新消息",
+				Icon:  core.MenuIcon{SVG: lucide.RefreshCw(), Template: true},
+				OnSelect: func() {
+					app.LoadMessages(chatID, true)
+				},
+			})
+		}
+		if hasMoreClickPos {
+			at := moreClickPos
+			hasMoreClickPos = false
+			desktop.PopupMenu(cx, items, at, nil)
+			return
+		}
+		moreBtnRef.Measure(func(_, page core.Bounds, ok bool) {
+			at := core.Point{}
+			if ok {
+				at = core.Point{X: page.Origin.X, Y: page.Origin.Y + page.Size.Height + 4}
+			}
+			desktop.PopupMenu(cx, items, at, nil)
+		})
+	}
 	actionsNodes := []core.Node{
 		core.Show{
 			When: func() bool { return app.SelectedChat.Get() != nil },
@@ -457,36 +502,55 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 				}
 			},
 		},
-		ui.Popover{
-			Open:         moreMenuOpen.Get,
-			OnOpenChange: func(open bool, _ base.Reason) { moreMenuOpen.Set(open) },
-			Placement:    core.PlaceBottom,
-			Align:        core.AlignEnd,
-			Label:        "更多操作",
-			Trigger:      components.CircleIconButton(assets.MoreHFilled, "更多操作", "", 0, 0, nil),
-			Children: []core.Node{
-				core.View{
-					Style: core.Style{Gap: 2, Width: core.Pt(156)},
+		core.Dynamic(func(cx *core.Scope) core.Node {
+			os := cx.Env().OS()
+			if os == core.OSMacOS || os == core.OSWindows || os == core.OSLinux {
+				return core.View{
+					Ref: &moreBtnRef,
+					OnMouseDown: func(ev core.MouseButtonEvent) {
+						moreClickPos = ev.PagePosition
+						hasMoreClickPos = true
+					},
 					Children: []core.Node{
-						components.MenuActionButton("查看详情", lucide.PanelRight, func() {
-							moreMenuOpen.Set(false)
+						components.CircleIconButton(assets.MoreHFilled, "更多操作", "btn-chat-more-menu", 0, 0, showNativeMoreMenu),
+					},
+				}
+			}
+			return ui.Menu{
+				Open:         moreMenuOpen.Get,
+				OnOpenChange: func(open bool, _ base.Reason) { moreMenuOpen.Set(open) },
+				Placement:    core.PlaceBottom,
+				Align:        core.AlignEnd,
+				Label:        "更多操作",
+				TestID:       "btn-chat-more-menu",
+				Trigger:      components.CircleIconButton(assets.MoreHFilled, "更多操作", "", 0, 0, nil),
+				Children: []core.Node{
+					ui.MenuItem{
+						TestID: "chat-menu-details",
+						Text:   "查看详情",
+						Icon:   assets.UserID,
+						OnSelect: func() {
 							toggleRightPanel()
-						}),
-						core.Show{
-							When: func() bool { return app.SelectedChat.Get() != nil },
-							Then: func(cx *core.Scope) core.Node {
-								return components.MenuActionButton("刷新消息", lucide.RefreshCw, func() {
-									moreMenuOpen.Set(false)
+						},
+					},
+					core.Show{
+						When: func() bool { return app.SelectedChat.Get() != nil },
+						Then: func(cx *core.Scope) core.Node {
+							return ui.MenuItem{
+								TestID: "chat-menu-refresh",
+								Text:   "刷新消息",
+								Icon:   lucide.RefreshCw,
+								OnSelect: func() {
 									if c := app.SelectedChat.Get(); c != nil {
 										app.LoadMessages(c.ChatID, true)
 									}
-								})
-							},
+								},
+							}
 						},
 					},
 				},
-			},
-		},
+			}
+		}),
 	}
 
 	wallpaperNode := core.View{
@@ -978,7 +1042,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 											},
 											StyleFunc: func() core.Style {
 												rightOffset := core.Points(0)
-												if app.ShowInspector.Get() && !isCompact() {
+												if app.ShowInspector.Get() && app.RightPanelMode.Get() == "emoji" && !isCompact() {
 													rightOffset = 300 + insetMargin
 												}
 												return core.Style{
@@ -1081,7 +1145,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 											},
 											StyleFunc: func() core.Style {
 												rightOffset := core.Points(0)
-												if app.ShowInspector.Get() && !isCompact() {
+												if app.ShowInspector.Get() && app.RightPanelMode.Get() == "emoji" && !isCompact() {
 													rightOffset = 300 + insetMargin
 												}
 												return core.Style{
@@ -1147,7 +1211,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 																	Glass:    app.LiquidGlassEnabled,
 																	Material: app.SurfaceMaterial,
 																	TestID:   "chat-header-title",
-																	Desktop:  core.DesktopViewProps{WindowDrag: core.WindowDragOn},
+																	OnPress:  openChatDetail,
 																	Style: core.Style{
 																		Direction:  core.Row,
 																		AlignItems: core.AlignCenter,
@@ -1192,9 +1256,11 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 											},
 										},
 
-										// Layer 3: Right detail / emoji inspector panel (same ZIndex as header & composer, above progressive blur)
+										// Layer 3: Right emoji sidebar panel
 										core.Show{
-											When: app.ShowInspector.Get,
+											When: func() bool {
+												return app.ShowInspector.Get() && app.RightPanelMode.Get() == "emoji"
+											},
 											Then: func(cx *core.Scope) core.Node {
 												return core.View{
 													Style: inspectorStyle,
@@ -1235,6 +1301,16 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 														},
 													},
 												}
+											},
+										},
+
+										// Layer 4: Secondary chat detail overlay page
+										core.Show{
+											When: func() bool {
+												return app.ShowInspector.Get() && app.RightPanelMode.Get() == "inspector" && app.SelectedChat.Get() != nil
+											},
+											Then: func(cx *core.Scope) core.Node {
+												return chatDetailOverlay(cx, app, isCompact, effectiveSidebarOffset, currentUserName, currentUserID)
 											},
 										},
 									},
@@ -1770,6 +1846,323 @@ func chatDetailContent(
 							),
 						},
 					}
+				},
+			},
+		},
+	}
+}
+
+func chatDetailOverlay(
+	cx *core.Scope,
+	app *state.AppState,
+	isCompact func() bool,
+	effectiveSidebarOffset func() core.Points,
+	currentUserName, currentUserID func() string,
+) core.Node {
+	colors := ui.ColorsOf(cx)
+	sizes := components.SizeConfigFor(cx.Env())
+	detailMenuOpen := core.NewSignal(cx, false)
+	var detailMoreRef core.Ref
+	var detailClickPos core.Point
+	hasDetailClickPos := false
+	copyChatID := func() {
+		if c := app.SelectedChat.Get(); c != nil && c.ChatID != "" {
+			cx.SetClipboard(c.ChatID)
+			app.Notify("已复制", "已复制 Chat ID 到剪贴板", ui.ToastSuccess)
+		}
+	}
+	copyChatRawJSON := func() {
+		if c := app.SelectedChat.Get(); c != nil {
+			if rawBytes, err := json.MarshalIndent(c, "", "  "); err == nil {
+				cx.SetClipboard(string(rawBytes))
+				app.Notify("已复制", "已复制会话原始 JSON 到剪贴板", ui.ToastSuccess)
+			}
+		}
+	}
+	showNativeDetailMenu := func() {
+		items := []desktop.MenuItem{
+			{
+				Label:    "复制 Chat ID",
+				Icon:     core.MenuIcon{SVG: lucide.Copy(), Template: true},
+				OnSelect: copyChatID,
+			},
+		}
+		if app.DeveloperModeEnabled() {
+			items = append(items, desktop.MenuItem{
+				Label:    "复制原始 JSON",
+				Icon:     core.MenuIcon{SVG: lucide.Braces(), Template: true},
+				OnSelect: copyChatRawJSON,
+			})
+		}
+		if hasDetailClickPos {
+			at := detailClickPos
+			hasDetailClickPos = false
+			desktop.PopupMenu(cx, items, at, nil)
+			return
+		}
+		detailMoreRef.Measure(func(_, page core.Bounds, ok bool) {
+			at := core.Point{}
+			if ok {
+				at = core.Point{X: page.Origin.X, Y: page.Origin.Y + page.Size.Height + 4}
+			}
+			desktop.PopupMenu(cx, items, at, nil)
+		})
+	}
+	detailQuickAction := func(icon func() *core.SVG, label, testID string, onPress func()) core.Node {
+		return core.View{
+			Style: core.Style{AlignItems: core.AlignCenter, Gap: 6, MinWidth: core.Pt(56)},
+			Children: []core.Node{
+				components.FloatingIconButton{
+					Theme:    app.Theme,
+					Glass:    app.LiquidGlassEnabled,
+					Material: app.SurfaceMaterial,
+					Icon:     icon,
+					IconSize: sizes.ToolbarButtonIconSize,
+					Size:     44,
+					Label:    label,
+					TestID:   testID,
+					OnPress:  onPress,
+				},
+				core.Text{
+					Content:   label,
+					Style:     core.Style{FontSize: 11},
+					StyleFunc: func() core.Style { return core.Style{Color: colors.Muted()} },
+				},
+			},
+		}
+	}
+	comingSoon := func(feature string) func() {
+		return func() {
+			app.Notify(feature, "该功能暂未开放", ui.ToastInfo)
+		}
+	}
+	return core.View{
+		TestID: "chat-detail-overlay",
+		Style: core.Style{
+			Position: core.Absolute,
+			Top:      core.Pt(0),
+			Right:    core.Pt(0),
+			Bottom:   core.Pt(0),
+			ZIndex:   5,
+		},
+		StyleFunc: func() core.Style {
+			return core.Style{
+				Left:       core.Pt(effectiveSidebarOffset()),
+				Background: app.Theme.Inset(),
+			}
+		},
+		Children: []core.Node{
+			// Floating back button
+			core.View{
+				Style: core.Style{
+					Position: core.Absolute,
+					Left:     core.Pt(12),
+					ZIndex:   2,
+				},
+				StyleFunc: func() core.Style {
+					return core.Style{Top: core.Pt(chatHeaderTop(cx, isCompact))}
+				},
+				Children: []core.Node{
+					components.FloatingIconButton{
+						Theme:    app.Theme,
+						Glass:    app.LiquidGlassEnabled,
+						Material: app.SurfaceMaterial,
+						Icon:     assets.ChevronLeft,
+						IconSize: sizes.ToolbarButtonIconSize,
+						Size:     sizes.FloatingButtonSize,
+						Label:    "返回聊天",
+						TestID:   "btn-chat-detail-back",
+						OnPress: func() {
+							app.ShowInspector.Set(false)
+						},
+					},
+				},
+			},
+			// Scrollable profile-style detail body
+			core.Scroll{
+				Style: core.Style{FlexGrow: 1, FlexShrink: 1},
+				Children: []core.Node{
+					core.View{
+						Style: core.Style{AlignItems: core.AlignCenter},
+						StyleFunc: func() core.Style {
+							return core.Style{
+								Padding: core.Edges{
+									Top:    chatHeaderTop(cx, isCompact) + 16,
+									Left:   20,
+									Right:  20,
+									Bottom: 32,
+								},
+							}
+						},
+						Children: []core.Node{
+							core.Dynamic(func(cx *core.Scope) core.Node {
+								c := app.SelectedChat.Get()
+								if c == nil {
+									return nil
+								}
+								name := c.DisplayName(currentUserName(), currentUserID())
+								subtitle := c.ModeDescription()
+								if total := app.ChatMemberTotal.Get(); total > 0 && !c.IsP2P() {
+									subtitle = fmt.Sprintf("%d 位成员", total)
+								}
+								return core.View{
+									Style: core.Style{
+										Width:    core.Pct(100),
+										MaxWidth: core.Pt(560),
+										Gap:      16,
+									},
+									Children: []core.Node{
+										// Centered Avatar + Name + Subtitle
+										core.View{
+											Style: core.Style{AlignItems: core.AlignCenter, Gap: 8},
+											Children: []core.Node{
+												ui.Avatar{
+													Name:  name,
+													Image: avatarSource(c.Avatar),
+													Size:  88,
+													Style: core.Style{Overflow: core.Hidden},
+												},
+												core.Text{
+													Content: name,
+													Style:   core.Style{FontSize: 20, FontWeight: core.FontWeightSemibold},
+												},
+												core.Text{
+													Content:   subtitle,
+													Style:     core.Style{FontSize: 13},
+													StyleFunc: func() core.Style { return core.Style{Color: colors.Muted()} },
+												},
+											},
+										},
+										// Quick Action Buttons Row (Telegram-style circular FloatingIconButton)
+										core.View{
+											TestID: "chat-detail-quick-actions",
+											Style: core.Style{
+												Direction:      core.Row,
+												AlignItems:     core.AlignStart,
+												JustifyContent: core.JustifyCenter,
+												Gap:            20,
+												Padding:        core.Edges{Top: 4, Bottom: 4},
+											},
+											Children: []core.Node{
+												detailQuickAction(lucide.BellOff, "静音", "btn-chat-detail-action-mute", comingSoon("静音")),
+												detailQuickAction(assets.Search, "搜索", "btn-chat-detail-action-search", comingSoon("搜索")),
+												detailQuickAction(lucide.Ban, "屏蔽", "btn-chat-detail-action-block", comingSoon("屏蔽")),
+												core.Dynamic(func(cx *core.Scope) core.Node {
+													os := cx.Env().OS()
+													if os == core.OSMacOS || os == core.OSWindows || os == core.OSLinux {
+														return core.View{
+															Style: core.Style{AlignItems: core.AlignCenter, Gap: 6, MinWidth: core.Pt(56)},
+															Children: []core.Node{
+																core.View{
+																	Ref: &detailMoreRef,
+																	OnMouseDown: func(ev core.MouseButtonEvent) {
+																		detailClickPos = ev.PagePosition
+																		hasDetailClickPos = true
+																	},
+																	Children: []core.Node{
+																		components.FloatingIconButton{
+																			Theme:    app.Theme,
+																			Glass:    app.LiquidGlassEnabled,
+																			Material: app.SurfaceMaterial,
+																			Icon:     assets.MoreHFilled,
+																			IconSize: sizes.ToolbarButtonIconSize,
+																			Size:     44,
+																			Label:    "更多",
+																			TestID:   "btn-chat-detail-action-more",
+																			OnPress:  showNativeDetailMenu,
+																		},
+																	},
+																},
+																core.Text{
+																	Content:   "更多",
+																	Style:     core.Style{FontSize: 11},
+																	StyleFunc: func() core.Style { return core.Style{Color: colors.Muted()} },
+																},
+															},
+														}
+													}
+													return core.View{
+														Style: core.Style{AlignItems: core.AlignCenter, Gap: 6, MinWidth: core.Pt(56)},
+														Children: []core.Node{
+															components.FloatingPill{
+																Theme:    app.Theme,
+																Glass:    app.LiquidGlassEnabled,
+																Material: app.SurfaceMaterial,
+																Style: core.Style{
+																	Direction:      core.Row,
+																	AlignItems:     core.AlignCenter,
+																	JustifyContent: core.JustifyCenter,
+																	Width:          core.Pt(44),
+																	Height:         core.Pt(44),
+																},
+																Children: []core.Node{
+																	ui.Menu{
+																		Open:         detailMenuOpen.Get,
+																		OnOpenChange: func(open bool, _ base.Reason) { detailMenuOpen.Set(open) },
+																		Placement:    core.PlaceBottom,
+																		Align:        core.AlignEnd,
+																		Label:        "更多",
+																		TestID:       "btn-chat-detail-action-more",
+																		Trigger:      components.CircleIconButton(assets.MoreHFilled, "更多", "", 44, sizes.ToolbarButtonIconSize, nil),
+																		Children: []core.Node{
+																			ui.MenuItem{
+																				TestID:   "chat-detail-menu-copy-id",
+																				Text:     "复制 Chat ID",
+																				Icon:     lucide.Copy,
+																				OnSelect: copyChatID,
+																			},
+																			core.Show{
+																				When: app.DeveloperModeEnabled,
+																				Then: func(cx *core.Scope) core.Node {
+																					return ui.MenuItem{
+																						TestID:   "chat-detail-menu-copy-raw",
+																						Text:     "复制原始 JSON",
+																						Icon:     lucide.Braces,
+																						OnSelect: copyChatRawJSON,
+																					}
+																				},
+																			},
+																		},
+																	},
+																},
+															},
+															core.Text{
+																Content:   "更多",
+																Style:     core.Style{FontSize: 11},
+																StyleFunc: func() core.Style { return core.Style{Color: colors.Muted()} },
+															},
+														},
+													}
+												}),
+											},
+										},
+										// Grouped Info Card
+										core.View{
+											Style: core.Style{
+												CornerRadius: 12,
+												Padding:      core.Symmetric(8, 14),
+												Gap:          10,
+											},
+											StyleFunc: func() core.Style {
+												return core.Style{
+													Background:  app.Theme.Surface(),
+													BorderColor: app.Theme.Line(),
+													BorderWidth: 1,
+												}
+											},
+											Children: []core.Node{
+												inspectorRow(cx, "Chat ID", c.ChatID),
+												inspectorRow(cx, "会话类型", c.ModeDescription()),
+												inspectorRow(cx, "状态", c.StatusDescription()),
+												inspectorRow(cx, "群主 ID", c.OwnerID),
+												inspectorRow(cx, "成员数量", fmt.Sprintf("%d", app.ChatMemberTotal.Get())),
+											},
+										},
+									},
+								}
+							}),
+						},
+					},
 				},
 			},
 		},

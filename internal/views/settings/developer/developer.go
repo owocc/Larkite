@@ -11,7 +11,7 @@ import (
 
 // Summary returns a short status text for the Developer Mode row in Settings.
 func Summary(cfg models.DeveloperConfig) string {
-	if cfg.CopyRawMessageEnabled {
+	if cfg.Enabled || cfg.CopyRawMessageEnabled {
 		return "已开启"
 	}
 	return "已关闭"
@@ -43,6 +43,20 @@ func Page(cx *core.Scope, app *state.AppState, onOpenConsole ...func()) core.Nod
 					}
 				},
 				Children: []core.Node{
+					toggleRow(
+						app,
+						lucide.Code,
+						"开启开发者模式",
+						"启用开发者模式后，可在会话详情等页面使用「复制原始 JSON」等调试功能",
+						"switch-dev-mode-enabled",
+						true,
+						func() bool { return app.DeveloperConfig.Get().Enabled },
+						func(v bool) {
+							cfg := app.DeveloperConfig.Get()
+							cfg.Enabled = v
+							app.UpdateDeveloperConfig(cfg)
+						},
+					),
 					toggleRow(
 						app,
 						lucide.Braces,

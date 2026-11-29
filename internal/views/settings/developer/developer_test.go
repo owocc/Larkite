@@ -16,6 +16,17 @@ func TestDeveloperPageCopyRawMessageToggle(t *testing.T) {
 		return Page(cx, appState)
 	})
 
+	if appState.DeveloperModeEnabled() {
+		t.Fatalf("expected DeveloperModeEnabled to be false by default")
+	}
+	app.Press("switch-dev-mode-enabled")
+	if !appState.DeveloperModeEnabled() {
+		t.Fatalf("expected DeveloperModeEnabled to be true after toggle")
+	}
+	if got := appState.Store.LoadDeveloperConfig().Enabled; !got {
+		t.Fatalf("expected DeveloperConfig.Enabled=true to be persisted")
+	}
+
 	if appState.CopyRawMessageEnabled() {
 		t.Fatalf("expected CopyRawMessageEnabled to be false by default")
 	}
@@ -26,6 +37,14 @@ func TestDeveloperPageCopyRawMessageToggle(t *testing.T) {
 	}
 	if got := appState.Store.LoadDeveloperConfig().CopyRawMessageEnabled; !got {
 		t.Fatalf("expected CopyRawMessageEnabled=true to be persisted")
+	}
+
+	app.Press("switch-dev-mode-enabled")
+	if appState.DeveloperModeEnabled() {
+		t.Fatalf("expected DeveloperModeEnabled to be false after toggling back")
+	}
+	if got := appState.Store.LoadDeveloperConfig().Enabled; got {
+		t.Fatalf("expected DeveloperConfig.Enabled=false to be persisted")
 	}
 
 	app.Press("switch-dev-copy-raw-message")

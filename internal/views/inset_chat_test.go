@@ -446,3 +446,123 @@ func TestCompactChatHeaderTitleFillsRemainingWidth(t *testing.T) {
 		t.Fatalf("expected wide mode chat-header-title to restore content width (gap=%v > 40)", wideGapAgain)
 	}
 }
+
+func TestChatHeaderMoreMenuUsesNativeMenu(t *testing.T) {
+	// Desktop (macOS): uses native OS PopupMenu via desktop.PopupMenu.
+	var desktopState *state.AppState
+	desktopApp := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		desktopState = state.NewAppState(cx)
+		chat := models.ChatItem{ChatID: "oc_menu", Name: "Menu Chat", ChatMode: "group"}
+		desktopState.Chats.Set([]models.ChatItem{chat})
+		desktopState.SelectedChat.Set(&chat)
+		return MainView(cx, desktopState)
+	}, nsgotest.Environment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop}))
+
+	desktopApp.Resize(900, 640)
+	desktopApp.Settle()
+
+	desktopApp.Press("btn-chat-more-menu")
+	desktopApp.Settle()
+
+	if len(desktopApp.PopupMenu) != 2 ||
+		desktopApp.PopupMenu[0].Label != "查看详情" ||
+		desktopApp.PopupMenu[1].Label != "刷新消息" {
+		t.Fatalf("expected native desktop PopupMenu with 查看详情 & 刷新消息, got %+v", desktopApp.PopupMenu)
+	}
+	if desktopApp.PopupMenu[0].Icon.Empty() {
+		t.Fatalf("expected 查看详情 native menu item to have user-id icon")
+	}
+	desktopApp.ChoosePopup("查看详情")
+	desktopApp.Settle()
+
+	if !desktopState.ShowInspector.Get() || !desktopApp.Exists("chat-detail-overlay") {
+		t.Fatalf("expected choosing 查看详情 in native PopupMenu to open chat-detail-overlay")
+	}
+
+	// Clicking back button on overlay returns to chat.
+	desktopApp.Press("btn-chat-detail-back")
+	desktopApp.Settle()
+	if desktopState.ShowInspector.Get() || desktopApp.Exists("chat-detail-overlay") {
+		t.Fatalf("expected btn-chat-detail-back to close chat-detail-overlay")
+	}
+
+	// Clicking chat-header-title also opens chat-detail-overlay.
+	desktopApp.Press("chat-header-title")
+	desktopApp.Settle()
+	if !desktopState.ShowInspector.Get() || !desktopApp.Exists("chat-detail-overlay") {
+		t.Fatalf("expected pressing chat-header-title to open chat-detail-overlay")
+	}
+
+	// Detail overlay hides raw JSON card, removes top-right more button, and shows quick actions.
+	if desktopApp.Exists("btn-chat-detail-more") {
+		t.Fatalf("expected btn-chat-detail-more to be removed from chat-detail-overlay header")
+	}
+	for _, id := range []string{
+		"btn-chat-detail-action-mute",
+		"btn-chat-detail-action-search",
+		"btn-chat-detail-action-block",
+		"btn-chat-detail-action-more",
+	} {
+		if !desktopApp.Exists(id) {
+			t.Fatalf("expected quick action button %s in chat-detail-overlay", id)
+		}
+	}
+	for _, txt := range desktopApp.Texts() {
+		if txt == "原始 OpenAPI JSON" {
+			t.Fatalf("expected 原始 OpenAPI JSON to be hidden from chat-detail-overlay")
+		}
+	}
+
+	// With developer mode disabled, clicking in-page 更多 only has 复制 Chat ID.
+	desktopApp.Press("btn-chat-detail-action-more")
+	desktopApp.Settle()
+	if len(desktopApp.PopupMenu) != 1 || desktopApp.PopupMenu[0].Label != "复制 Chat ID" {
+		t.Fatalf("expected only 复制 Chat ID when developer mode is disabled, got %+v", desktopApp.PopupMenu)
+	}
+	desktopApp.ClosePopup()
+	desktopApp.Settle()
+
+	// Enabling developer mode adds 复制原始 JSON to the in-page 更多 menu.
+	devCfg := desktopState.DeveloperConfig.Get()
+	devCfg.Enabled = true
+	desktopState.UpdateDeveloperConfig(devCfg)
+	desktopApp.Settle()
+
+	desktopApp.Press("btn-chat-detail-action-more")
+	desktopApp.Settle()
+	if len(desktopApp.PopupMenu) != 2 || desktopApp.PopupMenu[1].Label != "复制原始 JSON" {
+		t.Fatalf("expected 复制原始 JSON when developer mode is enabled, got %+v", desktopApp.PopupMenu)
+	}
+	desktopApp.ChoosePopup("复制原始 JSON")
+	desktopApp.Settle()
+	if desktopApp.Clipboard == "" {
+		t.Fatalf("expected choosing 复制原始 JSON to copy chat JSON to clipboard")
+	}
+
+	// Mobile (Android): uses ui.Menu sheet/popup.
+	var mobileState *state.AppState
+	mobileApp := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		mobileState = state.NewAppState(cx)
+		chat := models.ChatItem{ChatID: "oc_menu_m", Name: "Mobile Menu", ChatMode: "group"}
+		mobileState.Chats.Set([]models.ChatItem{chat})
+		mobileState.SelectedChat.Set(&chat)
+		return MainView(cx, mobileState)
+	}, nsgotest.Environment(core.Environment{OS: core.OSAndroid, Idiom: core.IdiomPhone}))
+
+	mobileApp.Resize(412, 840)
+	mobileApp.Settle()
+
+	mobileApp.Press("btn-chat-more-menu")
+	mobileApp.Settle()
+
+	if !mobileApp.Exists("chat-menu-details") || !mobileApp.Exists("chat-menu-refresh") {
+		t.Fatalf("expected chat-menu-details and chat-menu-refresh in mobile ui.Menu")
+	}
+
+	mobileApp.Press("chat-menu-details")
+	mobileApp.Settle()
+
+	if !mobileState.ShowInspector.Get() {
+		t.Fatalf("expected pressing chat-menu-details to open inspector on mobile")
+	}
+}
