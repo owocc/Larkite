@@ -629,7 +629,19 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 
 		isAndroid := cx.Env().OS() == core.OSAndroid
 		sizes := components.SizeConfigFor(cx.Env())
-		sidebarTabHeight := sizes.SidebarTabHeight
+		tabsWidth := core.NewSignal(cx, core.Points(0))
+		showTabLabels := func() bool {
+			if !app.ChatStyleConfig.Get().EffectiveSidebarTabLabels(isAndroid) {
+				return false
+			}
+			if w := tabsWidth.Get(); w > 0 && w < 200 {
+				return false
+			}
+			if !isCompact() && app.CurrentSidebarWidth() < 200 {
+				return false
+			}
+			return true
+		}
 		sidebarTabLabel := func(tab sidebarTab, label string) core.Node {
 			return core.Text{
 				Content:  label,
@@ -650,26 +662,33 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 			}
 		}
 		sidebarTabIcon := func(tab sidebarTab, label string, svg func() *core.SVG) core.Node {
-			icon := ui.Icon(svg, sizes.SidebarTabIconSize, func() core.Color {
-				if activeSidebarTab() == tab {
-					return app.Theme.Accent()
+			return core.Dynamic(func(cx *core.Scope) core.Node {
+				withLabel := showTabLabels()
+				iconSize := core.Points(24)
+				if withLabel {
+					iconSize = 20
 				}
-				return app.Theme.Text()
+				icon := ui.Icon(svg, iconSize, func() core.Color {
+					if activeSidebarTab() == tab {
+						return app.Theme.Accent()
+					}
+					return app.Theme.Text()
+				})
+				if !withLabel {
+					return icon
+				}
+				return core.View{
+					Style: core.Style{
+						AlignItems:     core.AlignCenter,
+						JustifyContent: core.JustifyCenter,
+						Gap:            2,
+					},
+					Children: []core.Node{
+						icon,
+						sidebarTabLabel(tab, label),
+					},
+				}
 			})
-			if !isAndroid {
-				return icon
-			}
-			return core.View{
-				Style: core.Style{
-					AlignItems:     core.AlignCenter,
-					JustifyContent: core.JustifyCenter,
-					Gap:            2,
-				},
-				Children: []core.Node{
-					icon,
-					sidebarTabLabel(tab, label),
-				},
-			}
 		}
 
 		topBlurMask := core.LinearGradient(180,
@@ -699,6 +718,9 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 			When: func() bool { return !isCollapsed() },
 			Then: func(cx *core.Scope) core.Node {
 				return core.View{
+					OnLayout: func(b core.Bounds) {
+						tabsWidth.Set(b.Size.Width)
+					},
 					Style: core.Style{
 						Position:   core.Absolute,
 						Left:       core.Pt(20),
@@ -719,9 +741,15 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 							OnChange: onSelectSidebarTab,
 							Style:    core.Style{Width: core.Pct(100), MaxWidth: core.Pt(500)},
 							TabStyle: core.Style{
-								Height:       core.Pt(sidebarTabHeight),
 								Padding:      core.All(0),
 								CornerRadius: 999,
+							},
+							TabStyleFunc: func() core.Style {
+								h := core.Points(40)
+								if showTabLabels() {
+									h = 46
+								}
+								return core.Style{Height: core.Pt(h)}
 							},
 							Options: []ui.Option[sidebarTab]{
 								{
@@ -747,13 +775,18 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 									Label:  "我的",
 									TestID: "sidebar-tab-me",
 									Content: core.Dynamic(func(cx *core.Scope) core.Node {
+										withLabel := showTabLabels()
+										avatarSize := core.Points(30)
+										if withLabel {
+											avatarSize = 22
+										}
 										avatar := ui.Avatar{
 											Name:  currentUserName(),
 											Image: avatarSource(currentUserAvatar()),
-											Size:  sizes.SidebarTabAvatarSize,
+											Size:  avatarSize,
 											Style: core.Style{Overflow: core.Hidden},
 										}
-										if !isAndroid {
+										if !withLabel {
 											return avatar
 										}
 										return core.View{

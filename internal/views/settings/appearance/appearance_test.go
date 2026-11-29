@@ -198,3 +198,46 @@ func TestAppearanceMaterialSelectOptionsByPlatform(t *testing.T) {
 		})
 	}
 }
+
+func TestAppearanceSidebarTabLabelsDefaultAndToggle(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		env         core.Environment
+		wantDefault bool
+	}{
+		{name: "Android defaults to enabled", env: core.Environment{OS: core.OSAndroid}, wantDefault: true},
+		{name: "macOS defaults to disabled", env: core.Environment{OS: core.OSMacOS}, wantDefault: false},
+		{name: "Windows defaults to disabled", env: core.Environment{OS: core.OSWindows}, wantDefault: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var appState *state.AppState
+			app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+				appState = state.NewAppState(cx)
+				return Page(cx, appState, func() {})
+			}, nsgotest.Environment(tc.env))
+			app.Resize(600, 800)
+			app.Settle()
+
+			if len(app.QueryMounted("switch-sidebar-tab-labels")) == 0 {
+				t.Fatalf("[%s] expected switch-sidebar-tab-labels to be mounted", tc.name)
+			}
+			isAndroid := tc.env.OS == core.OSAndroid
+			if got := appState.ChatStyleConfig.Get().EffectiveSidebarTabLabels(isAndroid); got != tc.wantDefault {
+				t.Fatalf("[%s] expected default EffectiveSidebarTabLabels=%v, got %v", tc.name, tc.wantDefault, got)
+			}
+
+			if isAndroid {
+				appState.SetSidebarTabLabels(!tc.wantDefault)
+			} else {
+				app.Press("switch-sidebar-tab-labels")
+			}
+			app.Settle()
+			if got := appState.ChatStyleConfig.Get().EffectiveSidebarTabLabels(isAndroid); got != !tc.wantDefault {
+				t.Fatalf("[%s] expected toggled EffectiveSidebarTabLabels=%v, got %v", tc.name, !tc.wantDefault, got)
+			}
+			if got := appState.Store.LoadChatStyleConfig().EffectiveSidebarTabLabels(isAndroid); got != !tc.wantDefault {
+				t.Fatalf("[%s] expected persisted EffectiveSidebarTabLabels=%v, got %v", tc.name, !tc.wantDefault, got)
+			}
+		})
+	}
+}

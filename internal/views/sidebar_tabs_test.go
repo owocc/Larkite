@@ -331,4 +331,18 @@ func TestAndroidSidebarTabsShowCurrentLabel(t *testing.T) {
 	if contactsLabel == nil || contactsLabel.TextStyle.Font.Weight != core.FontWeightBold {
 		t.Fatalf("expected selected Android tab label 联系人 to be bold, got %+v", contactsLabel)
 	}
+
+	// Narrow sidebar/tabs (< 200pt) hides labels automatically.
+	app.Resize(210, 840)
+	app.Settle()
+	if findTextView(app.Find("sidebar-tab-contacts"), "联系人") != nil {
+		t.Fatalf("expected Android tab label 联系人 to hide when tabs width < 200")
+	}
+
+	// Expanding back restores labels.
+	app.Resize(412, 840)
+	app.Settle()
+	if findTextView(app.Find("sidebar-tab-contacts"), "联系人") == nil {
+		t.Fatalf("expected Android tab label 联系人 to reappear when width >= 200")
+	}
 }

@@ -438,6 +438,20 @@ func (s *AppState) SetInsetLayout(inset bool) {
 	s.Store.SaveChatStyleConfig(cfg)
 }
 
+// SidebarTabLabels reports whether sidebar bottom tabs show text labels.
+func (s *AppState) SidebarTabLabels() bool {
+	return s.ChatStyleConfig.Get().EffectiveSidebarTabLabels(runtime.GOOS == "android")
+}
+
+// SetSidebarTabLabels updates and persists whether sidebar bottom tabs show text labels.
+func (s *AppState) SetSidebarTabLabels(enabled bool) {
+	cfg := s.ChatStyleConfig.Get().Normalize()
+	v := enabled
+	cfg.SidebarTabLabels = &v
+	s.ChatStyleConfig.Set(cfg)
+	s.Store.SaveChatStyleConfig(cfg)
+}
+
 // InsetLayout reports whether the main workspace uses SidebarShellInset.
 func (s *AppState) InsetLayout() bool {
 	return s.ChatStyleConfig.Get().InsetLayout

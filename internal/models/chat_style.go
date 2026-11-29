@@ -12,6 +12,7 @@ const (
 type ChatStyleConfig struct {
 	MessageAlignment MessageAlignment `json:"message_alignment"`
 	InsetLayout      bool             `json:"inset_layout"`
+	SidebarTabLabels *bool            `json:"sidebar_tab_labels,omitempty"`
 }
 
 func DefaultChatStyleConfig() ChatStyleConfig {
@@ -25,6 +26,15 @@ func (c ChatStyleConfig) Normalize() ChatStyleConfig {
 		c.MessageAlignment = MessageAlignmentLeftRight
 	}
 	return c
+}
+
+// EffectiveSidebarTabLabels reports whether bottom sidebar tabs should display text labels.
+// When unset, it defaults to true on Android and false on other platforms.
+func (c ChatStyleConfig) EffectiveSidebarTabLabels(isAndroid bool) bool {
+	if c.SidebarTabLabels != nil {
+		return *c.SidebarTabLabels
+	}
+	return isAndroid
 }
 
 // BubbleMode reports whether outgoing messages are rendered on the right in bubble layout

@@ -40,6 +40,7 @@ func Label(mode services.ThemeMode) string {
 
 // Page renders the Appearance & Theme settings subpage.
 func Page(cx *core.Scope, app *state.AppState, onOpenGallery func()) core.Node {
+	isAndroid := cx.Env().OS() == core.OSAndroid
 	return core.View{
 		Style: core.Style{Padding: core.All(18), Gap: 20},
 		Children: []core.Node{
@@ -102,6 +103,15 @@ func Page(cx *core.Scope, app *state.AppState, onOpenGallery func()) core.Node {
 								app.InsetLayout,
 								"switch-layout-inset",
 								app.SetInsetLayout,
+							),
+							listDivider(app),
+							switchSettingRow(
+								app,
+								"侧边栏标签文字",
+								"在底部导航栏图标下方显示文字标签（宽度小于 200 时自动隐藏）",
+								func() bool { return app.ChatStyleConfig.Get().EffectiveSidebarTabLabels(isAndroid) },
+								"switch-sidebar-tab-labels",
+								app.SetSidebarTabLabels,
 							),
 						},
 					},

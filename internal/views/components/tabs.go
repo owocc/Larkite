@@ -38,9 +38,10 @@ type SegmentedTabs[T comparable] struct {
 	Size      ui.Size
 	Label     string
 	LabelFunc func() string
-	TestID    string
-	TabStyle  core.Style
-	Style     core.Style
+	TestID       string
+	TabStyle     core.Style
+	TabStyleFunc func() core.Style
+	Style        core.Style
 }
 
 // Render implements core.Node.
@@ -351,6 +352,9 @@ func (t SegmentedTabs[T]) renderFloating(cx *core.Scope) core.Node {
 			StyleFunc: func() core.Style {
 				look := tabLook()
 				s := look.Merge(t.TabStyle)
+				if t.TabStyleFunc != nil {
+					s = s.Merge(t.TabStyleFunc())
+				}
 				if t.TabStyle.Selected != nil {
 					chosen := look.Selected.Merge(*t.TabStyle.Selected)
 					s.Selected = &chosen
