@@ -5,6 +5,7 @@ import (
 	"math"
 	"strings"
 
+	"github.com/larkite/larkite/internal/models"
 	"github.com/larkite/larkite/internal/services"
 	"github.com/larkite/larkite/internal/state"
 	"github.com/larkite/larkite/internal/theme"
@@ -65,6 +66,7 @@ func Page(cx *core.Scope, app *state.AppState, onOpenGallery func()) core.Node {
 						},
 					},
 					appearanceModeSegmented(cx, app),
+					materialSelectRow(cx, app),
 				},
 			},
 
@@ -804,6 +806,77 @@ func appearanceModeSegmented(cx *core.Scope, app *state.AppState) core.Node {
 			return core.Style{Background: app.Theme.Inset()}
 		},
 		Children: items,
+	}
+}
+
+func materialLabel(m models.SurfaceMaterial) string {
+	switch m {
+	case models.MaterialSolid:
+		return "多色"
+	case models.MaterialBlur:
+		return "毛玻璃"
+	case models.MaterialGlass:
+		return "液态玻璃"
+	default:
+		return "多色"
+	}
+}
+
+func materialSelectOptions(isApple bool) []ui.Option[models.SurfaceMaterial] {
+	mats := models.AvailableMaterials(isApple)
+	opts := make([]ui.Option[models.SurfaceMaterial], 0, len(mats))
+	for _, m := range mats {
+		opts = append(opts, ui.Option[models.SurfaceMaterial]{
+			Value:  m,
+			Label:  materialLabel(m),
+			TestID: "material-option-" + string(m),
+		})
+	}
+	return opts
+}
+
+func materialSelectRow(cx *core.Scope, app *state.AppState) core.Node {
+	isApple := components.IsApplePlatform(cx.Env())
+	subtitle := "控制悬浮栏与标签栏材质（当前系统支持多色、毛玻璃）"
+	if isApple {
+		subtitle = "控制悬浮栏与标签栏材质（macOS / iOS 支持多色、毛玻璃、液态玻璃）"
+	}
+	return core.View{
+		Style: core.Style{
+			Direction:      core.Row,
+			AlignItems:     core.AlignCenter,
+			JustifyContent: core.JustifySpaceBetween,
+			Padding:        core.Symmetric(10, 14),
+			CornerRadius:   16,
+			Gap:            12,
+		},
+		StyleFunc: func() core.Style {
+			return core.Style{Background: app.Theme.Inset()}
+		},
+		Children: []core.Node{
+			core.View{
+				Style: core.Style{FlexShrink: 1, MinWidth: core.Pt(0), Gap: 2},
+				Children: []core.Node{
+					core.Text{
+						Content:   "材质",
+						Style:     core.Style{FontSize: 13, FontWeight: core.FontWeightMedium},
+						StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Text()} },
+					},
+					core.Text{
+						Content:   subtitle,
+						Style:     core.Style{FontSize: 11},
+						StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
+					},
+				},
+			},
+			ui.Select[models.SurfaceMaterial]{
+				TestID:   "select-appearance-material",
+				Style:    core.Style{Width: core.Pt(120), FlexShrink: 0},
+				Value:    func() models.SurfaceMaterial { return app.GeneralConfig.Get().EffectiveMaterial(isApple) },
+				OnChange: app.SetSurfaceMaterial,
+				Options:  materialSelectOptions(isApple),
+			},
+		},
 	}
 }
 

@@ -3,6 +3,7 @@ package components
 import (
 	"runtime"
 
+	"github.com/larkite/larkite/internal/models"
 	"github.com/larkite/larkite/internal/theme"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
@@ -52,12 +53,47 @@ func ResolveSurfaceMode(env *core.Env, glassRequested bool) SurfaceMode {
 	return SurfaceBlur
 }
 
+// ResolveSurfaceModeForMaterial resolves the floating surface tier from a unified
+// SurfaceMaterial preference, platform capabilities, and accessibility settings.
+func ResolveSurfaceModeForMaterial(env *core.Env, material models.SurfaceMaterial) SurfaceMode {
+	if env != nil && env.IncreaseContrast() {
+		return SurfaceSolid
+	}
+	switch material {
+	case models.MaterialSolid:
+		return SurfaceSolid
+	case models.MaterialBlur:
+		return SurfaceBlur
+	case models.MaterialGlass:
+		if !IsApplePlatform(env) {
+			return SurfaceBlur
+		}
+		if env != nil && env.OS() != "" && !env.OSVersion().AtLeast(26, 0) {
+			return SurfaceBlur
+		}
+		return SurfaceGlass
+	default:
+		if IsApplePlatform(env) {
+			return ResolveSurfaceMode(env, true)
+		}
+		return SurfaceBlur
+	}
+}
+
+func resolveComponentSurfaceMode(env *core.Env, materialFn func() models.SurfaceMaterial, glassFn func() bool) SurfaceMode {
+	if materialFn != nil {
+		return ResolveSurfaceModeForMaterial(env, materialFn())
+	}
+	return ResolveSurfaceMode(env, glassFn != nil && glassFn())
+}
+
 // FloatingSurfaceOptions configures adaptive Liquid Glass vs blur vs solid surface styling.
 type FloatingSurfaceOptions struct {
 	Theme           theme.Colors
 	Glass           bool
 	Mode            *SurfaceMode
 	Dark            bool
+	Android         bool
 	CornerRadius    core.Points
 	SolidBackground core.Color
 	Highlighted     bool
@@ -110,11 +146,21 @@ func FloatingSurfaceStyle(opts FloatingSurfaceOptions) core.Style {
 		if opts.Highlighted {
 			bg = ui.Mix(bg, opts.Theme.Accent(), 0.10)
 		}
+		blurRadius := core.Points(16)
+		bgAlpha := float32(0.78)
+		blurShadows := shadows
+		if opts.Android {
+			// Android RenderEffect.createBlurEffect runs at full view resolution per pill;
+			// a smaller radius + higher tint opacity + no extra shadow pass avoids frame drops.
+			blurRadius = 6
+			bgAlpha = 0.86
+			blurShadows = nil
+		}
 		return core.Style{
 			CornerRadius:    radius,
-			Background:      ui.Alpha(bg, 0.78),
-			BackdropFilters: []core.Filter{core.Blur(16)},
-			Shadows:         shadows,
+			Background:      ui.Alpha(bg, bgAlpha),
+			BackdropFilters: []core.Filter{core.Blur(blurRadius)},
+			Shadows:         blurShadows,
 		}
 	}
 
@@ -137,6 +183,7 @@ func FloatingSurfaceStyle(opts FloatingSurfaceOptions) core.Style {
 type FloatingPill struct {
 	Theme           theme.Colors
 	Glass           func() bool
+	Material        func() models.SurfaceMaterial
 	CornerRadius    core.Points
 	CornerRadiusFn  func() core.Points
 	SolidBackground core.Color
@@ -160,12 +207,13 @@ func (p FloatingPill) Render(cx *core.Scope) core.Node {
 			if p.CornerRadiusFn != nil {
 				radius = p.CornerRadiusFn()
 			}
-			mode := ResolveSurfaceMode(env, p.Glass != nil && p.Glass())
+			mode := resolveComponentSurfaceMode(env, p.Material, p.Glass)
 			return FloatingSurfaceStyle(FloatingSurfaceOptions{
 				Theme:           p.Theme,
 				Glass:           mode == SurfaceGlass,
 				Mode:            &mode,
 				Dark:            env.Dark(),
+				Android:         isAndroidPlatform(env),
 				CornerRadius:    radius,
 				SolidBackground: p.SolidBackground,
 				Highlighted:     p.Highlighted != nil && p.Highlighted(),
@@ -213,6 +261,7 @@ func CircleIconButton(
 type FloatingIconButton struct {
 	Theme    theme.Colors
 	Glass    func() bool
+	Material func() models.SurfaceMaterial
 	Icon     func() *core.SVG
 	IconSize core.Points
 	Size     core.Points
@@ -235,12 +284,13 @@ func (b FloatingIconButton) Render(cx *core.Scope) core.Node {
 		iconSize = cfg.FloatingButtonIconSize
 	}
 	btn := CircleIconButton(b.Icon, b.Label, b.TestID, size, iconSize, b.OnPress)
-	if b.Glass == nil {
+	if b.Glass == nil && b.Material == nil {
 		return btn
 	}
 	return FloatingPill{
 		Theme:        b.Theme,
 		Glass:        b.Glass,
+		Material:     b.Material,
 		CornerRadius: 999,
 		TestID:       b.PillID,
 		Desktop:      b.Desktop,
@@ -276,6 +326,13 @@ func IsApplePlatform(env *core.Env) bool {
 		return runtime.GOOS == "darwin" || runtime.GOOS == "ios"
 	}
 	return os == core.OSMacOS || os == core.OSIOS
+}
+
+func isAndroidPlatform(env *core.Env) bool {
+	if env != nil && env.OS() != "" {
+		return env.OS() == core.OSAndroid
+	}
+	return runtime.GOOS == "android"
 }
 
 // EdgeFadeStyle returns a progressive linear-gradient overlay style matching

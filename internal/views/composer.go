@@ -686,6 +686,7 @@ func telegramComposer(
 	attachPill := components.FloatingPill{
 		Theme:       app.Theme,
 		Glass:       app.LiquidGlassEnabled,
+		Material:    app.SurfaceMaterial,
 		Highlighted: dragging.Get,
 		Shadows: []core.BoxShadow{
 			{Offset: core.Point{Y: 2}, Blur: 12, Color: app.Theme.ShadowSubtle()},
@@ -721,9 +722,10 @@ func telegramComposer(
 	}
 
 	inputPill := components.FloatingPill{
-		Theme:  app.Theme,
-		Glass:  app.LiquidGlassEnabled,
-		TestID: "chat-composer",
+		Theme:    app.Theme,
+		Glass:    app.LiquidGlassEnabled,
+		Material: app.SurfaceMaterial,
+		TestID:   "chat-composer",
 		CornerRadiusFn: func() core.Points {
 			mounted.Get()
 			rev.Get()
@@ -1175,6 +1177,7 @@ func telegramComposer(
 					components.FloatingIconButton{
 						Theme:    app.Theme,
 						Glass:    app.LiquidGlassEnabled,
+						Material: app.SurfaceMaterial,
 						Icon:     lucide.X,
 						IconSize: sizes.ToolbarButtonIconSize,
 						Size:     sizes.FloatingButtonSize,
@@ -1185,6 +1188,7 @@ func telegramComposer(
 					components.FloatingPill{
 						Theme:        app.Theme,
 						Glass:        app.LiquidGlassEnabled,
+						Material:     app.SurfaceMaterial,
 						CornerRadius: 999,
 						TestID:       "expanded-composer-toolbar",
 						Style: core.Style{

@@ -13,10 +13,30 @@ const (
 	SidebarCollapseThreshold = 150
 )
 
+// SurfaceMaterial controls the floating chrome surface material across platforms.
+type SurfaceMaterial string
+
+const (
+	MaterialSolid SurfaceMaterial = "solid"
+	MaterialBlur  SurfaceMaterial = "blur"
+	MaterialGlass SurfaceMaterial = "glass"
+)
+
+// AvailableMaterials returns the surface materials selectable on the given platform.
+// Liquid Glass is only available on macOS and iOS; other platforms support Solid and Blur.
+func AvailableMaterials(isApple bool) []SurfaceMaterial {
+	if isApple {
+		return []SurfaceMaterial{MaterialSolid, MaterialBlur, MaterialGlass}
+	}
+	return []SurfaceMaterial{MaterialSolid, MaterialBlur}
+}
+
 // GeneralConfig stores general application preferences.
 type GeneralConfig struct {
 	// LiquidGlass controls whether macOS 26 Liquid Glass material is enabled on floating chrome.
 	LiquidGlass bool `json:"liquid_glass"`
+	// Material stores the unified floating surface material (solid, blur, or glass).
+	Material SurfaceMaterial `json:"material,omitempty"`
 	// PredictiveBack controls whether Android predictive back gesture is enabled (defaults to true).
 	PredictiveBack *bool `json:"predictive_back,omitempty"`
 	// SidebarWidth stores the user's preferred expanded sidebar width in points.
@@ -31,8 +51,36 @@ func DefaultGeneralConfig() GeneralConfig {
 	pb := true
 	return GeneralConfig{
 		LiquidGlass:    true,
+		Material:       MaterialGlass,
 		PredictiveBack: &pb,
 		SidebarWidth:   DefaultSidebarWidth,
+	}
+}
+
+// EffectiveMaterial resolves the configured surface material for the current platform,
+// falling back to MaterialBlur when MaterialGlass is configured on non-Apple platforms.
+func (c GeneralConfig) EffectiveMaterial(isApple bool) SurfaceMaterial {
+	m := c.Material
+	if m == "" {
+		if c.LiquidGlass {
+			m = MaterialGlass
+		} else {
+			m = MaterialSolid
+		}
+	}
+	switch m {
+	case MaterialSolid, MaterialBlur:
+		return m
+	case MaterialGlass:
+		if isApple {
+			return MaterialGlass
+		}
+		return MaterialBlur
+	default:
+		if isApple {
+			return MaterialGlass
+		}
+		return MaterialBlur
 	}
 }
 

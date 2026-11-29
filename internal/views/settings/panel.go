@@ -51,9 +51,10 @@ func ContentPanel(cx *core.Scope, app *state.AppState, router *Router, onClose f
 					When: router.CanShowBack,
 					Then: func(cx *core.Scope) core.Node {
 						return viewcomp.FloatingIconButton{
-							Theme:   app.Theme,
-							Glass:   app.LiquidGlassEnabled,
-							Icon:    assets.ChevronLeft,
+							Theme:    app.Theme,
+							Glass:    app.LiquidGlassEnabled,
+							Material: app.SurfaceMaterial,
+							Icon:     assets.ChevronLeft,
 							Label:   "返回",
 							TestID:  "btn-settings-back",
 							OnPress: router.GoBack,
@@ -79,7 +80,7 @@ func ContentPanel(cx *core.Scope, app *state.AppState, router *Router, onClose f
 				Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOn},
 				StyleFunc: func() core.Style {
 					bg := app.Theme.Surface()
-					if app.LiquidGlassEnabled() {
+					if app.SurfaceMaterial() != models.MaterialSolid {
 						bg = app.Theme.GlassHeader()
 					}
 					topPad := core.Points(0)

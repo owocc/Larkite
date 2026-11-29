@@ -136,3 +136,65 @@ func TestAppearancePageControlsAndPreview(t *testing.T) {
 		t.Fatalf("expected Theme.Accent() to revert to theme default, still %q", got)
 	}
 }
+
+func TestAppearanceMaterialSelectOptionsByPlatform(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		env       core.Environment
+		wantGlass bool
+	}{
+		{name: "macOS includes Liquid Glass", env: core.Environment{OS: core.OSMacOS}, wantGlass: true},
+		{name: "iOS includes Liquid Glass", env: core.Environment{OS: core.OSIOS}, wantGlass: true},
+		{name: "Android only has Solid and Blur", env: core.Environment{OS: core.OSAndroid}, wantGlass: false},
+		{name: "Windows only has Solid and Blur", env: core.Environment{OS: core.OSWindows}, wantGlass: false},
+		{name: "Linux only has Solid and Blur", env: core.Environment{OS: core.OSLinux}, wantGlass: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var appState *state.AppState
+			app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+				appState = state.NewAppState(cx)
+				return Page(cx, appState, func() {})
+			}, nsgotest.Environment(tc.env))
+			app.Resize(600, 800)
+			app.Settle()
+
+			sel := app.Find("select-appearance-material")
+			if sel == nil {
+				t.Fatalf("[%s] expected select-appearance-material to exist", tc.name)
+			}
+			app.Press("select-appearance-material")
+			app.Settle()
+
+			if app.Find("select-appearance-material-0") == nil {
+				t.Fatalf("[%s] expected select-appearance-material-0 (多色) to be present", tc.name)
+			}
+			if app.Find("select-appearance-material-1") == nil {
+				t.Fatalf("[%s] expected select-appearance-material-1 (毛玻璃) to be present", tc.name)
+			}
+			hasGlass := len(app.QueryMounted("select-appearance-material-2")) != 0
+			if hasGlass != tc.wantGlass {
+				t.Fatalf("[%s] select-appearance-material-2 (液态玻璃) present=%v, want %v", tc.name, hasGlass, tc.wantGlass)
+			}
+
+			app.Press("select-appearance-material-0")
+			app.Settle()
+			if got := appState.GeneralConfig.Get().Material; got != "solid" {
+				t.Fatalf("[%s] expected Material=solid after selecting 多色, got %q", tc.name, got)
+			}
+			if got := appState.Store.LoadGeneralConfig().Material; got != "solid" {
+				t.Fatalf("[%s] expected persisted Material=solid, got %q", tc.name, got)
+			}
+
+			app.Press("select-appearance-material")
+			app.Settle()
+			app.Press("select-appearance-material-1")
+			app.Settle()
+			if got := appState.GeneralConfig.Get().Material; got != "blur" {
+				t.Fatalf("[%s] expected Material=blur after selecting 毛玻璃, got %q", tc.name, got)
+			}
+			if got := appState.Store.LoadGeneralConfig().Material; got != "blur" {
+				t.Fatalf("[%s] expected persisted Material=blur, got %q", tc.name, got)
+			}
+		})
+	}
+}

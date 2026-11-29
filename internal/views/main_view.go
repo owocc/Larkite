@@ -692,6 +692,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 						components.SegmentedTabs[sidebarTab]{
 							Theme:    app.Theme,
 							Glass:    app.LiquidGlassEnabled,
+							Material: app.SurfaceMaterial,
 							Size:     ui.SizeSmall,
 							Label:    "侧边栏导航",
 							TestID:   "sidebar-bottom-tabs",
@@ -1057,6 +1058,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 																		return components.FloatingIconButton{
 																			Theme:    app.Theme,
 																			Glass:    app.LiquidGlassEnabled,
+																			Material: app.SurfaceMaterial,
 																			Icon:     assets.ChevronLeft,
 																			IconSize: sizes.ToolbarButtonIconSize,
 																			Size:     sizes.FloatingButtonSize,
@@ -1070,9 +1072,10 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 																	},
 																},
 																components.FloatingPill{
-																	Theme:   app.Theme,
-																	Glass:   app.LiquidGlassEnabled,
-																	TestID:  "chat-header-title",
+																	Theme:    app.Theme,
+																	Glass:    app.LiquidGlassEnabled,
+																	Material: app.SurfaceMaterial,
+																	TestID:   "chat-header-title",
 																	Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOn},
 																	Style: core.Style{
 																		Direction:  core.Row,
@@ -1088,9 +1091,10 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 															},
 														},
 														components.FloatingPill{
-															Theme:   app.Theme,
-															Glass:   app.LiquidGlassEnabled,
-															TestID:  "chat-header-actions",
+															Theme:    app.Theme,
+															Glass:    app.LiquidGlassEnabled,
+															Material: app.SurfaceMaterial,
+															TestID:   "chat-header-actions",
 															Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOn},
 															Style: core.Style{
 																Direction:  core.Row,

@@ -336,16 +336,35 @@ func (s *AppState) UpdateGeneralConfig(cfg models.GeneralConfig) {
 	s.Store.SaveGeneralConfig(cfg)
 }
 
-// SetLiquidGlass toggles and persists the macOS Liquid Glass preference.
-func (s *AppState) SetLiquidGlass(enabled bool) {
+func isAppleOS() bool {
+	return runtime.GOOS == "darwin" || runtime.GOOS == "ios"
+}
+
+// SurfaceMaterial returns the effective floating surface material for the current platform.
+func (s *AppState) SurfaceMaterial() models.SurfaceMaterial {
+	return s.GeneralConfig.Get().EffectiveMaterial(isAppleOS())
+}
+
+// SetSurfaceMaterial updates and persists the floating surface material preference.
+func (s *AppState) SetSurfaceMaterial(material models.SurfaceMaterial) {
 	cfg := s.GeneralConfig.Get()
-	cfg.LiquidGlass = enabled
+	cfg.Material = material
+	cfg.LiquidGlass = material == models.MaterialGlass
 	s.UpdateGeneralConfig(cfg)
 }
 
-// LiquidGlassEnabled reports whether macOS 26 Liquid Glass material is active.
+// SetLiquidGlass toggles and persists the macOS Liquid Glass preference.
+func (s *AppState) SetLiquidGlass(enabled bool) {
+	if enabled {
+		s.SetSurfaceMaterial(models.MaterialGlass)
+		return
+	}
+	s.SetSurfaceMaterial(models.MaterialSolid)
+}
+
+// LiquidGlassEnabled reports whether macOS/iOS Liquid Glass material is active.
 func (s *AppState) LiquidGlassEnabled() bool {
-	return runtime.GOOS == "darwin" && s.GeneralConfig.Get().LiquidGlass
+	return isAppleOS() && s.SurfaceMaterial() == models.MaterialGlass
 }
 
 // SetPredictiveBack updates the Android predictive back preference and persists it.

@@ -5,6 +5,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/larkite/larkite/internal/models"
 	"github.com/larkite/larkite/internal/theme"
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
@@ -30,6 +31,7 @@ var segmentedTabsLift = core.Transition{
 type SegmentedTabs[T comparable] struct {
 	Theme     theme.Colors
 	Glass     func() bool
+	Material  func() models.SurfaceMaterial
 	Options   []ui.Option[T]
 	Value     func() T
 	OnChange  func(T)
@@ -43,7 +45,7 @@ type SegmentedTabs[T comparable] struct {
 
 // Render implements core.Node.
 func (t SegmentedTabs[T]) Render(cx *core.Scope) core.Node {
-	if t.Glass == nil {
+	if t.Glass == nil && t.Material == nil {
 		return ui.Tabs[T]{
 			Variant:   ui.TabsSegmented,
 			Equal:     true,
@@ -233,7 +235,7 @@ func (t SegmentedTabs[T]) renderFloating(cx *core.Scope) core.Node {
 
 			reduceMotion := env.ReduceMotion()
 			lifted := isDragging && !reduceMotion
-			mode := ResolveSurfaceMode(env, t.Glass())
+			mode := resolveComponentSurfaceMode(env, t.Material, t.Glass)
 
 			s := core.Style{
 				Position:     core.Absolute,
@@ -267,8 +269,12 @@ func (t SegmentedTabs[T]) renderFloating(cx *core.Scope) core.Node {
 				}
 			case SurfaceBlur:
 				if lifted {
+					blurRadius := core.Points(16)
+					if isAndroidPlatform(env) {
+						blurRadius = 6
+					}
 					s.ZIndex = 2
-					s.BackdropFilters = []core.Filter{core.Blur(16)}
+					s.BackdropFilters = []core.Filter{core.Blur(blurRadius)}
 					s.Background = ui.Alpha(t.Theme.Surface(), 0.72)
 					s.Transform = core.Transform{Scale: 1.40}
 					s.Transition = segmentedTabsLift
@@ -369,12 +375,13 @@ func (t SegmentedTabs[T]) renderFloating(cx *core.Scope) core.Node {
 		PanActivation: core.PanActivation{ActiveOffsetX: 4, FailOffsetY: 12},
 		Style:         core.Style{Padding: core.All(4), CornerRadius: 999},
 		StyleFunc: func() core.Style {
-			mode := ResolveSurfaceMode(env, t.Glass())
+			mode := resolveComponentSurfaceMode(env, t.Material, t.Glass)
 			s := FloatingSurfaceStyle(FloatingSurfaceOptions{
 				Theme:        t.Theme,
 				Glass:        mode == SurfaceGlass,
 				Mode:         &mode,
 				Dark:         env.Dark(),
+				Android:      isAndroidPlatform(env),
 				CornerRadius: 999,
 				Shadows: []core.BoxShadow{
 					{Offset: core.Point{Y: 2}, Blur: 12, Color: t.Theme.ShadowSubtle()},

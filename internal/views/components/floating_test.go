@@ -3,6 +3,7 @@ package components
 import (
 	"testing"
 
+	"github.com/larkite/larkite/internal/models"
 	"github.com/larkite/larkite/internal/theme"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
@@ -318,4 +319,36 @@ func TestFloatingPlatformAndAccessibilityFallbacks(t *testing.T) {
 				ind.Style.Glass, ind.Style.Transform.Scale)
 		}
 	})
+}
+
+func TestResolveSurfaceModeForMaterial(t *testing.T) {
+	if got := ResolveSurfaceModeForMaterial(nil, models.MaterialSolid); got != SurfaceSolid {
+		t.Fatalf("expected MaterialSolid -> SurfaceSolid, got %v", got)
+	}
+	if got := ResolveSurfaceModeForMaterial(nil, models.MaterialBlur); got != SurfaceBlur {
+		t.Fatalf("expected MaterialBlur -> SurfaceBlur, got %v", got)
+	}
+
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		if got := ResolveSurfaceModeForMaterial(cx.Env(), models.MaterialBlur); got != SurfaceBlur {
+			t.Fatalf("expected Android MaterialBlur -> SurfaceBlur, got %v", got)
+		}
+		if got := ResolveSurfaceModeForMaterial(cx.Env(), models.MaterialGlass); got != SurfaceBlur {
+			t.Fatalf("expected Android MaterialGlass fallback -> SurfaceBlur, got %v", got)
+		}
+		mode := SurfaceBlur
+		androidStyle := FloatingSurfaceStyle(FloatingSurfaceOptions{
+			Theme:   theme.Of(cx),
+			Mode:    &mode,
+			Android: true,
+		})
+		if len(androidStyle.BackdropFilters) != 1 || androidStyle.BackdropFilters[0] != core.Blur(6) {
+			t.Fatalf("expected Android SurfaceBlur to use Blur(6), got %+v", androidStyle.BackdropFilters)
+		}
+		if len(androidStyle.Shadows) != 0 {
+			t.Fatalf("expected Android SurfaceBlur to omit shadows, got %+v", androidStyle.Shadows)
+		}
+		return core.View{}
+	}, nsgotest.Environment(core.Environment{OS: core.OSAndroid}))
+	_ = app
 }
