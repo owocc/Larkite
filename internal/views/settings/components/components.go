@@ -96,6 +96,10 @@ func navRowWithStyle(
 		return selected != nil && selected()
 	}
 
+	isCollapsed := func() bool {
+		return pill && app.SidebarCollapsed.Get()
+	}
+
 	children := []core.Node{
 		core.View{
 			Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12, FlexShrink: 1},
@@ -110,15 +114,20 @@ func navRowWithStyle(
 						return core.Style{Color: app.Theme.Muted()}
 					},
 				},
-				core.Text{
-					Content:  label,
-					MaxLines: 1,
-					Style:    core.Style{FontSize: 13, FontWeight: core.FontWeightMedium},
-					StyleFunc: func() core.Style {
-						if isSelected() {
-							return core.Style{Color: app.Theme.OnBrand()}
+				core.Show{
+					When: func() bool { return !isCollapsed() },
+					Then: func(cx *core.Scope) core.Node {
+						return core.Text{
+							Content:  label,
+							MaxLines: 1,
+							Style:    core.Style{FontSize: 13, FontWeight: core.FontWeightMedium},
+							StyleFunc: func() core.Style {
+								if isSelected() {
+									return core.Style{Color: app.Theme.OnBrand()}
+								}
+								return core.Style{Color: app.Theme.Text()}
+							},
 						}
-						return core.Style{Color: app.Theme.Text()}
 					},
 				},
 			},
@@ -150,9 +159,14 @@ func navRowWithStyle(
 		},
 	})
 
-	children = append(children, core.View{
-		Style:    core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6},
-		Children: trailing,
+	children = append(children, core.Show{
+		When: func() bool { return !isCollapsed() },
+		Then: func(cx *core.Scope) core.Node {
+			return core.View{
+				Style:    core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6},
+				Children: trailing,
+			}
+		},
 	})
 
 	hovered := core.NewSignal(cx, false)
@@ -191,13 +205,26 @@ func navRowWithStyle(
 			}
 		}(),
 		StyleFunc: func() core.Style {
+			bg := core.Transparent
 			if isSelected() {
-				return core.Style{Background: app.Theme.Accent()}
+				bg = app.Theme.Accent()
+			} else if hovered.Get() {
+				bg = app.Theme.Hover()
 			}
-			if hovered.Get() {
-				return core.Style{Background: app.Theme.Hover()}
+			if isCollapsed() {
+				return core.Style{
+					AlignSelf:      core.AlignCenter,
+					Width:          core.Pt(48),
+					Height:         core.Pt(44),
+					JustifyContent: core.JustifyCenter,
+					Padding:        core.All(0),
+					Margin:         core.Symmetric(1, 0),
+					CornerRadius:   14,
+					Gap:            0,
+					Background:     bg,
+				}
 			}
-			return core.Style{}
+			return core.Style{Background: bg}
 		},
 		Children: children,
 	}

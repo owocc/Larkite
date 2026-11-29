@@ -253,10 +253,18 @@ func Menu(cx *core.Scope, app *state.AppState, router *Router, onClose func(), q
 				Gap:            12,
 			},
 			StyleFunc: func() core.Style {
+				bg := core.Transparent
 				if profileHovered.Get() {
-					return core.Style{Background: app.Theme.Hover()}
+					bg = app.Theme.Hover()
 				}
-				return core.Style{}
+				if app.SidebarCollapsed.Get() {
+					return core.Style{
+						JustifyContent: core.JustifyCenter,
+						Padding:        core.Symmetric(12, 0),
+						Background:     bg,
+					}
+				}
+				return core.Style{Background: bg}
 			},
 			Children: []core.Node{
 				core.View{
@@ -269,29 +277,39 @@ func Menu(cx *core.Scope, app *state.AppState, router *Router, onClose func(), q
 								Size:  48,
 							}
 						}),
-						core.View{
-							Style: core.Style{Gap: 2, FlexShrink: 1},
-							Children: []core.Node{
-								core.Text{
-									ContentFunc: userName,
-									MaxLines:    1,
-									Style:       core.Style{FontSize: 15, FontWeight: core.FontWeightSemibold},
-									StyleFunc:   func() core.Style { return core.Style{Color: app.Theme.Text()} },
-								},
-								core.Text{
-									ContentFunc: userSub,
-									MaxLines:    1,
-									Style:       core.Style{FontSize: 12},
-									StyleFunc:   func() core.Style { return core.Style{Color: app.Theme.Muted()} },
-								},
+						core.Show{
+							When: func() bool { return !app.SidebarCollapsed.Get() },
+							Then: func(cx *core.Scope) core.Node {
+								return core.View{
+									Style: core.Style{Gap: 2, FlexShrink: 1},
+									Children: []core.Node{
+										core.Text{
+											ContentFunc: userName,
+											MaxLines:    1,
+											Style:       core.Style{FontSize: 15, FontWeight: core.FontWeightSemibold},
+											StyleFunc:   func() core.Style { return core.Style{Color: app.Theme.Text()} },
+										},
+										core.Text{
+											ContentFunc: userSub,
+											MaxLines:    1,
+											Style:       core.Style{FontSize: 12},
+											StyleFunc:   func() core.Style { return core.Style{Color: app.Theme.Muted()} },
+										},
+									},
+								}
 							},
 						},
 					},
 				},
-				core.Icon{
-					SVG:       lucide.ChevronRight(),
-					Style:     core.Style{FontSize: 16},
-					StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
+				core.Show{
+					When: func() bool { return !app.SidebarCollapsed.Get() },
+					Then: func(cx *core.Scope) core.Node {
+						return core.Icon{
+							SVG:       lucide.ChevronRight(),
+							Style:     core.Style{FontSize: 16},
+							StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
+						}
+					},
 				},
 			},
 		},

@@ -59,6 +59,8 @@ type AppState struct {
 	RightPanelMode    *core.Signal[string]
 	ShowAddChatDialog *core.Signal[bool]
 	SidebarOpen       *core.Signal[bool]
+	SidebarWidth      *core.Signal[core.Points]
+	SidebarCollapsed  *core.Signal[bool]
 
 	// Chats
 	Chats         *core.Signal[[]models.ChatItem]
@@ -249,6 +251,8 @@ func NewAppState(cx *core.Scope) *AppState {
 		RightPanelMode:       core.NewSignal(cx, "inspector"),
 		ShowAddChatDialog:    core.NewSignal(cx, false),
 		SidebarOpen:          core.NewSignal(cx, true),
+		SidebarWidth:         core.NewSignal(cx, core.Points(models.ClampSidebarWidth(generalConfig.SidebarWidth))),
+		SidebarCollapsed:     core.NewSignal(cx, generalConfig.SidebarCollapsed),
 		Chats:                core.NewSignalFunc(cx, []models.ChatItem(nil), nil),
 		SelectedChat:         core.NewSignal[*models.ChatItem](cx, nil),
 		IsLoadingChat:        core.NewSignal(cx, false),
@@ -342,6 +346,27 @@ func (s *AppState) SetLiquidGlass(enabled bool) {
 // LiquidGlassEnabled reports whether macOS 26 Liquid Glass material is active.
 func (s *AppState) LiquidGlassEnabled() bool {
 	return runtime.GOOS == "darwin" && s.GeneralConfig.Get().LiquidGlass
+}
+
+// CurrentSidebarWidth returns the active sidebar width in points, accounting for icon-only collapsed mode.
+func (s *AppState) CurrentSidebarWidth() core.Points {
+	if s.SidebarCollapsed.Get() {
+		return models.CollapsedSidebarWidth
+	}
+	return core.Points(models.ClampSidebarWidth(float32(s.SidebarWidth.Get())))
+}
+
+// SetSidebarLayout updates the sidebar width and collapsed state, optionally persisting to GeneralConfig.
+func (s *AppState) SetSidebarLayout(width core.Points, collapsed, persist bool) {
+	clamped := core.Points(models.ClampSidebarWidth(float32(width)))
+	s.SidebarWidth.Set(clamped)
+	s.SidebarCollapsed.Set(collapsed)
+	if persist {
+		cfg := s.GeneralConfig.Get()
+		cfg.SidebarWidth = float32(clamped)
+		cfg.SidebarCollapsed = collapsed
+		s.UpdateGeneralConfig(cfg)
+	}
 }
 
 // SetChatMessageAlignment updates and persists the chat message alignment mode.

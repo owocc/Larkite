@@ -193,20 +193,25 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 				return core.View{
 					Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
 					Children: []core.Node{
-						// Search header
-						core.View{
-							Style: core.Style{
-								Padding: core.Edges{Top: 2, Left: 10, Right: 10, Bottom: 8},
-								Gap:     8,
-							},
-							Children: []core.Node{
-								searchInput{
-									Value:       app.SearchQuery.Get,
-									OnChange:    app.SearchQuery.Set,
-									Placeholder: "搜索群名称、描述或 Chat ID...",
-									TestID:      "sidebar-search-input",
-									Style:       core.Style{Width: core.Pct(100)},
-								},
+						// Search header (hidden in icon-only collapsed mode)
+						core.Show{
+							When: func() bool { return !app.SidebarCollapsed.Get() },
+							Then: func(cx *core.Scope) core.Node {
+								return core.View{
+									Style: core.Style{
+										Padding: core.Edges{Top: 2, Left: 10, Right: 10, Bottom: 8},
+										Gap:     8,
+									},
+									Children: []core.Node{
+										searchInput{
+											Value:       app.SearchQuery.Get,
+											OnChange:    app.SearchQuery.Set,
+											Placeholder: "搜索群名称、描述或 Chat ID...",
+											TestID:      "sidebar-search-input",
+											Style:       core.Style{Width: core.Pct(100)},
+										},
+									},
+								}
 							},
 						},
 						// Chat List
@@ -511,7 +516,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 	}
 
 	renderWorkspaceShell := func(inset bool) core.Node {
-		const sidebarWidth core.Points = 290
+		isCollapsed := app.SidebarCollapsed.Get
 		insetMargin := core.Points(0)
 		sidebarRadius := core.Points(0)
 		sidebarTestID := "plain-sidebar-card"
@@ -521,7 +526,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 			sidebarTestID = "inset-sidebar-card"
 		}
 
-		sidebarChildren := make([]core.Node, 0, len(sidebarNodes)+3)
+		sidebarChildren := make([]core.Node, 0, len(sidebarNodes)+4)
 		sidebarChildren = append(sidebarChildren, core.View{
 			Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOn},
 			StyleFunc: func() core.Style {
@@ -539,34 +544,44 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 				}
 			},
 			Children: []core.Node{
-				core.View{
-					Style: core.Style{
-						Position:       core.Absolute,
-						Left:           core.Pt(0),
-						Right:          core.Pt(0),
-						Top:            core.Pt(0),
-						Bottom:         core.Pt(0),
-						AlignItems:     core.AlignCenter,
-						JustifyContent: core.JustifyCenter,
-						PointerEvents:  core.PointerEventsNone,
-					},
-					Children: []core.Node{
-						core.Text{
-							ContentFunc: activeSidebarTitle,
-							TestID:      "sidebar-header-title",
-							MaxLines:    1,
-							Style:       core.Style{FontSize: 14, FontWeight: core.FontWeightSemibold},
-							StyleFunc:   func() core.Style { return core.Style{Color: app.Theme.Text()} },
-						},
+				core.Show{
+					When: func() bool { return !isCollapsed() },
+					Then: func(cx *core.Scope) core.Node {
+						return core.View{
+							Style: core.Style{
+								Position:       core.Absolute,
+								Left:           core.Pt(0),
+								Right:          core.Pt(0),
+								Top:            core.Pt(0),
+								Bottom:         core.Pt(0),
+								AlignItems:     core.AlignCenter,
+								JustifyContent: core.JustifyCenter,
+								PointerEvents:  core.PointerEventsNone,
+							},
+							Children: []core.Node{
+								core.Text{
+									ContentFunc: activeSidebarTitle,
+									TestID:      "sidebar-header-title",
+									MaxLines:    1,
+									Style:       core.Style{FontSize: 14, FontWeight: core.FontWeightSemibold},
+									StyleFunc:   func() core.Style { return core.Style{Color: app.Theme.Text()} },
+								},
+							},
+						}
 					},
 				},
-				ui.IconButton{
-					Icon:    assets.Plus,
-					Label:   "新建",
-					Variant: ui.IconButtonGhost,
-					Size:    28,
-					TestID:  "btn-sidebar-plus",
-					OnPress: func() {},
+				core.Show{
+					When: func() bool { return !isCollapsed() },
+					Then: func(cx *core.Scope) core.Node {
+						return ui.IconButton{
+							Icon:    assets.Plus,
+							Label:   "新建",
+							Variant: ui.IconButtonGhost,
+							Size:    28,
+							TestID:  "btn-sidebar-plus",
+							OnPress: func() {},
+						}
+					},
 				},
 			},
 		})
@@ -592,68 +607,110 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 			core.RGBA(0x000000, 1),
 		)
 
-		sidebarChildren = append(sidebarChildren, components.BottomEdgeFade{
-			Theme:  app.Theme,
-			TestID: "sidebar-bottom-edge-fade",
-			Height: 84,
-			ZIndex: 5,
+		sidebarChildren = append(sidebarChildren, core.Show{
+			When: func() bool { return !isCollapsed() },
+			Then: func(cx *core.Scope) core.Node {
+				return components.BottomEdgeFade{
+					Theme:  app.Theme,
+					TestID: "sidebar-bottom-edge-fade",
+					Height: 84,
+					ZIndex: 5,
+				}
+			},
 		})
 
-		sidebarChildren = append(sidebarChildren, core.View{
-			Style: core.Style{
-				Position: core.Absolute,
-				Left:     core.Pt(10),
-				Right:    core.Pt(10),
-				Bottom:   core.Pt(10),
-				ZIndex:   6,
+		sidebarChildren = append(sidebarChildren, core.Show{
+			When: func() bool { return !isCollapsed() },
+			Then: func(cx *core.Scope) core.Node {
+				return core.View{
+					Style: core.Style{
+						Position: core.Absolute,
+						Left:     core.Pt(10),
+						Right:    core.Pt(10),
+						Bottom:   core.Pt(10),
+						ZIndex:   6,
+					},
+					Children: []core.Node{
+						components.SegmentedTabs[sidebarTab]{
+							Theme:    app.Theme,
+							Glass:    app.LiquidGlassEnabled,
+							Size:     ui.SizeSmall,
+							Label:    "侧边栏导航",
+							TestID:   "sidebar-bottom-tabs",
+							Value:    activeSidebarTab,
+							OnChange: onSelectSidebarTab,
+							TabStyle: core.Style{
+								Height:       core.Pt(40),
+								Padding:      core.All(0),
+								CornerRadius: 999,
+							},
+							Options: []ui.Option[sidebarTab]{
+								{
+									Value:   sidebarTabAll,
+									Label:   "全部",
+									TestID:  "sidebar-tab-all",
+									Content: sidebarTabIcon(sidebarTabAll, assets.MessagesFilled),
+								},
+								{
+									Value:   sidebarTabContacts,
+									Label:   "联系人",
+									TestID:  "sidebar-tab-contacts",
+									Content: sidebarTabIcon(sidebarTabContacts, assets.ContactFilled),
+								},
+								{
+									Value:   sidebarTabGroups,
+									Label:   "群聊",
+									TestID:  "sidebar-tab-groups",
+									Content: sidebarTabIcon(sidebarTabGroups, assets.GroupFilled),
+								},
+								{
+									Value:  sidebarTabMe,
+									Label:  "我的",
+									TestID: "sidebar-tab-me",
+									Content: core.Dynamic(func(cx *core.Scope) core.Node {
+										return ui.Avatar{
+											Name:  currentUserName(),
+											Image: avatarSource(currentUserAvatar()),
+											Size:  30,
+										}
+									}),
+								},
+							},
+						},
+					},
+				}
 			},
-			Children: []core.Node{
-				components.SegmentedTabs[sidebarTab]{
-					Theme:    app.Theme,
-					Glass:    app.LiquidGlassEnabled,
-					Size:     ui.SizeSmall,
-					Label:    "侧边栏导航",
-					TestID:   "sidebar-bottom-tabs",
-					Value:    activeSidebarTab,
-					OnChange: onSelectSidebarTab,
-					TabStyle: core.Style{
-						Height:       core.Pt(40),
-						Padding:      core.All(0),
-						CornerRadius: 999,
-					},
-					Options: []ui.Option[sidebarTab]{
-						{
-							Value:   sidebarTabAll,
-							Label:   "全部",
-							TestID:  "sidebar-tab-all",
-							Content: sidebarTabIcon(sidebarTabAll, assets.MessagesFilled),
-						},
-						{
-							Value:   sidebarTabContacts,
-							Label:   "联系人",
-							TestID:  "sidebar-tab-contacts",
-							Content: sidebarTabIcon(sidebarTabContacts, assets.ContactFilled),
-						},
-						{
-							Value:   sidebarTabGroups,
-							Label:   "群聊",
-							TestID:  "sidebar-tab-groups",
-							Content: sidebarTabIcon(sidebarTabGroups, assets.GroupFilled),
-						},
-						{
-							Value:  sidebarTabMe,
-							Label:  "我的",
-							TestID: "sidebar-tab-me",
-							Content: core.Dynamic(func(cx *core.Scope) core.Node {
-								return ui.Avatar{
-									Name:  currentUserName(),
-									Image: avatarSource(currentUserAvatar()),
-									Size:  30,
-								}
-							}),
-						},
-					},
-				},
+		})
+
+		var dragStartWidth core.Points
+		applySidebarDrag := func(offset core.Points, persist bool) {
+			rawWidth := dragStartWidth + offset
+			if rawWidth <= models.SidebarCollapseThreshold {
+				app.SetSidebarLayout(app.SidebarWidth.Get(), true, persist)
+				return
+			}
+			app.SetSidebarLayout(rawWidth, false, persist)
+		}
+
+		sidebarChildren = append(sidebarChildren, ui.ResizeHandle{
+			Axis:      base.Horizontal,
+			Edge:      base.HandleTrailing,
+			Thickness: 8,
+			Label:     "调整侧边栏宽度",
+			TestID:    "sidebar-resize-handle",
+			Style:     core.Style{ZIndex: 10},
+			StyleFunc: func() core.Style { return core.Style{Background: core.Transparent} },
+			OnDragStart: func() {
+				dragStartWidth = app.CurrentSidebarWidth()
+			},
+			OnDragMove: func(offset core.Points) {
+				applySidebarDrag(offset, false)
+			},
+			OnDragEnd: func(offset core.Points) {
+				applySidebarDrag(offset, true)
+			},
+			OnDoublePress: func() {
+				app.SetSidebarLayout(models.DefaultSidebarWidth, false, true)
 			},
 		})
 
@@ -662,7 +719,6 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 			Top:          core.Pt(insetMargin),
 			Left:         core.Pt(insetMargin),
 			Bottom:       core.Pt(insetMargin),
-			Width:        core.Pt(sidebarWidth),
 			ZIndex:       4,
 			CornerRadius: sidebarRadius,
 			Overflow:     core.Hidden,
@@ -696,14 +752,12 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 		settingsPanelStyle := core.Style{
 			Position: core.Absolute,
 			Top:      core.Pt(insetMargin),
-			Left:     core.Pt(sidebarWidth + insetMargin),
 			Right:    core.Pt(insetMargin),
 			Bottom:   core.Pt(insetMargin),
 			ZIndex:   2,
 			Overflow: core.Hidden,
 		}
 		if inset {
-			settingsPanelStyle.Left = core.Pt(sidebarWidth + insetMargin*2)
 			settingsPanelStyle.CornerRadius = 14
 			settingsPanelStyle.Borders = core.All(1)
 			settingsPanelStyle.Shadows = []core.BoxShadow{
@@ -720,7 +774,14 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 						return core.View{
 							Style: settingsPanelStyle,
 							StyleFunc: func() core.Style {
-								style := core.Style{Background: app.Theme.Surface()}
+								leftOffset := app.CurrentSidebarWidth() + insetMargin
+								if inset {
+									leftOffset += insetMargin
+								}
+								style := core.Style{
+									Background: app.Theme.Surface(),
+									Left:       core.Pt(leftOffset),
+								}
 								if inset {
 									style.BorderColor = app.Theme.Border()
 								}
@@ -754,7 +815,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 											rightOffset = 300 + insetMargin
 										}
 										return core.Style{
-											Margin: core.Edges{Left: sidebarWidth + insetMargin, Right: rightOffset},
+											Margin: core.Edges{Left: app.CurrentSidebarWidth() + insetMargin, Right: rightOffset},
 										}
 									},
 									Children: []core.Node{
@@ -821,7 +882,6 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 									Style: core.Style{
 										Position:      core.Absolute,
 										Top:           core.Pt(0),
-										Left:          core.Pt(sidebarWidth + insetMargin),
 										Bottom:        core.Pt(0),
 										ZIndex:        3,
 										PointerEvents: core.PointerEventsBoxNone,
@@ -831,7 +891,10 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 										if app.ShowInspector.Get() {
 											rightOffset = 300 + insetMargin
 										}
-										return core.Style{Right: core.Pt(rightOffset)}
+										return core.Style{
+											Left:  core.Pt(app.CurrentSidebarWidth() + insetMargin),
+											Right: core.Pt(rightOffset),
+										}
 									},
 									Children: []core.Node{
 										core.View{
@@ -943,6 +1006,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 							borderCol = app.Theme.Line()
 						}
 						return core.Style{
+							Width:       core.Pt(app.CurrentSidebarWidth()),
 							Background:  app.Theme.Surface(),
 							BorderColor: borderCol,
 						}
@@ -1051,7 +1115,8 @@ func chatRow(
 	}
 
 	return core.View{
-		Role: core.RoleButton,
+		Role:   core.RoleButton,
+		TestID: "chat-row-" + c.ChatID,
 		OnMouseEnter: func(core.MouseEvent) {
 			hovered.Set(true)
 		},
@@ -1069,64 +1134,76 @@ func chatRow(
 			} else if hovered.Get() {
 				bg = app.Theme.SidebarHover()
 			}
+			if app.SidebarCollapsed.Get() {
+				return core.Style{
+					Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
+					AlignSelf: core.AlignCenter, Width: core.Pt(54), Height: core.Pt(54),
+					Padding: core.All(7), CornerRadius: 14, Background: bg,
+				}
+			}
 			return core.Style{
 				Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10,
-				Width: core.Pct(100), Padding: core.Symmetric(8, 10), CornerRadius: 10, Background: bg,
+				Width: core.Pct(100), Padding: core.Symmetric(8, 10), CornerRadius: 14, Background: bg,
 			}
 		},
 		Children: []core.Node{
 			ui.Avatar{Name: displayName, Image: avatarSource(c.Avatar), Size: 40},
-			core.View{
-				Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Overflow: core.Hidden, Gap: 3},
-				Children: []core.Node{
-					core.View{
-						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifySpaceBetween, Gap: 6},
+			core.Show{
+				When: func() bool { return !app.SidebarCollapsed.Get() },
+				Then: func(cx *core.Scope) core.Node {
+					return core.View{
+						Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Overflow: core.Hidden, Gap: 3},
 						Children: []core.Node{
-							core.Text{
-								ContentFunc: func() string {
-									return item().DisplayName(currentUserName(), currentUserID())
+							core.View{
+								Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifySpaceBetween, Gap: 6},
+								Children: []core.Node{
+									core.Text{
+										ContentFunc: func() string {
+											return item().DisplayName(currentUserName(), currentUserID())
+										},
+										MaxLines:      1,
+										EllipsizeMode: core.EllipsizeTail,
+										StyleFunc: func() core.Style {
+											weight := core.FontWeightMedium
+											col := colors.Text()
+											if isSelected() {
+												weight = core.FontWeightSemibold
+												col = app.Theme.SidebarSelectedText()
+											}
+											return core.Style{FontSize: 13, FontWeight: weight, Color: col, FlexShrink: 1, MinWidth: core.Pt(0)}
+										},
+									},
+									core.Show{
+										When: func() bool { return lastMsgTime() != "" },
+										Then: func(cx *core.Scope) core.Node {
+											return core.Text{
+												ContentFunc: lastMsgTime,
+												Style:       core.Style{FontSize: 11, FlexShrink: 0},
+												StyleFunc: func() core.Style {
+													if isSelected() {
+														return core.Style{Color: app.Theme.SidebarSelectedMuted()}
+													}
+													return core.Style{Color: colors.Faint()}
+												},
+											}
+										},
+									},
 								},
+							},
+							core.Text{
+								ContentFunc:   preview,
 								MaxLines:      1,
 								EllipsizeMode: core.EllipsizeTail,
+								Style:         core.Style{FontSize: 12},
 								StyleFunc: func() core.Style {
-									weight := core.FontWeightMedium
-									col := colors.Text()
 									if isSelected() {
-										weight = core.FontWeightSemibold
-										col = app.Theme.SidebarSelectedText()
+										return core.Style{Color: app.Theme.SidebarSelectedMuted()}
 									}
-									return core.Style{FontSize: 13, FontWeight: weight, Color: col, FlexShrink: 1, MinWidth: core.Pt(0)}
-								},
-							},
-							core.Show{
-								When: func() bool { return lastMsgTime() != "" },
-								Then: func(cx *core.Scope) core.Node {
-									return core.Text{
-										ContentFunc: lastMsgTime,
-										Style:       core.Style{FontSize: 11, FlexShrink: 0},
-										StyleFunc: func() core.Style {
-											if isSelected() {
-												return core.Style{Color: app.Theme.SidebarSelectedMuted()}
-											}
-											return core.Style{Color: colors.Faint()}
-										},
-									}
+									return core.Style{Color: colors.Muted()}
 								},
 							},
 						},
-					},
-					core.Text{
-						ContentFunc:   preview,
-						MaxLines:      1,
-						EllipsizeMode: core.EllipsizeTail,
-						Style:         core.Style{FontSize: 12},
-						StyleFunc: func() core.Style {
-							if isSelected() {
-								return core.Style{Color: app.Theme.SidebarSelectedMuted()}
-							}
-							return core.Style{Color: colors.Muted()}
-						},
-					},
+					}
 				},
 			},
 		},
