@@ -14,6 +14,7 @@ type MessageRowProps struct {
 	// Reactive layout and grouping flags.
 	BubbleMode       func() bool
 	NoBubble         bool
+	OverlayTime      bool
 	ShowAvatar       func() bool
 	IsSelf           bool
 	IsGroupChat      func() bool
@@ -35,6 +36,7 @@ type MessageRowProps struct {
 	BubbleMaxPct  float32
 	BubblePadV    core.Points
 	BubblePadH    core.Points
+	BubblePadding *core.Edges
 	RowGap        core.Points
 
 	// Slots.
@@ -178,30 +180,81 @@ func renderBubbleMessageRow(
 		innerChildren = append(innerChildren, ReplyQuoteBox(p.Theme, p.ReplySender, p.ReplyText))
 	}
 	if p.RenderBody != nil {
-		innerChildren = append(innerChildren, p.RenderBody(cx, textCol, onAccent))
+		body := p.RenderBody(cx, textCol, onAccent)
+		if p.OverlayTime {
+			innerChildren = append(innerChildren, core.View{
+				Style: core.Style{
+					Position:     core.Relative,
+					CornerRadius: 13,
+					Overflow:     core.Hidden,
+					MaxWidth:     core.Pct(100),
+					MinWidth:     core.Pt(0),
+				},
+				Children: []core.Node{
+					body,
+					core.View{
+						Style: core.Style{
+							Position:      core.Absolute,
+							Right:         core.Pt(6),
+							Bottom:        core.Pt(6),
+							Padding:       core.Symmetric(2, 6),
+							CornerRadius:  10,
+							Background:    core.RGBA(0x000000, 0.45),
+							PointerEvents: core.PointerEventsNone,
+						},
+						Children: []core.Node{
+							core.Text{
+								Content: p.TimeText,
+								Style:   core.Style{FontSize: 10, FontWeight: core.FontWeightMedium, Color: core.RGB(0xffffff)},
+							},
+						},
+					},
+				},
+			})
+		} else {
+			innerChildren = append(innerChildren, body)
+		}
 	}
-	innerChildren = append(innerChildren, core.View{
-		Style: core.Style{Direction: core.Row, JustifyContent: core.JustifyEnd},
-		Children: []core.Node{
-			core.Text{
-				Content:   p.TimeText,
-				Style:     core.Style{FontSize: 10},
-				StyleFunc: func() core.Style { return core.Style{Color: timeCol()} },
+	if !p.OverlayTime {
+		innerChildren = append(innerChildren, core.View{
+			Style: core.Style{Direction: core.Row, JustifyContent: core.JustifyEnd},
+			Children: []core.Node{
+				core.Text{
+					Content:   p.TimeText,
+					Style:     core.Style{FontSize: 10},
+					StyleFunc: func() core.Style { return core.Style{Color: timeCol()} },
+				},
 			},
-		},
-	})
+		})
+	}
+
+	bubblePadding := BubbleContentPadding(p.IsSelf, padV, padH)
+	if p.BubblePadding != nil {
+		bubblePadding = *p.BubblePadding
+	}
+	contentStyle := core.Style{
+		Position: core.Relative,
+		Gap:      4,
+		MaxWidth: core.Pct(100),
+		MinWidth: core.Pt(0),
+		Padding:  bubblePadding,
+		Overflow: core.Hidden,
+	}
+	if p.OverlayTime || p.BubblePadding != nil {
+		contentStyle.CornerRadius = 13
+	}
 
 	var bubbleNode core.Node
 	if p.NoBubble {
 		bubbleNode = core.View{
 			TestID: p.ContentTestID,
-			Style:  core.Style{Gap: 4, MaxWidth: core.Pct(100), MinWidth: core.Pt(0)},
+			Style:  core.Style{Gap: 4, MaxWidth: core.Pct(100), MinWidth: core.Pt(0), Overflow: core.Hidden},
 			Children: innerChildren,
 		}
 	} else {
 		bubbleNode = core.View{
 			TestID: p.ContentTestID,
-			Style:  core.Style{Position: core.Relative, MaxWidth: core.Pct(100), MinWidth: core.Pt(0)},
+			Style:  core.Style{Position: core.Relative, MaxWidth: core.Pct(100), MinWidth: core.Pt(0), Overflow: core.Hidden},
 			Children: []core.Node{
 				core.Canvas{
 					TestID: p.ShapeTestID,
@@ -229,12 +282,7 @@ func renderBubbleMessageRow(
 					},
 				},
 				core.View{
-					Style: core.Style{
-						Gap:      4,
-						MaxWidth: core.Pct(100),
-						MinWidth: core.Pt(0),
-						Padding:  BubbleContentPadding(p.IsSelf, padV, padH),
-					},
+					Style:    contentStyle,
 					Children: innerChildren,
 				},
 			},

@@ -1,7 +1,11 @@
 package views
 
 import (
+	"bytes"
 	"fmt"
+	"image"
+	"image/png"
+	"math"
 	"testing"
 	"time"
 
@@ -489,5 +493,181 @@ func TestMessageInteractiveCard(t *testing.T) {
 	titleNode := app.Find("msg-card-title-card1")
 	if titleNode == nil || titleNode.Text != "授权操作通知" {
 		t.Fatalf("unexpected card title: %+v", titleNode)
+	}
+}
+
+func makeTestPNG(t *testing.T, w, h int) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, w, h))); err != nil {
+		t.Fatalf("encode png %dx%d: %v", w, h, err)
+	}
+	return buf.Bytes()
+}
+
+func TestMessageImageSizing(t *testing.T) {
+	base := time.Date(2026, 11, 29, 12, 0, 0, 0, time.Local)
+	tallPNG := makeTestPNG(t, 520, 700)
+	widePNG := makeTestPNG(t, 520, 260)
+	smallPNG := makeTestPNG(t, 100, 80)
+
+	var appState *state.AppState
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		appState = state.NewAppState(cx)
+		appState.SetCachedResource("m_tall", "img_tall", tallPNG)
+		appState.SetCachedResource("m_wide", "img_wide", widePNG)
+		appState.SetCachedResource("m_small", "img_small", smallPNG)
+
+		appState.Messages.Set([]models.MessageItem{
+			{
+				MessageID:  "m_tall",
+				MsgType:    "image",
+				CreateTime: fmt.Sprintf("%d", base.UnixMilli()),
+				Sender:     &models.MessageSender{ID: "self"},
+				Body:       &models.MessageBody{Content: `{"image_key":"img_tall"}`},
+			},
+			{
+				MessageID:  "m_wide",
+				MsgType:    "image",
+				CreateTime: fmt.Sprintf("%d", base.Add(time.Minute).UnixMilli()),
+				Sender:     &models.MessageSender{ID: "self"},
+				Body:       &models.MessageBody{Content: `{"image_key":"img_wide"}`},
+			},
+			{
+				MessageID:  "m_small",
+				MsgType:    "image",
+				CreateTime: fmt.Sprintf("%d", base.Add(2*time.Minute).UnixMilli()),
+				Sender:     &models.MessageSender{ID: "self"},
+				Body:       &models.MessageBody{Content: `{"image_key":"img_small"}`},
+			},
+		})
+
+		return core.View{
+			Style: core.Style{Width: core.Pt(380), Height: core.Pt(800)},
+			Children: []core.Node{
+				core.Each(appState.Messages.Get, func(m models.MessageItem) string { return m.MessageID },
+					func(cx *core.Scope, item func() models.MessageItem, index func() int) core.Node {
+						return messageBubble(cx, appState, item, index, func() string { return "self" })
+					},
+				),
+			},
+		}
+	})
+
+	assertSize := func(testID string, wantW, wantH float64) {
+		t.Helper()
+		node := app.Find(testID)
+		if node == nil {
+			t.Fatalf("missing node %s", testID)
+		}
+		b := node.Bounds()
+		if math.Abs(float64(b.Size.Width)-wantW) > 1.5 || math.Abs(float64(b.Size.Height)-wantH) > 1.5 {
+			t.Fatalf("%s: got size %.1fx%.1f, want %.1fx%.1f", testID, b.Size.Width, b.Size.Height, wantW, wantH)
+		}
+	}
+
+	// Tall portrait image: clamped to MaxWidth=260, height unclipped at 350 (above old 220 limit).
+	assertSize("msg-image-m_tall-img_tall", 260, 350)
+	// Wide image: clamped to MaxWidth=260, height proportional at 130.
+	assertSize("msg-image-m_wide-img_wide", 260, 130)
+	// Small image: keeps natural size 100x80 without stretching.
+	assertSize("msg-image-m_small-img_small", 100, 80)
+
+	// Image bubble uses 1pt padding on all sides plus BubbleTailWidth (6pt) on the tail side (260 + 2 + 6 = 268, 350 + 2 = 352).
+	tallBubble := app.Find("msg-bubble-m_tall")
+	if tallBubble == nil {
+		t.Fatalf("missing msg-bubble-m_tall")
+	}
+	if diff := math.Abs(float64(tallBubble.Bounds().Size.Width) - 268.0); diff > 1.5 {
+		t.Fatalf("expected image bubble width ~268 (260 + 1*2 + 6 tail), got %.1f", tallBubble.Bounds().Size.Width)
+	}
+	if diff := math.Abs(float64(tallBubble.Bounds().Size.Height) - 352.0); diff > 1.5 {
+		t.Fatalf("expected image bubble height ~352 (350 + 1*2 padding with overlaid time), got %.1f", tallBubble.Bounds().Size.Height)
+	}
+	tallImg := app.Find("msg-image-m_tall-img_tall")
+	if diff := math.Abs(float64(tallImg.Bounds().Origin.Y-tallBubble.Bounds().Origin.Y) - 1.0); diff > 0.5 {
+		t.Fatalf("expected top padding 1pt, got %.1f", tallImg.Bounds().Origin.Y-tallBubble.Bounds().Origin.Y)
+	}
+	if diff := math.Abs(float64(tallImg.Bounds().Origin.X-tallBubble.Bounds().Origin.X) - 1.0); diff > 0.5 {
+		t.Fatalf("expected left padding 1pt, got %.1f", tallImg.Bounds().Origin.X-tallBubble.Bounds().Origin.X)
+	}
+
+	// Video message with cover thumbnail uses the same max-width-only sizing, 1pt padding, and overlaid time.
+	videoApp := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		s := state.NewAppState(cx)
+		s.SetCachedResource("m_vid", "img_cover", widePNG)
+		s.Messages.Set([]models.MessageItem{
+			{
+				MessageID:  "m_vid",
+				MsgType:    "media",
+				CreateTime: fmt.Sprintf("%d", base.UnixMilli()),
+				Sender:     &models.MessageSender{ID: "self"},
+				Body:       &models.MessageBody{Content: `{"file_key":"file_vid","image_key":"img_cover","file_name":"clip.mp4"}`},
+			},
+		})
+		return core.View{
+			Style: core.Style{Width: core.Pt(380), Height: core.Pt(400)},
+			Children: []core.Node{
+				core.Each(s.Messages.Get, func(m models.MessageItem) string { return m.MessageID },
+					func(cx *core.Scope, item func() models.MessageItem, index func() int) core.Node {
+						return messageBubble(cx, s, item, index, func() string { return "self" })
+					},
+				),
+			},
+		}
+	})
+	vidCover := videoApp.Find("msg-video-cover-m_vid-img_cover")
+	if vidCover == nil {
+		t.Fatalf("missing msg-video-cover-m_vid-img_cover")
+	}
+	if diff := math.Abs(float64(vidCover.Bounds().Size.Width) - 260.0); diff > 1.5 {
+		t.Fatalf("expected video cover width ~260, got %.1f", vidCover.Bounds().Size.Width)
+	}
+	if diff := math.Abs(float64(vidCover.Bounds().Size.Height) - 130.0); diff > 1.5 {
+		t.Fatalf("expected video cover height ~130, got %.1f", vidCover.Bounds().Size.Height)
+	}
+	vidBubble := videoApp.Find("msg-bubble-m_vid")
+	if vidBubble == nil {
+		t.Fatalf("missing msg-bubble-m_vid")
+	}
+	if diff := math.Abs(float64(vidBubble.Bounds().Size.Height) - 132.0); diff > 1.5 {
+		t.Fatalf("expected video bubble height ~132 (130 + 1*2 padding with overlaid time), got %.1f", vidBubble.Bounds().Size.Height)
+	}
+
+	// Narrow viewport: image shrinks below 260 to fit inside the bubble while preserving aspect ratio.
+	narrowApp := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		s := state.NewAppState(cx)
+		s.SetCachedResource("m_tall", "img_tall", tallPNG)
+		s.Messages.Set([]models.MessageItem{
+			{
+				MessageID:  "m_tall",
+				MsgType:    "image",
+				CreateTime: fmt.Sprintf("%d", base.UnixMilli()),
+				Sender:     &models.MessageSender{ID: "self"},
+				Body:       &models.MessageBody{Content: `{"image_key":"img_tall"}`},
+			},
+		})
+		return core.View{
+			Style: core.Style{Width: core.Pt(240), Height: core.Pt(800)},
+			Children: []core.Node{
+				core.Each(s.Messages.Get, func(m models.MessageItem) string { return m.MessageID },
+					func(cx *core.Scope, item func() models.MessageItem, index func() int) core.Node {
+						return messageBubble(cx, s, item, index, func() string { return "self" })
+					},
+				),
+			},
+		}
+	})
+	narrowImg := narrowApp.Find("msg-image-m_tall-img_tall")
+	if narrowImg == nil {
+		t.Fatalf("missing narrow viewport image")
+	}
+	nb := narrowImg.Bounds()
+	if nb.Size.Width >= 240 || nb.Size.Width <= 0 {
+		t.Fatalf("expected narrow image width in (0, 240), got %.1f", nb.Size.Width)
+	}
+	wantNarrowH := float64(nb.Size.Width) * 700.0 / 520.0
+	if math.Abs(float64(nb.Size.Height)-wantNarrowH) > 2.0 {
+		t.Fatalf("expected narrow image height ~%.1f, got %.1f (width %.1f)", wantNarrowH, nb.Size.Height, nb.Size.Width)
 	}
 }

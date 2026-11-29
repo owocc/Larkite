@@ -1974,6 +1974,20 @@ func (s *AppState) GetCachedResource(messageID, fileKey string) (data []byte, er
 	return s.resourceCache[k], s.resourceErr[k], s.resourceLoading[k]
 }
 
+// SetCachedResource stores bytes in the in-memory resource cache for a message resource.
+func (s *AppState) SetCachedResource(messageID, fileKey string, data []byte) {
+	if messageID == "" || fileKey == "" {
+		return
+	}
+	k := messageID + ":" + fileKey
+	s.resourceMu.Lock()
+	s.resourceCache[k] = data
+	delete(s.resourceErr, k)
+	delete(s.resourceLoading, k)
+	s.resourceMu.Unlock()
+	s.ResourceRev.Set(s.ResourceRev.Get() + 1)
+}
+
 // LoadMessageResource asynchronously fetches an image or file resource and caches it in memory.
 func (s *AppState) LoadMessageResource(messageID, fileKey, resourceType string) {
 	if messageID == "" || fileKey == "" {

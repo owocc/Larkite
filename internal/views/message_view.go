@@ -1,7 +1,12 @@
 package views
 
 import (
+	"bytes"
 	"fmt"
+	"image"
+	_ "image/gif"
+	_ "image/jpeg"
+	_ "image/png"
 	"strings"
 	"time"
 
@@ -14,6 +19,7 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/ui"
+	_ "golang.org/x/image/webp"
 )
 
 func messageBubbleContent(
@@ -46,7 +52,29 @@ func messageBubbleContent(
 			}
 			return messageImageNode(cx, app, m.MessageID, imgKey, onAccent(), textCol)
 
-		case "file", "media", "audio":
+		case "media":
+			fileKey, fileName := m.FileInfo()
+			coverKey := m.ImageKey()
+			if coverKey != "" && fileKey != "" {
+				if fileName == "" {
+					fileName = "视频文件.mp4"
+				}
+				return messageVideoNode(cx, app, m.MessageID, fileKey, coverKey, fileName, textCol)
+			}
+			if fileKey == "" {
+				return core.Text{
+					Content:    m.ParseContent(),
+					Selectable: core.SelectableOn,
+					Style:      core.Style{FontSize: 13},
+					StyleFunc:  func() core.Style { return core.Style{Color: textCol()} },
+				}
+			}
+			if fileName == "" {
+				fileName = "视频文件"
+			}
+			return messageFileCard(cx, app, m.MessageID, fileKey, fileName, false, onAccent, textCol)
+
+		case "file", "audio":
 			fileKey, fileName := m.FileInfo()
 			if fileKey == "" {
 				return core.Text{
@@ -624,6 +652,54 @@ func bubbleTextViewStyleOf(cx *core.Scope, onAccent func() bool) func(textview.P
 	return func(p textview.Part) core.Style { return styles()[p] }
 }
 
+const messageImageMaxWidth core.Points = 260
+
+func imageDimensions(data []byte) core.Size {
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 {
+		return core.Size{}
+	}
+	return core.Size{Width: core.Points(cfg.Width), Height: core.Points(cfg.Height)}
+}
+
+const mediaCornerRadius core.Points = 13
+
+func sizedMediaImage(
+	data []byte,
+	testID string,
+	resolvedSize *core.Signal[core.Size],
+) core.Image {
+	natSize := imageDimensions(data)
+	if natSize.Width <= 0 || natSize.Height <= 0 {
+		natSize = resolvedSize.Get()
+	}
+	maxW := messageImageMaxWidth
+	if natSize.Width > 0 && natSize.Width < maxW {
+		maxW = natSize.Width
+	}
+	imgStyle := core.Style{
+		MaxWidth:     core.Pt(maxW),
+		CornerRadius: mediaCornerRadius,
+	}
+	if natSize.Width > 0 && natSize.Height > 0 {
+		imgStyle.AspectRatio = float32(natSize.Width) / float32(natSize.Height)
+	} else {
+		imgStyle.Width = core.Pt(220)
+		imgStyle.Height = core.Pt(150)
+	}
+	return core.Image{
+		TestID:     testID,
+		Source:     core.ImageSource{Data: data, Size: natSize},
+		ResizeMode: core.Contain,
+		Style:      imgStyle,
+		OnLoad: func(pixels core.Size) {
+			if pixels.Width > 0 && pixels.Height > 0 && resolvedSize.Get() != pixels {
+				resolvedSize.Set(pixels)
+			}
+		},
+	}
+}
+
 func messageImageNode(
 	cx *core.Scope,
 	app *state.AppState,
@@ -633,11 +709,13 @@ func messageImageNode(
 ) core.Node {
 	colors := ui.ColorsOf(cx)
 	previewOpen := core.NewSignal(cx, false)
+	resolvedSize := core.NewSignal(cx, core.Size{})
 
 	// Trigger async load on mount/render if not yet cached.
 	app.LoadMessageResource(messageID, imageKey, "image")
 
 	return core.View{
+		Style: core.Style{MaxWidth: core.Pct(100), MinWidth: core.Pt(0), Overflow: core.Hidden},
 		Children: []core.Node{
 			core.Dynamic(func(cx *core.Scope) core.Node {
 				_ = app.ResourceRev.Get()
@@ -646,13 +724,9 @@ func messageImageNode(
 					return core.View{
 						Role:    core.RoleButton,
 						OnPress: func(core.PressEvent) { previewOpen.Set(true) },
-						Style:   core.Style{CornerRadius: 8, Overflow: core.Hidden, AlignSelf: core.AlignStart},
+						Style:   core.Style{CornerRadius: mediaCornerRadius, Overflow: core.Hidden, AlignSelf: core.AlignStart, MaxWidth: core.Pct(100)},
 						Children: []core.Node{
-							core.Image{
-								Source:     core.ImageSource{Data: data},
-								ResizeMode: core.Contain,
-								Style:      core.Style{MaxWidth: core.Pt(260), MaxHeight: core.Pt(220), Width: core.Pt(220), Height: core.Pt(150), CornerRadius: 8},
-							},
+							sizedMediaImage(data, "msg-image-"+messageID+"-"+imageKey, resolvedSize),
 						},
 					}
 				}
@@ -759,6 +833,116 @@ func messageImageNode(
 					},
 				},
 			},
+		},
+	}
+}
+
+func messageVideoNode(
+	cx *core.Scope,
+	app *state.AppState,
+	messageID, fileKey, coverKey, fileName string,
+	textCol func() core.Color,
+) core.Node {
+	downloading := core.NewSignal(cx, false)
+	resolvedSize := core.NewSignal(cx, core.Size{})
+
+	app.LoadMessageResource(messageID, coverKey, "image")
+
+	download := func() {
+		if downloading.Get() {
+			return
+		}
+		downloading.Set(true)
+		app.FetchMessageResource(messageID, fileKey, "file", func(data []byte, err error) {
+			downloading.Set(false)
+			if err != nil {
+				app.Notify("下载失败", err.Error(), ui.ToastError)
+				return
+			}
+			cx.SaveFile(core.SaveOptions{Name: fileName, Data: data}, func(saved bool, path string, saveErr error) {
+				if saveErr != nil {
+					app.Notify("保存失败", saveErr.Error(), ui.ToastError)
+				} else if saved {
+					app.Notify("下载完成", fmt.Sprintf("已保存至 %s", path), ui.ToastSuccess)
+				}
+			})
+		})
+	}
+
+	return core.View{
+		Style: core.Style{MaxWidth: core.Pct(100), MinWidth: core.Pt(0), Overflow: core.Hidden},
+		Children: []core.Node{
+			core.Dynamic(func(cx *core.Scope) core.Node {
+				_ = app.ResourceRev.Get()
+				data, _, _ := app.GetCachedResource(messageID, coverKey)
+				var coverNode core.Node
+				if len(data) > 0 {
+					coverNode = sizedMediaImage(data, "msg-video-cover-"+messageID+"-"+coverKey, resolvedSize)
+				} else {
+					coverNode = core.View{
+						Style: core.Style{
+							Width:    core.Pt(220),
+							Height:   core.Pt(150),
+							MaxWidth: core.Pct(100),
+						},
+						StyleFunc: func() core.Style {
+							return core.Style{Background: ui.Alpha(textCol(), 0.12)}
+						},
+					}
+				}
+				return core.View{
+					Role:    core.RoleButton,
+					OnPress: func(core.PressEvent) { download() },
+					Style: core.Style{
+						Position:     core.Relative,
+						CornerRadius: mediaCornerRadius,
+						Overflow:     core.Hidden,
+						AlignSelf:    core.AlignStart,
+						MaxWidth:     core.Pct(100),
+					},
+					Children: []core.Node{
+						coverNode,
+						core.View{
+							Style: core.Style{
+								Position:       core.Absolute,
+								Top:            core.Pt(0),
+								Right:          core.Pt(0),
+								Bottom:         core.Pt(0),
+								Left:           core.Pt(0),
+								AlignItems:     core.AlignCenter,
+								JustifyContent: core.JustifyCenter,
+								PointerEvents:  core.PointerEventsNone,
+							},
+							Children: []core.Node{
+								core.View{
+									Style: core.Style{
+										Width:          core.Pt(44),
+										Height:         core.Pt(44),
+										CornerRadius:   22,
+										AlignItems:     core.AlignCenter,
+										JustifyContent: core.JustifyCenter,
+										Background:     core.RGBA(0x000000, 0.45),
+									},
+									Children: []core.Node{
+										core.Show{
+											When: downloading.Get,
+											Then: func(cx *core.Scope) core.Node {
+												return ui.Spinner{Label: "下载视频"}
+											},
+											Else: func(cx *core.Scope) core.Node {
+												return core.Icon{
+													SVG:   lucide.Play(),
+													Style: core.Style{FontSize: 20, Color: core.RGB(0xffffff)},
+												}
+											},
+										},
+									},
+								},
+							},
+						},
+					},
+				}
+			}),
 		},
 	}
 }
@@ -1192,11 +1376,19 @@ func messageBubble(
 	}
 
 	isCard := m.MsgType == "interactive" && m.ParseInteractiveContent() != nil
+	isMediaBubble := !m.Deleted && (m.MsgType == "image" || m.MsgType == "media") && m.ImageKey() != ""
+	padV := core.Points(8)
+	padH := core.Points(12)
+	if isMediaBubble {
+		padV = 1
+		padH = 1
+	}
 
 	return components.MessageRow(cx, components.MessageRowProps{
 		Theme:            app.Theme,
 		BubbleMode:       app.BubbleMode,
 		NoBubble:         isCard,
+		OverlayTime:      isMediaBubble,
 		ShowAvatar:       isGroupChat,
 		IsSelf:           isSelf,
 		IsGroupChat:      isGroupChat,
@@ -1210,8 +1402,8 @@ func messageBubble(
 		SenderTestID:     "msg-sender-" + m.MessageID,
 		AvatarSize:       32,
 		BubbleMaxPct:     80,
-		BubblePadV:       8,
-		BubblePadH:       12,
+		BubblePadV:       padV,
+		BubblePadH:       padH,
 		RowGap:           8,
 		RenderAvatar: func(cx *core.Scope) core.Node {
 			return ui.Avatar{
