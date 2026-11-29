@@ -735,3 +735,52 @@ func TestMessageImageSizing(t *testing.T) {
 		t.Fatalf("expected narrow image height ~%.1f, got %.1f (width %.1f)", wantNarrowH, nb.Size.Height, nb.Size.Width)
 	}
 }
+
+func TestMessageBubbleSticker(t *testing.T) {
+	base := time.Date(2026, 11, 29, 12, 40, 0, 0, time.Local)
+	stickerKey := "v3_0017u_58222b14-2f49-49d7-ab28-72746372e60g"
+	stickerMsg := models.MessageItem{
+		MessageID:  "om_x100b7ff25e9c58a0c0ce02fab96f051",
+		MsgType:    "sticker",
+		CreateTime: fmt.Sprintf("%d", base.UnixMilli()),
+		Sender:     &models.MessageSender{ID: "ou_494b3b22f53ea5a2401c8913d78697f3", SenderName: "刘鑫"},
+		Body:       &models.MessageBody{Content: fmt.Sprintf(`{"file_key":%q}`, stickerKey)},
+	}
+
+	if got := stickerMsg.ParseContent(); got != "[表情贴纸]" {
+		t.Fatalf("ParseContent() = %q, want [表情贴纸]", got)
+	}
+	if fk, _ := stickerMsg.FileInfo(); fk != stickerKey {
+		t.Fatalf("FileInfo() file_key = %q, want %q", fk, stickerKey)
+	}
+
+	var pngBuf bytes.Buffer
+	_ = png.Encode(&pngBuf, image.NewRGBA(image.Rect(0, 0, 280, 280)))
+
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		s := state.NewAppState(cx)
+		s.SetCachedResource(stickerMsg.MessageID, stickerKey, pngBuf.Bytes())
+		s.Messages.Set([]models.MessageItem{stickerMsg})
+		return core.View{
+			Style: core.Style{Width: core.Pt(420), Height: core.Pt(400)},
+			Children: []core.Node{
+				core.Each(s.Messages.Get, func(m models.MessageItem) string { return m.MessageID },
+					func(cx *core.Scope, item func() models.MessageItem, index func() int) core.Node {
+						return messageBubble(cx, s, item, index, func() string { return "self" })
+					},
+				),
+			},
+		}
+	})
+
+	sticker := app.Find("msg-sticker-" + stickerMsg.MessageID + "-" + stickerKey)
+	if sticker == nil {
+		t.Fatalf("expected msg-sticker node to render")
+	}
+	if b := sticker.Bounds(); b.Size.Width != 140 || b.Size.Height != 140 {
+		t.Fatalf("expected 280x280 sticker to scale to 140x140, got %.1fx%.1f", b.Size.Width, b.Size.Height)
+	}
+	if app.Exists("msg-bubble-shape-" + stickerMsg.MessageID) {
+		t.Fatalf("expected sticker message to have no bubble shape (NoBubble)")
+	}
+}

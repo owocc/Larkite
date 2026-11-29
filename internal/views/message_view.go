@@ -53,6 +53,17 @@ func messageBubbleContent(
 			}
 			return messageImageNode(cx, app, m.MessageID, imgKey, onAccent(), textCol)
 
+		case "sticker":
+			fileKey, _ := m.FileInfo()
+			if fileKey == "" {
+				return core.Text{
+					Content:   m.ParseContent(),
+					Style:     core.Style{FontSize: 13},
+					StyleFunc: func() core.Style { return core.Style{Color: textCol()} },
+				}
+			}
+			return messageStickerNode(cx, app, m.MessageID, fileKey, textCol)
+
 		case "media":
 			fileKey, fileName := m.FileInfo()
 			coverKey := m.ImageKey()
@@ -697,6 +708,124 @@ func sizedMediaImage(
 			if pixels.Width > 0 && pixels.Height > 0 && resolvedSize.Get() != pixels {
 				resolvedSize.Set(pixels)
 			}
+		},
+	}
+}
+
+const stickerMaxSize core.Points = 140
+
+func sizedStickerImage(
+	data []byte,
+	testID string,
+	resolvedSize *core.Signal[core.Size],
+) core.Image {
+	natSize := imageDimensions(data)
+	if natSize.Width <= 0 || natSize.Height <= 0 {
+		natSize = resolvedSize.Get()
+	}
+	imgStyle := core.Style{
+		MaxWidth:  core.Pt(stickerMaxSize),
+		MaxHeight: core.Pt(stickerMaxSize),
+	}
+	if natSize.Width > 0 && natSize.Height > 0 {
+		w, h := natSize.Width, natSize.Height
+		if w > stickerMaxSize || h > stickerMaxSize {
+			scale := stickerMaxSize / w
+			if hScale := stickerMaxSize / h; hScale < scale {
+				scale = hScale
+			}
+			w *= scale
+			h *= scale
+		}
+		imgStyle.Width = core.Pt(w)
+		imgStyle.Height = core.Pt(h)
+	} else {
+		imgStyle.Width = core.Pt(120)
+		imgStyle.Height = core.Pt(120)
+	}
+	return core.Image{
+		TestID:     testID,
+		Source:     core.ImageSource{Data: data, Size: natSize},
+		ResizeMode: core.Contain,
+		Style:      imgStyle,
+		OnLoad: func(pixels core.Size) {
+			if pixels.Width > 0 && pixels.Height > 0 && resolvedSize.Get() != pixels {
+				resolvedSize.Set(pixels)
+			}
+		},
+	}
+}
+
+func messageStickerNode(
+	cx *core.Scope,
+	app *state.AppState,
+	messageID, fileKey string,
+	textCol func() core.Color,
+) core.Node {
+	resolvedSize := core.NewSignal(cx, core.Size{})
+	app.LoadMessageResource(messageID, fileKey, "file")
+
+	return core.View{
+		Style: core.Style{MaxWidth: core.Pct(100), MinWidth: core.Pt(0), Overflow: core.Hidden},
+		Children: []core.Node{
+			core.Dynamic(func(cx *core.Scope) core.Node {
+				_ = app.ResourceRev.Get()
+				data, errMsg, loading := app.GetCachedResource(messageID, fileKey)
+				if len(data) > 0 {
+					return sizedStickerImage(data, "msg-sticker-"+messageID+"-"+fileKey, resolvedSize)
+				}
+				if errMsg != "" {
+					return core.View{
+						Style: core.Style{
+							Direction:    core.Row,
+							AlignItems:   core.AlignCenter,
+							Gap:          6,
+							Padding:      core.Symmetric(6, 10),
+							CornerRadius: 8,
+						},
+						StyleFunc: func() core.Style {
+							return core.Style{Background: ui.Alpha(textCol(), 0.1)}
+						},
+						Children: []core.Node{
+							core.Icon{
+								SVG:       lucide.Image(),
+								Style:     core.Style{FontSize: 16},
+								StyleFunc: func() core.Style { return core.Style{Color: textCol()} },
+							},
+							core.Text{
+								Content:   "表情加载失败",
+								Style:     core.Style{FontSize: 12},
+								StyleFunc: func() core.Style { return core.Style{Color: textCol()} },
+							},
+							ui.Button{
+								Text:    "重试",
+								Variant: ui.ButtonGhost,
+								Size:    ui.SizeSmall,
+								OnPress: func() { app.LoadMessageResource(messageID, fileKey, "file") },
+							},
+						},
+					}
+				}
+				if loading || len(data) == 0 {
+					return core.View{
+						Style: core.Style{
+							Width:          core.Pt(120),
+							Height:         core.Pt(120),
+							CornerRadius:   12,
+							AlignItems:     core.AlignCenter,
+							JustifyContent: core.JustifyCenter,
+							Gap:            6,
+						},
+						StyleFunc: func() core.Style {
+							return core.Style{Background: ui.Alpha(textCol(), 0.08)}
+						},
+						Children: []core.Node{
+							ui.Spinner{Label: "加载表情"},
+						},
+					}
+				}
+				return nil
+			}),
 		},
 	}
 }
@@ -1482,10 +1611,12 @@ func messageBubble(
 	}
 
 	isCard := m.MsgType == "interactive" && m.ParseInteractiveContent() != nil
+	stickerKey, _ := m.FileInfo()
+	isSticker := !m.Deleted && m.MsgType == "sticker" && stickerKey != ""
 	isMediaBubble := !m.Deleted && (m.MsgType == "image" || m.MsgType == "media") && m.ImageKey() != ""
 	padV := core.Points(8)
 	padH := core.Points(12)
-	if isMediaBubble {
+	if isMediaBubble || isSticker {
 		padV = 1
 		padH = 1
 	}
@@ -1493,8 +1624,8 @@ func messageBubble(
 	return components.MessageRow(cx, components.MessageRowProps{
 		Theme:            app.Theme,
 		BubbleMode:       app.BubbleMode,
-		NoBubble:         isCard,
-		OverlayTime:      isMediaBubble,
+		NoBubble:         isCard || isSticker,
+		OverlayTime:      isMediaBubble || isSticker,
 		ShowAvatar:       isGroupChat,
 		IsSelf:           isSelf,
 		IsGroupChat:      isGroupChat,
