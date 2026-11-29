@@ -235,6 +235,12 @@ func TestMessageBubbleContextMenu(t *testing.T) {
 		appState.Messages.Set([]models.MessageItem{
 			testMessage("m1", "u1", "incoming message", base),
 			testMessage("m2", "self", "self message", base.Add(time.Minute)),
+			{
+				MessageID:  "m3",
+				MsgType:    "system",
+				CreateTime: fmt.Sprintf("%d", base.Add(2*time.Minute).UnixMilli()),
+				Body:       &models.MessageBody{Content: `{"template":"system notice"}`},
+			},
 		})
 
 		return core.View{
@@ -247,7 +253,7 @@ func TestMessageBubbleContextMenu(t *testing.T) {
 				),
 			},
 		}
-	})
+	}, nsgotest.Environment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop}))
 
 	// Bottom action buttons should no longer be visible on messages
 	if app.Exists("role:button 回复") || app.Exists("role:button 撤回") {
@@ -283,20 +289,26 @@ func TestMessageBubbleContextMenu(t *testing.T) {
 	}
 	app.HoverOut()
 
-	// Right-clicking incoming message opens context menu with reply & copy only (no copy-raw by default)
+	// Right-clicking incoming message opens native context menu with reply & copy only (no copy-raw by default)
 	app.RightClick("msg-bubble-m1")
-	if !app.Exists("msg-menu-reply-m1") || !app.Exists("msg-menu-copy-m1") {
-		t.Fatalf("expected reply and copy menu items on right-click for incoming message")
+	app.Settle()
+	if len(app.PopupMenu) != 2 || app.PopupMenu[0].Label != "回复" || app.PopupMenu[1].Label != "复制文本" {
+		t.Fatalf("expected native popup menu with 回复 & 复制文本 for incoming message, got %+v", app.PopupMenu)
 	}
-	if app.Exists("msg-menu-copy-raw-m1") {
-		t.Fatalf("expected no copy-raw menu item when developer copy raw message is disabled")
+	if app.PopupMenu[0].Icon.Empty() || app.PopupMenu[1].Icon.Empty() {
+		t.Fatalf("expected native popup menu items to have icons")
 	}
-	if app.Exists("msg-menu-recall-m1") || app.Exists("msg-menu-delete-m1") {
-		t.Fatalf("expected no recall or delete menu items for incoming message")
-	}
-	app.Press("msg-menu-reply-m1")
+	app.ChoosePopup("回复")
+	app.Settle()
 	if got := appState.ReplyingTo.Get(); got == nil || got.MessageID != "m1" {
 		t.Fatalf("expected ReplyingTo to be m1, got %+v", got)
+	}
+
+	// System message has no native menu when CopyRawMessageEnabled is disabled
+	app.RightClick("msg-system-m3")
+	app.Settle()
+	if len(app.PopupMenu) != 0 {
+		t.Fatalf("expected no popup menu on system message when copy-raw is disabled, got %+v", app.PopupMenu)
 	}
 
 	// Enabling DeveloperConfig.CopyRawMessageEnabled shows copy-raw menu item
@@ -306,21 +318,39 @@ func TestMessageBubbleContextMenu(t *testing.T) {
 	app.Settle()
 
 	app.RightClick("msg-bubble-m1")
-	if !app.Exists("msg-menu-copy-raw-m1") {
-		t.Fatalf("expected copy-raw menu item when developer copy raw message is enabled")
+	app.Settle()
+	if len(app.PopupMenu) != 3 || app.PopupMenu[2].Label != "复制原始内容" {
+		t.Fatalf("expected copy-raw menu item when developer copy raw message is enabled, got %+v", app.PopupMenu)
 	}
-	app.Press("msg-menu-copy-raw-m1")
+	app.ChoosePopup("复制原始内容")
+	app.Settle()
+	if app.Clipboard == "" {
+		t.Fatalf("expected choosing 复制原始内容 to copy raw JSON to clipboard")
+	}
 
-	// Right-clicking self message opens context menu with reply, copy, recall, and delete
+	// System message shows copy-raw menu item when CopyRawMessageEnabled is enabled
+	app.RightClick("msg-system-m3")
+	app.Settle()
+	if len(app.PopupMenu) != 1 || app.PopupMenu[0].Label != "复制原始内容" {
+		t.Fatalf("expected copy-raw popup menu on system message, got %+v", app.PopupMenu)
+	}
+	app.ClosePopup()
+	app.Settle()
+
+	// Right-clicking self message opens native context menu with reply, copy, copy-raw, recall, and delete
 	app.RightClick("msg-bubble-m2")
-	if !app.Exists("msg-menu-reply-m2") || !app.Exists("msg-menu-copy-m2") {
-		t.Fatalf("expected reply and copy menu items on right-click for self message")
+	app.Settle()
+	if len(app.PopupMenu) != 5 ||
+		app.PopupMenu[0].Label != "回复" ||
+		app.PopupMenu[1].Label != "复制文本" ||
+		app.PopupMenu[2].Label != "复制原始内容" ||
+		app.PopupMenu[3].Label != "撤回" ||
+		app.PopupMenu[4].Label != "删除" {
+		t.Fatalf("expected reply, copy, copy-raw, recall, delete in native popup menu for self message, got %+v", app.PopupMenu)
 	}
-	if !app.Exists("msg-menu-recall-m2") || !app.Exists("msg-menu-delete-m2") {
-		t.Fatalf("expected recall and delete menu items on right-click for self message")
-	}
-	app.Press("msg-menu-delete-m2")
-	if msgs := appState.Messages.Get(); len(msgs) != 1 || msgs[0].MessageID != "m1" {
+	app.ChoosePopup("删除")
+	app.Settle()
+	if msgs := appState.Messages.Get(); len(msgs) != 2 || msgs[0].MessageID != "m1" || msgs[1].MessageID != "m3" {
 		t.Fatalf("expected m2 to be deleted from local messages, got %+v", msgs)
 	}
 
@@ -332,24 +362,58 @@ func TestMessageBubbleContextMenu(t *testing.T) {
 	app.Settle()
 
 	app.RightClick("msg-bubble-m1")
-	if !app.Exists("msg-menu-copy-raw-m1") {
-		t.Fatalf("expected copy-raw menu item on recalled message when developer option is enabled")
+	app.Settle()
+	if len(app.PopupMenu) != 1 || app.PopupMenu[0].Label != "复制原始内容" {
+		t.Fatalf("expected only copy-raw menu item on recalled message when developer option is enabled, got %+v", app.PopupMenu)
 	}
-	if app.Exists("msg-menu-reply-m1") || app.Exists("msg-menu-copy-m1") {
-		t.Fatalf("expected no reply or copy-text menu items on recalled message")
-	}
-	app.Press("msg-menu-copy-raw-m1")
+	app.ChoosePopup("复制原始内容")
+	app.Settle()
 
 	devCfg.CopyRawMessageEnabled = false
 	appState.UpdateDeveloperConfig(devCfg)
 	app.Settle()
 
-	if app.Exists("msg-context-menu-m1") {
-		t.Fatalf("expected context menu to be removed for recalled message when copy-raw is disabled")
+	app.RightClick("msg-bubble-m1")
+	app.Settle()
+	if len(app.PopupMenu) != 0 {
+		t.Fatalf("expected no native popup menu for recalled message when copy-raw is disabled, got %+v", app.PopupMenu)
 	}
 	app.Hover("msg-bubble-m1")
 	if app.Exists("msg-hover-reply-m1") {
 		t.Fatalf("expected no hover reply pill on recalled message")
+	}
+
+	// Mobile (Android): falls back to ui.ContextMenu
+	var mobileState *state.AppState
+	mobileApp := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		mobileState = state.NewAppState(cx)
+		mobileState.SelectedChat.Set(&models.ChatItem{
+			ChatID:   "oc_group",
+			ChatMode: "group",
+			Name:     "Test Group",
+		})
+		mobileState.Messages.Set([]models.MessageItem{
+			testMessage("m1", "u1", "incoming message", base),
+		})
+		return core.View{
+			Style: core.Style{Width: core.Pt(420), Height: core.Pt(600), Gap: 4},
+			Children: []core.Node{
+				core.Each(mobileState.Messages.Get, func(m models.MessageItem) string { return m.MessageID },
+					func(cx *core.Scope, item func() models.MessageItem, index func() int) core.Node {
+						return messageBubble(cx, mobileState, item, index, func() string { return "self" })
+					},
+				),
+			},
+		}
+	}, nsgotest.Environment(core.Environment{OS: core.OSAndroid, Idiom: core.IdiomPhone}))
+
+	mobileApp.RightClick("msg-bubble-m1")
+	if !mobileApp.Exists("msg-menu-reply-m1") || !mobileApp.Exists("msg-menu-copy-m1") {
+		t.Fatalf("expected ui.ContextMenu reply and copy items on mobile")
+	}
+	mobileApp.Press("msg-menu-reply-m1")
+	if got := mobileState.ReplyingTo.Get(); got == nil || got.MessageID != "m1" {
+		t.Fatalf("expected ReplyingTo to be m1 on mobile, got %+v", got)
 	}
 }
 

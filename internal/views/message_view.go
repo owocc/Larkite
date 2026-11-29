@@ -17,6 +17,7 @@ import (
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/desktop"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/ui"
 	_ "golang.org/x/image/webp"
@@ -1122,12 +1123,101 @@ func computeBubbleClusterPosition(messages []models.MessageItem, index int) bubb
 	}
 }
 
+func isDesktopMenuPlatform(cx *core.Scope) bool {
+	os := cx.Env().OS()
+	return os == core.OSMacOS || os == core.OSWindows || os == core.OSLinux
+}
+
+func copyMessageRawJSON(cx *core.Scope, app *state.AppState, item func() models.MessageItem) {
+	if raw := item().RawJSON(); raw != "" {
+		cx.SetClipboard(raw)
+		app.Notify("已复制", "已复制原始消息内容到剪贴板", ui.ToastSuccess)
+	}
+}
+
+func buildNativeMessageMenuItems(
+	cx *core.Scope,
+	app *state.AppState,
+	item func() models.MessageItem,
+	isSelf bool,
+) []desktop.MenuItem {
+	m := item()
+	var items []desktop.MenuItem
+	if !m.Deleted {
+		items = append(items,
+			desktop.MenuItem{
+				Label: "回复",
+				Icon:  core.MenuIcon{SVG: lucide.Reply(), Template: true},
+				OnSelect: func() {
+					v := item()
+					app.ReplyingTo.Set(&v)
+				},
+			},
+			desktop.MenuItem{
+				Label: "复制文本",
+				Icon:  core.MenuIcon{SVG: lucide.Copy(), Template: true},
+				OnSelect: func() {
+					if text := item().ParseContent(); text != "" {
+						cx.SetClipboard(text)
+					}
+				},
+			},
+		)
+	}
+	if app.CopyRawMessageEnabled() {
+		items = append(items, desktop.MenuItem{
+			Label: "复制原始内容",
+			Icon:  core.MenuIcon{SVG: lucide.Braces(), Template: true},
+			OnSelect: func() {
+				copyMessageRawJSON(cx, app, item)
+			},
+		})
+	}
+	if isSelf && !m.Deleted {
+		items = append(items,
+			desktop.MenuItem{
+				Label: "撤回",
+				Icon:  core.MenuIcon{SVG: lucide.Undo2(), Template: true},
+				OnSelect: func() {
+					app.RecallMessage(item().MessageID)
+				},
+			},
+			desktop.MenuItem{
+				Label: "删除",
+				Icon:  core.MenuIcon{SVG: lucide.Trash(), Template: true},
+				OnSelect: func() {
+					app.DeleteLocalMessage(item().MessageID)
+				},
+			},
+		)
+	}
+	return items
+}
+
 func systemMessageRow(
 	cx *core.Scope,
 	app *state.AppState,
 	item func() models.MessageItem,
 ) core.Node {
 	m := item()
+	var pillContextMenu func(core.ContextMenuEvent)
+	if isDesktopMenuPlatform(cx) {
+		pillContextMenu = func(ev core.ContextMenuEvent) {
+			if !app.CopyRawMessageEnabled() {
+				return
+			}
+			items := []desktop.MenuItem{
+				{
+					Label: "复制原始内容",
+					Icon:  core.MenuIcon{SVG: lucide.Braces(), Template: true},
+					OnSelect: func() {
+						copyMessageRawJSON(cx, app, item)
+					},
+				},
+			}
+			desktop.PopupMenu(cx, items, ev.PagePosition, nil)
+		}
+	}
 	pill := core.View{
 		TestID: "msg-system-" + m.MessageID,
 		Style: core.Style{
@@ -1140,6 +1230,7 @@ func systemMessageRow(
 				Background: app.Theme.TrackMuted(),
 			}
 		},
+		OnContextMenu: pillContextMenu,
 		Children: []core.Node{
 			core.Text{
 				TestID:   "msg-system-text-" + m.MessageID,
@@ -1153,31 +1244,33 @@ func systemMessageRow(
 		},
 	}
 
-	content := core.Show{
-		When: app.CopyRawMessageEnabled,
-		Then: func(cx *core.Scope) core.Node {
-			return ui.ContextMenu{
-				TestID:  "msg-context-menu-" + m.MessageID,
-				Trigger: pill,
-				Children: []core.Node{
-					ui.MenuItem{
-						TestID: "msg-menu-copy-raw-" + m.MessageID,
-						Text:   "复制原始内容",
-						Icon:   lucide.Braces,
-						OnSelect: func() {
-							if raw := item().RawJSON(); raw != "" {
-								cx.SetClipboard(raw)
-								app.Notify("已复制", "已复制原始消息内容到剪贴板", ui.ToastSuccess)
-							}
+	content := core.Dynamic(func(cx *core.Scope) core.Node {
+		if isDesktopMenuPlatform(cx) {
+			return pill
+		}
+		return core.Show{
+			When: app.CopyRawMessageEnabled,
+			Then: func(cx *core.Scope) core.Node {
+				return ui.ContextMenu{
+					TestID:  "msg-context-menu-" + m.MessageID,
+					Trigger: pill,
+					Children: []core.Node{
+						ui.MenuItem{
+							TestID: "msg-menu-copy-raw-" + m.MessageID,
+							Text:   "复制原始内容",
+							Icon:   lucide.Braces,
+							OnSelect: func() {
+								copyMessageRawJSON(cx, app, item)
+							},
 						},
 					},
-				},
-			}
-		},
-		Else: func(cx *core.Scope) core.Node {
-			return pill
-		},
-	}
+				}
+			},
+			Else: func(cx *core.Scope) core.Node {
+				return pill
+			},
+		}
+	})
 
 	return core.View{
 		TestID: "msg-row-" + m.MessageID,
@@ -1257,10 +1350,7 @@ func messageBubble(
 					Text:   "复制原始内容",
 					Icon:   lucide.Braces,
 					OnSelect: func() {
-						if raw := item().RawJSON(); raw != "" {
-							cx.SetClipboard(raw)
-							app.Notify("已复制", "已复制原始消息内容到剪贴板", ui.ToastSuccess)
-						}
+						copyMessageRawJSON(cx, app, item)
 					},
 				}
 			},
@@ -1299,6 +1389,16 @@ func messageBubble(
 	}
 
 	wrapContent := func(cx *core.Scope, contentNode core.Node) core.Node {
+		var contentContextMenu func(core.ContextMenuEvent)
+		if isDesktopMenuPlatform(cx) {
+			contentContextMenu = func(ev core.ContextMenuEvent) {
+				items := buildNativeMessageMenuItems(cx, app, item, isSelf)
+				if len(items) == 0 {
+					return
+				}
+				desktop.PopupMenu(cx, items, ev.PagePosition, nil)
+			}
+		}
 		contentWithReply := core.View{
 			TestID: "msg-hover-area-" + m.MessageID,
 			Style:  core.Style{Position: core.Relative, MaxWidth: core.Pct(100), MinWidth: core.Pt(0)},
@@ -1314,6 +1414,7 @@ func messageBubble(
 			OnMouseLeave: func(core.MouseEvent) {
 				hovered.Set(false)
 			},
+			OnContextMenu: contentContextMenu,
 			Children: []core.Node{
 				contentNode,
 				core.Show{
@@ -1359,20 +1460,25 @@ func messageBubble(
 			},
 		}
 
-		return core.Show{
-			When: func() bool { return !item().Deleted || app.CopyRawMessageEnabled() },
-			Then: func(cx *core.Scope) core.Node {
-				return ui.ContextMenu{
-					TestID:   "msg-context-menu-" + m.MessageID,
-					Style:    core.Style{MaxWidth: core.Pct(100), MinWidth: core.Pt(0)},
-					Trigger:  contentWithReply,
-					Children: menuItems,
-				}
-			},
-			Else: func(cx *core.Scope) core.Node {
-				return contentNode
-			},
-		}
+		return core.Dynamic(func(cx *core.Scope) core.Node {
+			if isDesktopMenuPlatform(cx) {
+				return contentWithReply
+			}
+			return core.Show{
+				When: func() bool { return !item().Deleted || app.CopyRawMessageEnabled() },
+				Then: func(cx *core.Scope) core.Node {
+					return ui.ContextMenu{
+						TestID:   "msg-context-menu-" + m.MessageID,
+						Style:    core.Style{MaxWidth: core.Pct(100), MinWidth: core.Pt(0)},
+						Trigger:  contentWithReply,
+						Children: menuItems,
+					}
+				},
+				Else: func(cx *core.Scope) core.Node {
+					return contentNode
+				},
+			}
+		})
 	}
 
 	isCard := m.MsgType == "interactive" && m.ParseInteractiveContent() != nil
