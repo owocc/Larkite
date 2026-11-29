@@ -246,4 +246,40 @@ func TestCompactSinglePanelBreakpoint(t *testing.T) {
 	if app.Exists("chat-pane") {
 		t.Fatalf("expected chat-pane to hide after returning to list")
 	}
+
+	// Switching to "我的" tab in compact mode shows the Settings menu list first, not the detail panel.
+	app.Press("sidebar-tab-me")
+	app.Settle()
+
+	if !app.Exists("sidebar-me-view") {
+		t.Fatalf("expected sidebar-me-view to be visible when opening Me tab in compact mode")
+	}
+	if app.Exists("settings-right-panel") {
+		t.Fatalf("expected settings-right-panel to remain hidden until a settings item is selected")
+	}
+
+	// Selecting a settings category enters the detail panel with a single unified back button.
+	app.Press("nav-settings-general")
+	app.Settle()
+
+	if !app.Exists("settings-right-panel") {
+		t.Fatalf("expected settings-right-panel to open after selecting a category")
+	}
+	if app.Exists("inset-sidebar-card") {
+		t.Fatalf("expected inset-sidebar-card to hide while viewing settings detail in compact mode")
+	}
+	if !app.Exists("btn-settings-back") {
+		t.Fatalf("expected unified btn-settings-back in settings detail header")
+	}
+
+	// Pressing the unified back button returns to the "我的" settings list.
+	app.Press("btn-settings-back")
+	app.Settle()
+
+	if !app.Exists("sidebar-me-view") {
+		t.Fatalf("expected sidebar-me-view to reappear after pressing btn-settings-back")
+	}
+	if app.Exists("settings-right-panel") {
+		t.Fatalf("expected settings-right-panel to hide after returning to Me menu")
+	}
 }

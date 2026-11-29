@@ -29,13 +29,48 @@ type Route struct {
 
 // Router manages a stack of Settings routes so nested pages share one header and back button.
 type Router struct {
-	stack *core.Signal[[]Route]
+	stack      *core.Signal[[]Route]
+	onSelect   func()
+	isCompact  func() bool
+	onRootBack func()
 }
 
 // NewRouter initializes a Settings stack router rooted at the default Settings category.
 func NewRouter(cx *core.Scope) *Router {
 	return &Router{
 		stack: core.NewSignalFunc(cx, []Route{{Page: pageAccountHub, Title: "账号"}}, nil),
+	}
+}
+
+// SetOnSelect registers a callback invoked whenever a root Settings category is selected.
+func (r *Router) SetOnSelect(fn func()) {
+	r.onSelect = fn
+}
+
+// SetCompactBack configures compact single-panel back behavior when at the root of a category.
+func (r *Router) SetCompactBack(isCompact func() bool, onRootBack func()) {
+	r.isCompact = isCompact
+	r.onRootBack = onRootBack
+}
+
+// IsCompact reports whether the host is currently in compact single-panel mode.
+func (r *Router) IsCompact() bool {
+	return r.isCompact != nil && r.isCompact()
+}
+
+// CanShowBack reports whether the unified Settings header should show a back button.
+func (r *Router) CanShowBack() bool {
+	return r.CanGoBack() || r.IsCompact()
+}
+
+// GoBack pops a nested Settings subpage, or returns to the compact Settings list when at root.
+func (r *Router) GoBack() {
+	if r.CanGoBack() {
+		r.Pop()
+		return
+	}
+	if r.onRootBack != nil {
+		r.onRootBack()
 	}
 }
 
@@ -57,6 +92,9 @@ func (r *Router) IsCategory(page pageID) bool {
 // Select switches the root Settings category, clearing any nested subpages.
 func (r *Router) Select(page pageID, title, param string) {
 	r.stack.Set([]Route{{Page: page, Title: title, Param: param}})
+	if r.onSelect != nil {
+		r.onSelect()
+	}
 }
 
 // CanGoBack reports whether the stack has a previous route to pop back to.

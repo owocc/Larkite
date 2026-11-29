@@ -41,5 +41,12 @@ func App(app *core.Scope) {
 }
 
 func main() {
-	nsgo.Run(App, nsgo.WindowSize(1024, 700))
+	nsgo.Run(
+		App,
+		nsgo.WindowSize(1024, 700),
+		nsgo.WindowConstraints(core.WindowConstraints{
+			MinWidth:  380,
+			MinHeight: 550,
+		}),
+	)
 }

@@ -1,6 +1,8 @@
 package settings
 
 import (
+	"runtime"
+
 	"github.com/larkite/larkite/assets"
 	"github.com/larkite/larkite/internal/models"
 	"github.com/larkite/larkite/internal/state"
@@ -46,15 +48,15 @@ func ContentPanel(cx *core.Scope, app *state.AppState, router *Router, onClose f
 			Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8},
 			Children: []core.Node{
 				core.Show{
-					When: router.CanGoBack,
+					When: router.CanShowBack,
 					Then: func(cx *core.Scope) core.Node {
 						return viewcomp.FloatingIconButton{
 							Theme:   app.Theme,
 							Glass:   app.LiquidGlassEnabled,
-							Icon:    lucide.ChevronLeft,
+							Icon:    assets.ChevronLeft,
 							Label:   "返回",
 							TestID:  "btn-settings-back",
-							OnPress: router.Pop,
+							OnPress: router.GoBack,
 						}
 					},
 				},
@@ -75,24 +77,34 @@ func ContentPanel(cx *core.Scope, app *state.AppState, router *Router, onClose f
 			// Sticky Header Bar
 			core.View{
 				Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOn},
-				Style: core.Style{
-					Direction:      core.Row,
-					AlignItems:     core.AlignCenter,
-					JustifyContent: core.JustifySpaceBetween,
-					Height:         core.Pt(56),
-					Padding:        core.Symmetric(8, 16),
-					FlexShrink:     0,
-				},
 				StyleFunc: func() core.Style {
 					bg := app.Theme.Surface()
 					if app.LiquidGlassEnabled() {
 						bg = app.Theme.GlassHeader()
 					}
+					topPad := core.Points(0)
+					if router.IsCompact() && runtime.GOOS == "darwin" {
+						topPad = max(0, ui.ShellHeaderHeight(cx)-8)
+					}
 					return core.Style{
 						Background: bg,
+						Padding:    core.Edges{Top: topPad},
+						FlexShrink: 0,
 					}
 				},
-				Children: headerChildren,
+				Children: []core.Node{
+					core.View{
+						Style: core.Style{
+							Direction:      core.Row,
+							AlignItems:     core.AlignCenter,
+							JustifyContent: core.JustifySpaceBetween,
+							Height:         core.Pt(56),
+							Padding:        core.Symmetric(8, 16),
+							Position:       core.Relative,
+						},
+						Children: headerChildren,
+					},
+				},
 			},
 
 			// Scrollable Settings Body

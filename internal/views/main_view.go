@@ -126,9 +126,16 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 	addChatError := core.NewSignal(cx, "")
 	isOpeningChat := core.NewSignal(cx, false)
 	meTabOpen := core.NewSignal(cx, false)
+	meDetailOpen := core.NewSignal(cx, false)
 	windowWidth := core.NewSignal(cx, core.Points(900))
 	isCompact := func() bool { return isCompactWidth(windowWidth.Get()) }
 	settingsRouter := settings.NewRouter(cx)
+	settingsRouter.SetOnSelect(func() {
+		meDetailOpen.Set(true)
+	})
+	settingsRouter.SetCompactBack(isCompact, func() {
+		meDetailOpen.Set(false)
+	})
 	var chatScrollRef core.Ref
 	showChatScrollTop := core.NewSignal(cx, false)
 	var insertEmoji func(string)
@@ -181,14 +188,18 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 		switch tab {
 		case sidebarTabMe:
 			meTabOpen.Set(true)
+			meDetailOpen.Set(false)
 		case sidebarTabContacts:
 			meTabOpen.Set(false)
+			meDetailOpen.Set(false)
 			app.FilterMode.Set(models.ChatFilterP2P)
 		case sidebarTabGroups:
 			meTabOpen.Set(false)
+			meDetailOpen.Set(false)
 			app.FilterMode.Set(models.ChatFilterGroup)
 		default:
 			meTabOpen.Set(false)
+			meDetailOpen.Set(false)
 			app.FilterMode.Set(models.ChatFilterAll)
 		}
 	}
@@ -634,11 +645,12 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 			Then: func(cx *core.Scope) core.Node {
 				return core.View{
 					Style: core.Style{
-						Position: core.Absolute,
-						Left:     core.Pt(10),
-						Right:    core.Pt(10),
-						Bottom:   core.Pt(10),
-						ZIndex:   6,
+						Position:   core.Absolute,
+						Left:       core.Pt(20),
+						Right:      core.Pt(20),
+						Bottom:     core.Pt(16),
+						ZIndex:     6,
+						AlignItems: core.AlignCenter,
 					},
 					Children: []core.Node{
 						components.SegmentedTabs[sidebarTab]{
@@ -649,6 +661,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 							TestID:   "sidebar-bottom-tabs",
 							Value:    activeSidebarTab,
 							OnChange: onSelectSidebarTab,
+							Style:    core.Style{Width: core.Pct(100), MaxWidth: core.Pt(500)},
 							TabStyle: core.Style{
 								Height:       core.Pt(40),
 								Padding:      core.All(0),
@@ -781,10 +794,10 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 		}
 
 		compactShowingDetail := func() bool {
-			return isCompact() && (app.SelectedChat.Get() != nil || meTabOpen.Get())
+			return isCompact() && (app.SelectedChat.Get() != nil || (meTabOpen.Get() && meDetailOpen.Get()))
 		}
 		compactShowingList := func() bool {
-			return isCompact() && app.SelectedChat.Get() == nil && !meTabOpen.Get()
+			return isCompact() && !compactShowingDetail()
 		}
 		effectiveSidebarOffset := func() core.Points {
 			if isCompact() {
@@ -797,7 +810,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 			Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Overflow: core.Hidden},
 			Children: []core.Node{
 				core.Show{
-					When: meTabOpen.Get,
+					When: func() bool { return meTabOpen.Get() && (!isCompact() || meDetailOpen.Get()) },
 					Then: func(cx *core.Scope) core.Node {
 						return core.View{
 							Style: settingsPanelStyle,
@@ -817,35 +830,6 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 							},
 							Children: []core.Node{
 								settings.ContentPanel(cx, app, settingsRouter, nil),
-								core.Show{
-									When: isCompact,
-									Then: func(cx *core.Scope) core.Node {
-										top := core.Points(8)
-										if runtime.GOOS == "darwin" {
-											top = ui.ShellHeaderHeight(cx)
-										}
-										return core.View{
-											Style: core.Style{
-												Position: core.Absolute,
-												Top:      core.Pt(top),
-												Left:     core.Pt(12),
-												ZIndex:   5,
-											},
-											Children: []core.Node{
-												components.FloatingIconButton{
-													Theme:    app.Theme,
-													Glass:    app.LiquidGlassEnabled,
-													Icon:     assets.ChevronLeft,
-													IconSize: 18,
-													Size:     36,
-													Label:    "返回会话列表",
-													TestID:   "btn-compact-settings-back",
-													OnPress:  func() { meTabOpen.Set(false) },
-												},
-											},
-										}
-									},
-								},
 							},
 						}
 					},
