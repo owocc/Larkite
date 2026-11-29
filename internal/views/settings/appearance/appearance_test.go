@@ -169,11 +169,10 @@ func TestAppearanceMaterialSelectOptionsByPlatform(t *testing.T) {
 				t.Fatalf("[%s] expected select-appearance-material-0 (多色) to be present", tc.name)
 			}
 			if app.Find("select-appearance-material-1") == nil {
-				t.Fatalf("[%s] expected select-appearance-material-1 (毛玻璃) to be present", tc.name)
+				t.Fatalf("[%s] expected select-appearance-material-1 to be present", tc.name)
 			}
-			hasGlass := len(app.QueryMounted("select-appearance-material-2")) != 0
-			if hasGlass != tc.wantGlass {
-				t.Fatalf("[%s] select-appearance-material-2 (液态玻璃) present=%v, want %v", tc.name, hasGlass, tc.wantGlass)
+			if len(app.QueryMounted("select-appearance-material-2")) != 0 {
+				t.Fatalf("[%s] expected no third material option", tc.name)
 			}
 
 			app.Press("select-appearance-material-0")
@@ -185,15 +184,19 @@ func TestAppearanceMaterialSelectOptionsByPlatform(t *testing.T) {
 				t.Fatalf("[%s] expected persisted Material=solid, got %q", tc.name, got)
 			}
 
+			wantSecond := models.MaterialBlur
+			if tc.wantGlass {
+				wantSecond = models.MaterialGlass
+			}
 			app.Press("select-appearance-material")
 			app.Settle()
 			app.Press("select-appearance-material-1")
 			app.Settle()
-			if got := appState.GeneralConfig.Get().Material; got != "blur" {
-				t.Fatalf("[%s] expected Material=blur after selecting 毛玻璃, got %q", tc.name, got)
+			if got := appState.GeneralConfig.Get().Material; got != wantSecond {
+				t.Fatalf("[%s] expected Material=%q after selecting option 1, got %q", tc.name, wantSecond, got)
 			}
-			if got := appState.Store.LoadGeneralConfig().Material; got != "blur" {
-				t.Fatalf("[%s] expected persisted Material=blur, got %q", tc.name, got)
+			if got := appState.Store.LoadGeneralConfig().Material; got != wantSecond {
+				t.Fatalf("[%s] expected persisted Material=%q, got %q", tc.name, wantSecond, got)
 			}
 		})
 	}

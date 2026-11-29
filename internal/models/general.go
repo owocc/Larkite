@@ -23,10 +23,10 @@ const (
 )
 
 // AvailableMaterials returns the surface materials selectable on the given platform.
-// Liquid Glass is only available on macOS and iOS; other platforms support Solid and Blur.
+// Apple platforms support Solid and Liquid Glass; other platforms support Solid and Blur.
 func AvailableMaterials(isApple bool) []SurfaceMaterial {
 	if isApple {
-		return []SurfaceMaterial{MaterialSolid, MaterialBlur, MaterialGlass}
+		return []SurfaceMaterial{MaterialSolid, MaterialGlass}
 	}
 	return []SurfaceMaterial{MaterialSolid, MaterialBlur}
 }
@@ -69,8 +69,13 @@ func (c GeneralConfig) EffectiveMaterial(isApple bool) SurfaceMaterial {
 		}
 	}
 	switch m {
-	case MaterialSolid, MaterialBlur:
-		return m
+	case MaterialSolid:
+		return MaterialSolid
+	case MaterialBlur:
+		if isApple {
+			return MaterialSolid
+		}
+		return MaterialBlur
 	case MaterialGlass:
 		if isApple {
 			return MaterialGlass

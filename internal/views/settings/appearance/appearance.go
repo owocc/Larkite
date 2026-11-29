@@ -849,7 +849,7 @@ func materialSelectRow(cx *core.Scope, app *state.AppState) core.Node {
 	isApple := components.IsApplePlatform(cx.Env())
 	subtitle := "控制悬浮栏与标签栏材质（当前系统支持多色、毛玻璃）"
 	if isApple {
-		subtitle = "控制悬浮栏与标签栏材质（macOS / iOS 支持多色、毛玻璃、液态玻璃）"
+		subtitle = "控制悬浮栏与标签栏材质（macOS / iOS 支持多色、液态玻璃）"
 	}
 	return core.View{
 		Style: core.Style{
