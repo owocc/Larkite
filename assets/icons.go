@@ -61,3 +61,6 @@ var UsersFilled = loadSVG("users-filled.svg")
 
 // Fullscreen returns the custom fullscreen expand icon from assets/icons/fullscreen.svg.
 var Fullscreen = loadSVG("fullscreen.svg")
+
+// ChevronLeft returns the custom left chevron back icon from assets/icons/chevron-left.svg.
+var ChevronLeft = loadSVG("chevron-left.svg")

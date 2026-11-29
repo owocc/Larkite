@@ -186,3 +186,64 @@ func TestWorkspaceFloatingStyleInInsetAndPlainModes(t *testing.T) {
 
 	assertFloatingChatStyle(t, app, "solid", false)
 }
+
+func TestCompactSinglePanelBreakpoint(t *testing.T) {
+	var appState *state.AppState
+
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		appState = state.NewAppState(cx)
+		appState.SetInsetLayout(true)
+		return MainView(cx, appState)
+	})
+	// Below 650pt breakpoint: single-panel compact mode.
+	app.Resize(520, 640)
+	app.Settle()
+
+	sidebar := app.Find("inset-sidebar-card")
+	if sidebar == nil {
+		t.Fatalf("expected inset-sidebar-card to be visible when no chat is selected in compact mode")
+	}
+	if sidebar.Frame.Size.Width < 480 {
+		t.Fatalf("expected compact sidebar to fill window width (~504), got %v", sidebar.Frame.Size.Width)
+	}
+	if app.Exists("chat-pane") {
+		t.Fatalf("expected chat-pane to be hidden when showing list in compact mode")
+	}
+	if app.Exists("btn-compact-back") {
+		t.Fatalf("expected btn-compact-back not to exist when showing list")
+	}
+
+	// Selecting a chat switches to detail-only view with a back button in header.
+	appState.SelectedChat.Set(&models.ChatItem{
+		ChatID:   "oc_compact_1",
+		Name:     "Compact Chat",
+		ChatMode: "group",
+	})
+	app.Settle()
+
+	if app.Exists("inset-sidebar-card") {
+		t.Fatalf("expected inset-sidebar-card to be hidden when chat detail is active in compact mode")
+	}
+	pane := app.Find("chat-pane")
+	if pane == nil || pane.Frame.Size.Width != 520 {
+		t.Fatalf("expected chat-pane to span full 520pt width in compact mode, got %+v", pane)
+	}
+	backBtn := app.Find("btn-compact-back")
+	if backBtn == nil {
+		t.Fatalf("expected btn-compact-back in chat header in compact mode")
+	}
+
+	// Clicking the back button returns to the chat list.
+	app.Press("btn-compact-back")
+	app.Settle()
+
+	if appState.SelectedChat.Get() != nil {
+		t.Fatalf("expected SelectedChat to be nil after pressing back button")
+	}
+	if !app.Exists("inset-sidebar-card") {
+		t.Fatalf("expected inset-sidebar-card to reappear after pressing back button")
+	}
+	if app.Exists("chat-pane") {
+		t.Fatalf("expected chat-pane to hide after returning to list")
+	}
+}
