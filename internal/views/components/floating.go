@@ -192,6 +192,7 @@ type FloatingPill struct {
 	TestID          string
 	Desktop         core.DesktopViewProps
 	Style           core.Style
+	StyleFunc       func() core.Style
 	Children        []core.Node
 }
 
@@ -208,7 +209,7 @@ func (p FloatingPill) Render(cx *core.Scope) core.Node {
 				radius = p.CornerRadiusFn()
 			}
 			mode := resolveComponentSurfaceMode(env, p.Material, p.Glass)
-			return FloatingSurfaceStyle(FloatingSurfaceOptions{
+			s := FloatingSurfaceStyle(FloatingSurfaceOptions{
 				Theme:           p.Theme,
 				Glass:           mode == SurfaceGlass,
 				Mode:            &mode,
@@ -219,6 +220,10 @@ func (p FloatingPill) Render(cx *core.Scope) core.Node {
 				Highlighted:     p.Highlighted != nil && p.Highlighted(),
 				Shadows:         p.Shadows,
 			})
+			if p.StyleFunc != nil {
+				s = s.Merge(p.StyleFunc())
+			}
+			return s
 		},
 		Children: p.Children,
 	}

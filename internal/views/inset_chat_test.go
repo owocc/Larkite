@@ -383,3 +383,66 @@ func TestCompactModeNoSidebarSelectionHighlight(t *testing.T) {
 		t.Fatalf("expected compact mode nav-settings-general not to have SidebarSelected highlight")
 	}
 }
+
+func TestCompactChatHeaderTitleFillsRemainingWidth(t *testing.T) {
+	var appState *state.AppState
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		appState = state.NewAppState(cx)
+		appState.SetInsetLayout(true)
+		chat := models.ChatItem{ChatID: "oc_hdr", Name: "Hi", ChatMode: "group"}
+		appState.Chats.Set([]models.ChatItem{chat})
+		appState.SelectedChat.Set(&chat)
+		return MainView(cx, appState)
+	})
+
+	// Wide mode: chat-header-title wraps its content and leaves space before actions.
+	app.Resize(900, 640)
+	app.Settle()
+	wideTitle := app.Find("chat-header-title")
+	wideActions := app.Find("chat-header-actions")
+	if wideTitle == nil || wideActions == nil {
+		t.Fatalf("expected chat-header-title and chat-header-actions in wide mode")
+	}
+	wideGap := wideActions.Frame.Origin.X - (wideTitle.Frame.Origin.X + wideTitle.Frame.Size.Width)
+	if wideGap <= 40 {
+		t.Fatalf("expected wide mode chat-header-title to hug content (gap=%v > 40)", wideGap)
+	}
+
+	// Compact mode (< 650pt): chat-header-title expands to occupy remaining header width.
+	app.Resize(412, 840)
+	app.Settle()
+	compactTitle := app.Find("chat-header-title")
+	compactActions := app.Find("chat-header-actions")
+	if compactTitle == nil || compactActions == nil {
+		t.Fatalf("expected chat-header-title and chat-header-actions in compact mode")
+	}
+	compactGap := compactActions.Frame.Origin.X - (compactTitle.Frame.Origin.X + compactTitle.Frame.Size.Width)
+	if compactGap < 9 || compactGap > 11 {
+		t.Fatalf("expected compact mode chat-header-title to fill remaining header width up to actions gap (~10pt), got gap=%v (title=%+v actions=%+v)",
+			compactGap, compactTitle.Frame, compactActions.Frame)
+	}
+	avatar := app.Find("chat-header-avatar")
+	if avatar == nil {
+		t.Fatalf("expected chat-header-avatar to exist")
+	}
+	if avatar.Frame.Size.Width != 32 || avatar.Frame.Size.Height != 32 {
+		t.Fatalf("expected chat-header-avatar to be 32x32 (HeaderPillHeight - 8), got %+v", avatar.Frame.Size)
+	}
+	if compactTitle.Frame.Size.Height != compactActions.Frame.Size.Height {
+		t.Fatalf("expected chat-header-title height (%v) to match chat-header-actions height (%v)",
+			compactTitle.Frame.Size.Height, compactActions.Frame.Size.Height)
+	}
+
+	// Resizing back to wide mode restores content-hugging width.
+	app.Resize(900, 640)
+	app.Settle()
+	wideTitleAgain := app.Find("chat-header-title")
+	wideActionsAgain := app.Find("chat-header-actions")
+	if wideTitleAgain == nil || wideActionsAgain == nil {
+		t.Fatalf("expected chat-header-title and chat-header-actions after resize back to wide")
+	}
+	wideGapAgain := wideActionsAgain.Frame.Origin.X - (wideTitleAgain.Frame.Origin.X + wideTitleAgain.Frame.Size.Width)
+	if wideGapAgain <= 40 {
+		t.Fatalf("expected wide mode chat-header-title to restore content width (gap=%v > 40)", wideGapAgain)
+	}
+}

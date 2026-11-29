@@ -359,22 +359,34 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 			When: func() bool { return app.SelectedChat.Get() != nil },
 			Then: func(cx *core.Scope) core.Node {
 				return core.View{
-					Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8},
+					Style: core.Style{
+						Direction:  core.Row,
+						AlignItems: core.AlignCenter,
+						FlexShrink: 1,
+						MinWidth:   core.Pt(0),
+						Gap:        8,
+					},
 					Children: []core.Node{
 						core.Dynamic(func(cx *core.Scope) core.Node {
 							c := app.SelectedChat.Get()
 							if c == nil {
 								return nil
 							}
+							avatarSize := max(28, components.SizeConfigFor(cx.Env()).HeaderPillHeight-8)
 							return ui.Avatar{
-								Name:  c.DisplayName(currentUserName(), currentUserID()),
-								Image: avatarSource(c.Avatar),
-								Size:  28,
-								Style: core.Style{Overflow: core.Hidden},
+								Name:   c.DisplayName(currentUserName(), currentUserID()),
+								Image:  avatarSource(c.Avatar),
+								Size:   avatarSize,
+								TestID: "chat-header-avatar",
+								Style:  core.Style{Overflow: core.Hidden, FlexShrink: 0},
 							}
 						}),
 						core.View{
-							Style: core.Style{Gap: 1},
+							Style: core.Style{
+								FlexShrink: 1,
+								MinWidth:   core.Pt(0),
+								Gap:        1,
+							},
 							Children: []core.Node{
 								core.Text{
 									ContentFunc: func() string {
@@ -528,7 +540,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 					}
 				},
 				Else: func(cx *core.Scope) core.Node {
-					return chatDetailContent(cx, app, currentUserID)
+					return chatDetailContent(cx, app, currentUserID, isCompact)
 				},
 			},
 		},
@@ -1093,11 +1105,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 														Gap:            10,
 													},
 													StyleFunc: func() core.Style {
-														top := core.Points(8) + cx.Env().SafeArea().Top
-														if isCompact() && runtime.GOOS == "darwin" {
-															top = ui.ShellHeaderHeight(cx)
-														}
-														return core.Style{Top: core.Pt(top)}
+														return core.Style{Top: core.Pt(chatHeaderTop(cx, isCompact))}
 													},
 													Children: []core.Node{
 														core.View{
@@ -1107,6 +1115,12 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 																FlexShrink: 1,
 																MinWidth:   core.Pt(0),
 																Gap:        8,
+															},
+															StyleFunc: func() core.Style {
+																if isCompact() {
+																	return core.Style{FlexGrow: 1}
+																}
+																return core.Style{}
 															},
 															Children: []core.Node{
 																core.Show{
@@ -1133,7 +1147,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 																	Glass:    app.LiquidGlassEnabled,
 																	Material: app.SurfaceMaterial,
 																	TestID:   "chat-header-title",
-																	Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOn},
+																	Desktop:  core.DesktopViewProps{WindowDrag: core.WindowDragOn},
 																	Style: core.Style{
 																		Direction:  core.Row,
 																		AlignItems: core.AlignCenter,
@@ -1142,6 +1156,12 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 																		MinWidth:   core.Pt(0),
 																		MinHeight:  core.Pt(sizes.HeaderPillHeight),
 																		Gap:        8,
+																	},
+																	StyleFunc: func() core.Style {
+																		if isCompact() {
+																			return core.Style{FlexGrow: 1}
+																		}
+																		return core.Style{}
 																	},
 																	Children: headerNodes,
 																},
@@ -1152,7 +1172,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 															Glass:    app.LiquidGlassEnabled,
 															Material: app.SurfaceMaterial,
 															TestID:   "chat-header-actions",
-															Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOn},
+															Desktop:  core.DesktopViewProps{WindowDrag: core.WindowDragOn},
 															Style: core.Style{
 																Direction:  core.Row,
 																AlignItems: core.AlignCenter,
@@ -1607,10 +1627,19 @@ func chatRow(
 	}
 }
 
+func chatHeaderTop(cx *core.Scope, isCompact func() bool) core.Points {
+	top := core.Points(8) + cx.Env().SafeArea().Top
+	if isCompact != nil && isCompact() && runtime.GOOS == "darwin" {
+		top = ui.ShellHeaderHeight(cx)
+	}
+	return top
+}
+
 func chatDetailContent(
 	cx *core.Scope,
 	app *state.AppState,
 	currentUserID func() string,
+	isCompact func() bool,
 ) core.Node {
 	colors := ui.ColorsOf(cx)
 	var msgScrollRef core.Ref
@@ -1639,13 +1668,6 @@ func chatDetailContent(
 			msgScrollRef.ScrollToEnd(false)
 		}
 	})
-
-	contentPadding := core.Edges{
-		Top:    ui.ShellHeaderHeight(cx) + 12,
-		Left:   16,
-		Right:  16,
-		Bottom: 84,
-	}
 
 	scrollChildren := []core.Node{
 		core.Show{
@@ -1715,7 +1737,21 @@ func chatDetailContent(
 								OnScroll: onMsgScroll,
 								Children: []core.Node{
 									core.View{
-										Style:    core.Style{Padding: contentPadding, Gap: 4},
+										TestID: "chat-message-content",
+										Style:  core.Style{Gap: 4},
+										StyleFunc: func() core.Style {
+											sizes := components.SizeConfigFor(cx.Env())
+											headerHeight := max(sizes.HeaderPillHeight, max(40, ui.ShellHeaderHeight(cx)-8))
+											topPad := chatHeaderTop(cx, isCompact) + headerHeight + 12
+											return core.Style{
+												Padding: core.Edges{
+													Top:    topPad,
+													Left:   16,
+													Right:  16,
+													Bottom: 84,
+												},
+											}
+										},
 										Children: scrollChildren,
 									},
 								},
