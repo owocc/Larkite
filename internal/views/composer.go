@@ -34,7 +34,7 @@ const (
 )
 
 type composerDraft struct {
-	Markdown    string
+	DocJSON     string
 	Attachments []state.PendingAttachment
 }
 
@@ -46,18 +46,18 @@ func newComposerDraftStore() *composerDraftStore {
 	return &composerDraftStore{items: make(map[string]composerDraft)}
 }
 
-func (s *composerDraftStore) Save(chatID string, markdown string, atts []state.PendingAttachment) {
+func (s *composerDraftStore) Save(chatID string, plainText string, docJSON string, atts []state.PendingAttachment) {
 	if s == nil || chatID == "" {
 		return
 	}
-	if strings.TrimSpace(markdown) == "" && len(atts) == 0 {
+	if strings.TrimSpace(plainText) == "" && len(atts) == 0 {
 		delete(s.items, chatID)
 		return
 	}
 	copied := make([]state.PendingAttachment, len(atts))
 	copy(copied, atts)
 	s.items[chatID] = composerDraft{
-		Markdown:    markdown,
+		DocJSON:     docJSON,
 		Attachments: copied,
 	}
 }
@@ -314,30 +314,45 @@ func telegramComposer(
 	cx.Cleanup(stopModal)
 	modalRef := &richeditor.Ref{}
 
-	openExpandedModal := func() {
-		if doc, parseErr := richeditor.ParseMarkdown(modalSession.State().Schema, session.Markdown()); parseErr == nil && doc != nil {
-			modalSession.SetContent(doc)
+	syncEditorDoc := func(dst, src *richeditor.Session) {
+		if dst == nil || src == nil {
+			return
 		}
+		if doc, parseErr := richeditor.DocFromJSONString(dst.State().Schema, src.JSON()); parseErr == nil && doc != nil {
+			dst.SetContent(doc)
+		}
+	}
+
+	clearSessionContent := func(s *richeditor.Session) {
+		if s == nil {
+			return
+		}
+		if emptyDoc, parseErr := richeditor.ParseMarkdown(s.State().Schema, ""); parseErr == nil && emptyDoc != nil {
+			s.SetContent(emptyDoc)
+		}
+	}
+
+	openExpandedModal := func() {
+		syncEditorDoc(modalSession, session)
+		clearSessionContent(session)
 		expandedModalOpen.Set(true)
 		modalRef.Focus()
 	}
 	closeExpandedModal = func(syncBack bool) {
 		if syncBack {
-			if doc, parseErr := richeditor.ParseMarkdown(session.State().Schema, modalSession.Markdown()); parseErr == nil && doc != nil {
-				session.SetContent(doc)
-			}
+			syncEditorDoc(session, modalSession)
 		}
+		clearSessionContent(modalSession)
 		expandedModalOpen.Set(false)
 		ref.Focus()
 	}
 	sendFromModal = func() {
-		if doc, parseErr := richeditor.ParseMarkdown(session.State().Schema, modalSession.Markdown()); parseErr == nil && doc != nil {
-			session.SetContent(doc)
-		}
+		syncEditorDoc(session, modalSession)
 		if composerCharCount(session.Text()) > composerMaxChars {
 			app.Notify("消息过长", fmt.Sprintf("当前 %d 字，最多支持 %d 字", composerCharCount(session.Text()), composerMaxChars), ui.ToastWarning)
 			return
 		}
+		clearSessionContent(modalSession)
 		expandedModalOpen.Set(false)
 		sendComposer()
 	}
@@ -374,11 +389,11 @@ func telegramComposer(
 			return
 		}
 		if activeDraftChatID != "" {
-			drafts.Save(activeDraftChatID, session.Markdown(), core.Untracked(cx, attachments.Get))
+			drafts.Save(activeDraftChatID, session.Text(), session.JSON(), core.Untracked(cx, attachments.Get))
 		}
 		activeDraftChatID = nextID
 		if d, ok := drafts.Load(nextID); ok {
-			if doc, parseErr := richeditor.ParseMarkdown(session.State().Schema, d.Markdown); parseErr == nil && doc != nil {
+			if doc, parseErr := richeditor.DocFromJSONString(session.State().Schema, d.DocJSON); parseErr == nil && doc != nil {
 				session.SetContent(doc)
 			}
 			attachments.Set(d.Attachments)
@@ -1070,6 +1085,27 @@ func telegramComposer(
 		},
 	}
 
+	modalToolBtn := func(icon func() *core.SVG, label, testID, markOrNode, command string) core.Node {
+		return ui.IconButton{
+			Icon:     icon,
+			Label:    label,
+			TestID:   testID,
+			Variant:  ui.IconButtonGhost,
+			Size:     32,
+			Selected: func() bool {
+				if markOrNode == "" {
+					return false
+				}
+				modalRev.Get()
+				return modalSession.IsActive(markOrNode, nil)
+			},
+			OnPress: func() {
+				modalSession.RunNamed(command, nil)
+				modalRef.Focus()
+			},
+		}
+	}
+
 	expandedDialog := ui.Dialog{
 		Open: expandedModalOpen.Get,
 		OnOpenChange: func(open bool, _ base.Reason) {
@@ -1077,61 +1113,155 @@ func telegramComposer(
 				closeExpandedModal(true)
 			}
 		},
-		Title: "编辑消息",
-		DescriptionFunc: func() string {
-			if r := app.ReplyingTo.Get(); r != nil {
-				return "回复: " + r.ParseContent()
+		Bare:  true,
+		Label: "大窗口编辑消息",
+		StyleFunc: func() core.Style {
+			return core.Style{
+				Width:        core.Pt(680),
+				MaxWidth:     core.Pct(92),
+				Height:       core.Pt(500),
+				MaxHeight:    core.Pct(85),
+				CornerRadius: 20,
+				Background:   colors.Surface(),
+				BorderWidth:  1,
+				BorderColor:  colors.Border(),
+				Overflow:     core.Hidden,
+				Position:     core.Relative,
 			}
-			return "Enter 换行 · ⌘+Enter 发送"
 		},
-		Style: core.Style{Width: core.Pt(680), MaxWidth: core.Pct(92)},
 		Children: []core.Node{
+			// Full-panel solid editing surface
+			uirich.View{
+				Editor:      modalSession,
+				Ref:         modalRef,
+				AutoFocus:   true,
+				TestID:      "expanded-composer-input",
+				Label:       "大窗口消息输入框",
+				Placeholder: "Write a message...",
+				OnPasteFiles: func(paths []string) {
+					handleFileURIs(paths)
+				},
+				StylesFunc: func() richeditor.Styles {
+					return richeditor.Styles{
+						Content: core.Style{
+							FontSize:   14.5,
+							LineHeight: 22,
+							Padding:    core.Edges{Top: 68, Bottom: 28, Left: 20, Right: 20},
+							Gap:        6,
+						},
+						Placeholder: core.Style{Color: colors.Faint()},
+					}
+				},
+				Style: core.Style{
+					Width:  core.Pct(100),
+					Height: core.Pct(100),
+				},
+			},
+			// Top floating Liquid Glass controls (Close + Tools Pill + Send)
 			core.View{
 				Style: core.Style{
-					CornerRadius: 12,
-					BorderWidth:  1,
-					BorderColor:  colors.Line(),
-					Background:   colors.Inset(),
-					Padding:      core.Symmetric(8, 10),
+					Position:       core.Absolute,
+					Top:            core.Pt(14),
+					Left:           core.Pt(16),
+					Right:          core.Pt(16),
+					ZIndex:         2,
+					Direction:      core.Row,
+					AlignItems:     core.AlignCenter,
+					JustifyContent: core.JustifySpaceBetween,
+					Gap:            10,
 				},
 				Children: []core.Node{
-					uirich.View{
-						Editor:      modalSession,
-						Ref:         modalRef,
-						AutoFocus:   true,
-						TestID:      "expanded-composer-input",
-						Label:       "大窗口消息输入框",
-						Placeholder: "Write a message...",
-						OnPasteFiles: func(paths []string) {
-							handleFileURIs(paths)
+					components.FloatingIconButton{
+						Theme:    app.Theme,
+						Glass:    app.LiquidGlassEnabled,
+						Icon:     lucide.X,
+						IconSize: 18,
+						Size:     40,
+						Label:    "关闭",
+						TestID:   "btn-modal-close",
+						OnPress:  func() { closeExpandedModal(true) },
+					},
+					components.FloatingPill{
+						Theme:        app.Theme,
+						Glass:        app.LiquidGlassEnabled,
+						CornerRadius: 999,
+						TestID:       "expanded-composer-toolbar",
+						Style: core.Style{
+							Height:         core.Pt(40),
+							Direction:      core.Row,
+							AlignItems:     core.AlignCenter,
+							Padding:        core.Symmetric(0, 6),
+							Gap:            2,
+							FlexShrink:     1,
 						},
-						StylesFunc: func() richeditor.Styles {
-							return richeditor.Styles{
-								Content: core.Style{
-									FontSize:   14,
-									LineHeight: 22,
-									Padding:    core.Symmetric(6, 4),
-									Gap:        6,
-								},
-								Placeholder: core.Style{Color: colors.Faint()},
-							}
+						Children: []core.Node{
+							ui.Tooltip{
+								Text: "添加图片",
+								Trigger: components.CircleIconButton(lucide.Plus, "添加图片", "btn-modal-add-image", 32, 18, pickImages),
+							},
+							modalToolBtn(lucide.Bold, "加粗", "btn-modal-bold", "bold", "toggleBold"),
+							modalToolBtn(lucide.Italic, "斜体", "btn-modal-italic", "italic", "toggleItalic"),
+							modalToolBtn(lucide.Strikethrough, "删除线", "btn-modal-strike", "strike", "toggleStrike"),
+							modalToolBtn(lucide.List, "无序列表", "btn-modal-list", "bulletList", "toggleBulletList"),
+							modalToolBtn(lucide.TextQuote, "引用", "btn-modal-quote", "blockquote", "toggleBlockquote"),
+							modalToolBtn(lucide.SquareCode, "代码块", "btn-modal-code", "codeBlock", "toggleCodeBlock"),
+							ui.Tooltip{
+								Text: "添加文件",
+								Trigger: components.CircleIconButton(assets.Paperclip, "添加文件", "btn-modal-attach", 32, 18, pickFiles),
+							},
+							ui.Tooltip{
+								Text: "打开表情面板",
+								Trigger: components.CircleIconButton(assets.EmojiCircleOutline, "打开表情面板", "btn-modal-emoji", 32, 18, func() {
+									closeExpandedModal(true)
+									app.RightPanelMode.Set("emoji")
+									app.ShowInspector.Set(true)
+								}),
+							},
+						},
+					},
+					base.Button{
+						Label:   "发送",
+						TestID:  "btn-modal-send-message",
+						Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOff},
+						Disabled: func() bool {
+							modalRev.Get()
+							return app.IsSendingMessage.Get() || (strings.TrimSpace(modalSession.Text()) == "" && len(attachments.Get()) == 0)
 						},
 						Style: core.Style{
-							Width:  core.Pct(100),
-							Height: core.Pt(340),
+							Width:          core.Pt(40),
+							Height:         core.Pt(40),
+							CornerRadius:   999,
+							AlignItems:     core.AlignCenter,
+							JustifyContent: core.JustifyCenter,
+							Cursor:         core.CursorPointer,
+							FlexShrink:     0,
+						},
+						StyleFunc: func() core.Style {
+							p := cx.Palette()
+							return core.Style{
+								Background:   p.Accent,
+								Hover:        &core.Style{Background: p.AccentHover},
+								Active:       &core.Style{Background: p.AccentPressed},
+								FocusVisible: ui.FocusRing(cx, 2),
+							}
+						},
+						OnPress: func(core.PressEvent) {
+							sendFromModal()
+						},
+						Children: []core.Node{
+							ui.IconOf(assets.SendFilled, 18, colors.OnAccent),
 						},
 					},
 				},
 			},
-			core.View{
-				Style: core.Style{
-					Direction:      core.Row,
-					AlignItems:     core.AlignCenter,
-					JustifyContent: core.JustifySpaceBetween,
-					Margin:         core.Edges{Top: 6},
+			// Subtle bottom-right character counter when text gets long
+			core.Show{
+				When: func() bool {
+					modalRev.Get()
+					return composerCharCount(modalSession.Text()) >= composerCounterThreshold
 				},
-				Children: []core.Node{
-					core.Text{
+				Then: func(cx *core.Scope) core.Node {
+					return core.Text{
 						ContentFunc: func() string {
 							modalRev.Get()
 							return fmt.Sprintf("%d / %d", composerCharCount(modalSession.Text()), composerMaxChars)
@@ -1142,31 +1272,16 @@ func telegramComposer(
 							if composerCharCount(modalSession.Text()) > composerMaxChars {
 								col = colors.Danger()
 							}
-							return core.Style{FontSize: 11, Color: col}
+							return core.Style{
+								Position: core.Absolute,
+								Bottom:   core.Pt(10),
+								Right:    core.Pt(18),
+								FontSize: 11,
+								Color:    col,
+							}
 						},
-					},
-					core.Text{
-						Content: "关闭时自动保留内容",
-						Style:   core.Style{FontSize: 11, Color: colors.Faint()},
-					},
+					}
 				},
-			},
-		},
-		Footer: []core.Node{
-			ui.Button{
-				Text:    "完成",
-				Variant: ui.ButtonSecondary,
-				OnPress: func() { closeExpandedModal(true) },
-			},
-			ui.Button{
-				Text:     "发送",
-				Icon:     lucide.Send,
-				TestID:   "btn-modal-send-message",
-				Disabled: func() bool {
-					modalRev.Get()
-					return app.IsSendingMessage.Get() || (strings.TrimSpace(modalSession.Text()) == "" && len(attachments.Get()) == 0)
-				},
-				OnPress: sendFromModal,
 			},
 		},
 	}

@@ -142,12 +142,12 @@ func TestComposerDraftStore(t *testing.T) {
 		t.Fatalf("expected empty store to miss")
 	}
 
-	store.Save("chat_1", "hello **world**", []state.PendingAttachment{{ID: "a1", Name: "pic.png"}})
+	store.Save("chat_1", "hello **world**", `{"type":"doc"}`, []state.PendingAttachment{{ID: "a1", Name: "pic.png"}})
 	d, ok := store.Load("chat_1")
 	if !ok {
 		t.Fatalf("expected saved draft for chat_1")
 	}
-	if d.Markdown != "hello **world**" || len(d.Attachments) != 1 || d.Attachments[0].ID != "a1" {
+	if d.DocJSON != `{"type":"doc"}` || len(d.Attachments) != 1 || d.Attachments[0].ID != "a1" {
 		t.Fatalf("unexpected draft loaded: %+v", d)
 	}
 
@@ -159,15 +159,37 @@ func TestComposerDraftStore(t *testing.T) {
 	}
 
 	// Saving empty text with no attachments clears the draft.
-	store.Save("chat_1", "   ", nil)
+	store.Save("chat_1", "   ", `{"type":"doc"}`, nil)
 	if _, ok := store.Load("chat_1"); ok {
 		t.Fatalf("expected whitespace-only draft with no attachments to be cleared")
 	}
 
-	store.Save("chat_2", "draft 2", nil)
+	store.Save("chat_2", "draft 2", `{"type":"doc"}`, nil)
 	store.Clear("chat_2")
 	if _, ok := store.Load("chat_2"); ok {
 		t.Fatalf("expected Clear to remove chat_2 draft")
+	}
+}
+
+func TestComposerDocJSONRoundTripPreservesBrackets(t *testing.T) {
+	exts := richeditor.StarterKit(richeditor.StarterOptions{})
+	src, err := richeditor.NewSession(richeditor.SessionConfig{Extensions: exts})
+	if err != nil {
+		t.Fatalf("NewSession src failed: %v", err)
+	}
+	dst, err := richeditor.NewSession(richeditor.SessionConfig{Extensions: exts})
+	if err != nil {
+		t.Fatalf("NewSession dst failed: %v", err)
+	}
+	const want = "[]cola[] *literal* _text_"
+	src.Dispatch(src.State().Tr().InsertText(want, 1, 1))
+	doc, err := richeditor.DocFromJSONString(dst.State().Schema, src.JSON())
+	if err != nil {
+		t.Fatalf("DocFromJSONString failed: %v", err)
+	}
+	dst.SetContent(doc)
+	if got := dst.Text(); got != want {
+		t.Fatalf("round-trip Text() = %q, want %q", got, want)
 	}
 }
 
