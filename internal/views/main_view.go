@@ -9,6 +9,7 @@ import (
 	"github.com/larkite/larkite/assets"
 	"github.com/larkite/larkite/internal/models"
 	"github.com/larkite/larkite/internal/state"
+	"github.com/larkite/larkite/internal/views/components"
 	"github.com/larkite/larkite/internal/views/settings"
 	"github.com/larkite/larkite/internal/views/settings/appearance"
 	"github.com/nsgo-dev/nsgo/base"
@@ -388,14 +389,10 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 		core.Show{
 			When: func() bool { return app.SelectedChat.Get() != nil },
 			Then: func(cx *core.Scope) core.Node {
-				return ui.Button{
-					Icon:     assets.Search,
-					IconSize: 20,
-					Label:    "搜索消息",
-					Variant:  ui.ButtonGhost,
-					Size:     ui.SizeSmall,
-					Style:    core.Style{Width: core.Pt(40), Height: core.Pt(40), Padding: core.All(0), CornerRadius: 999},
-					OnPress:  func() {},
+				return components.FloatingIconButton{
+					Icon:    assets.Search,
+					Label:   "搜索消息",
+					OnPress: func() {},
 				}
 			},
 		},
@@ -405,45 +402,24 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 			Placement:    core.PlaceBottom,
 			Align:        core.AlignEnd,
 			Label:        "更多操作",
-			Trigger: ui.Button{
-				Icon:     assets.MoreHFilled,
-				IconSize: 20,
-				Label:    "更多操作",
-				Variant:  ui.ButtonGhost,
-				Size:     ui.SizeSmall,
-				Style:    core.Style{Width: core.Pt(40), Height: core.Pt(40), Padding: core.All(0), CornerRadius: 999},
-			},
+			Trigger:      components.CircleIconButton(assets.MoreHFilled, "更多操作", "", 40, 20, nil),
 			Children: []core.Node{
 				core.View{
 					Style: core.Style{Gap: 2, Width: core.Pt(156)},
 					Children: []core.Node{
-						ui.Button{
-							Text:    "查看详情",
-							Icon:    lucide.PanelRight,
-							Variant: ui.ButtonGhost,
-							Size:    ui.SizeSmall,
-							Style:   core.Style{Width: core.Pct(100), JustifyContent: core.JustifyStart},
-							OnPress: func() {
-								moreMenuOpen.Set(false)
-								toggleRightPanel()
-							},
-						},
+						components.MenuActionButton("查看详情", lucide.PanelRight, func() {
+							moreMenuOpen.Set(false)
+							toggleRightPanel()
+						}),
 						core.Show{
 							When: func() bool { return app.SelectedChat.Get() != nil },
 							Then: func(cx *core.Scope) core.Node {
-								return ui.Button{
-									Text:    "刷新消息",
-									Icon:    lucide.RefreshCw,
-									Variant: ui.ButtonGhost,
-									Size:    ui.SizeSmall,
-									Style:   core.Style{Width: core.Pct(100), JustifyContent: core.JustifyStart},
-									OnPress: func() {
-										moreMenuOpen.Set(false)
-										if c := app.SelectedChat.Get(); c != nil {
-											app.LoadMessages(c.ChatID, true)
-										}
-									},
-								}
+								return components.MenuActionButton("刷新消息", lucide.RefreshCw, func() {
+									moreMenuOpen.Set(false)
+									if c := app.SelectedChat.Get(); c != nil {
+										app.LoadMessages(c.ChatID, true)
+									}
+								})
 							},
 						},
 					},
@@ -545,7 +521,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 			sidebarTestID = "inset-sidebar-card"
 		}
 
-		sidebarChildren := make([]core.Node, 0, len(sidebarNodes)+2)
+		sidebarChildren := make([]core.Node, 0, len(sidebarNodes)+3)
 		sidebarChildren = append(sidebarChildren, core.View{
 			Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOn},
 			StyleFunc: func() core.Style {
@@ -596,33 +572,32 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 		})
 		sidebarChildren = append(sidebarChildren, sidebarNodes...)
 
-		bottomTabsStyle := core.Style{
-			Padding:         core.All(4),
-			CornerRadius:    999,
-			BackdropFilters: []core.Filter{core.Blur(16)},
-			Shadows: []core.BoxShadow{
-				{Offset: core.Point{Y: 2}, Blur: 12, Color: app.Theme.ShadowSubtle()},
-			},
-		}
-		if runtime.GOOS == "darwin" {
-			bottomTabsStyle.GlassEffect = core.GlassRegular
-		} else {
-			bottomTabsStyle.Background = app.Theme.GlassHeader()
-		}
-		bottomIndicatorStyle := core.Style{
-			CornerRadius:     999,
-			BackdropFilters:  []core.Filter{core.Blur(16)},
-			GlassEffect:      core.GlassRegular,
-			GlassInteractive: true,
-		}
 		sidebarTabIcon := func(tab sidebarTab, svg func() *core.SVG) core.Node {
-			return ui.Icon(svg, 22, func() core.Color {
+			return ui.Icon(svg, 24, func() core.Color {
 				if activeSidebarTab() == tab {
 					return app.Theme.Accent()
 				}
 				return app.Theme.Text()
 			})
 		}
+
+		topBlurMask := core.LinearGradient(180,
+			core.RGBA(0x000000, 1),
+			core.RGBA(0x000000, 0.72),
+			core.RGBA(0x000000, 0),
+		)
+		bottomBlurMask := core.LinearGradient(180,
+			core.RGBA(0x000000, 0),
+			core.RGBA(0x000000, 0.72),
+			core.RGBA(0x000000, 1),
+		)
+
+		sidebarChildren = append(sidebarChildren, components.BottomEdgeFade{
+			Theme:  app.Theme,
+			TestID: "sidebar-bottom-edge-fade",
+			Height: 84,
+			ZIndex: 5,
+		})
 
 		sidebarChildren = append(sidebarChildren, core.View{
 			Style: core.Style{
@@ -633,18 +608,16 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 				ZIndex:   6,
 			},
 			Children: []core.Node{
-				ui.Tabs[sidebarTab]{
-					Variant:        ui.TabsSegmented,
-					Equal:          true,
-					Size:           ui.SizeSmall,
-					Label:          "侧边栏导航",
-					TestID:         "sidebar-bottom-tabs",
-					Value:          activeSidebarTab,
-					OnChange:       onSelectSidebarTab,
-					Style:          bottomTabsStyle,
-					IndicatorStyle: bottomIndicatorStyle,
+				components.SegmentedTabs[sidebarTab]{
+					Theme:    app.Theme,
+					Glass:    app.LiquidGlassEnabled,
+					Size:     ui.SizeSmall,
+					Label:    "侧边栏导航",
+					TestID:   "sidebar-bottom-tabs",
+					Value:    activeSidebarTab,
+					OnChange: onSelectSidebarTab,
 					TabStyle: core.Style{
-						Height:       core.Pt(42),
+						Height:       core.Pt(40),
 						Padding:      core.All(0),
 						CornerRadius: 999,
 					},
@@ -675,7 +648,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 								return ui.Avatar{
 									Name:  currentUserName(),
 									Image: avatarSource(currentUserAvatar()),
-									Size:  28,
+									Size:  30,
 								}
 							}),
 						},
@@ -683,39 +656,6 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 				},
 			},
 		})
-
-		floatingHeaderPillStyle := func(pad core.Edges, flexShrink float32) func() core.Style {
-			return func() core.Style {
-				style := core.Style{
-					Direction:       core.Row,
-					AlignItems:      core.AlignCenter,
-					Padding:         pad,
-					CornerRadius:    999,
-					FlexShrink:      flexShrink,
-					BackdropFilters: []core.Filter{core.Blur(16)},
-					Shadows: []core.BoxShadow{
-						{Offset: core.Point{Y: 2}, Blur: 10, Color: app.Theme.ShadowSubtle()},
-					},
-				}
-				if runtime.GOOS == "darwin" {
-					style.GlassEffect = core.GlassRegular
-				} else {
-					style.Background = app.Theme.GlassHeader()
-				}
-				return style
-			}
-		}
-
-		topBlurMask := core.LinearGradient(180,
-			core.RGBA(0x000000, 1),
-			core.RGBA(0x000000, 0.72),
-			core.RGBA(0x000000, 0),
-		)
-		bottomBlurMask := core.LinearGradient(180,
-			core.RGBA(0x000000, 0),
-			core.RGBA(0x000000, 0.72),
-			core.RGBA(0x000000, 1),
-		)
 
 		sidebarStyle := core.Style{
 			Position:     core.Absolute,
@@ -853,7 +793,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 														Right:           core.Pt(0),
 														Height:          core.Pt(ui.ShellHeaderHeight(cx) + 20),
 														PointerEvents:   core.PointerEventsNone,
-														BackdropFilters: []core.Filter{core.Blur(16)},
+														BackdropFilters: []core.Filter{core.Blur(8)},
 														Mask:            &topBlurMask,
 													},
 												},
@@ -866,7 +806,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 														Right:           core.Pt(0),
 														Height:          core.Pt(84),
 														PointerEvents:   core.PointerEventsNone,
-														BackdropFilters: []core.Filter{core.Blur(16)},
+														BackdropFilters: []core.Filter{core.Blur(8)},
 														Mask:            &bottomBlurMask,
 													},
 												},
@@ -910,19 +850,34 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 												Gap:            10,
 											},
 											Children: []core.Node{
-												core.View{
-													TestID:    "chat-header-title",
-													Desktop:   core.DesktopViewProps{WindowDrag: core.WindowDragOn},
-													Style:     core.Style{MinWidth: core.Pt(0), MinHeight: core.Pt(40), Gap: 8},
-													StyleFunc: floatingHeaderPillStyle(core.Edges{Top: 4, Bottom: 4, Left: 4, Right: 14}, 1),
-													Children:  headerNodes,
+												components.FloatingPill{
+													Theme:   app.Theme,
+													Glass:   app.LiquidGlassEnabled,
+													TestID:  "chat-header-title",
+													Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOn},
+													Style: core.Style{
+														Direction:  core.Row,
+														AlignItems: core.AlignCenter,
+														Padding:    core.Edges{Top: 4, Bottom: 4, Left: 4, Right: 14},
+														FlexShrink: 1,
+														MinWidth:   core.Pt(0),
+														MinHeight:  core.Pt(40),
+														Gap:        8,
+													},
+													Children: headerNodes,
 												},
-												core.View{
-													TestID:    "chat-header-actions",
-													Desktop:   core.DesktopViewProps{WindowDrag: core.WindowDragOn},
-													Style:     core.Style{Height: core.Pt(40), Gap: 0},
-													StyleFunc: floatingHeaderPillStyle(core.All(0), 0),
-													Children:  actionsNodes,
+												components.FloatingPill{
+													Theme:   app.Theme,
+													Glass:   app.LiquidGlassEnabled,
+													TestID:  "chat-header-actions",
+													Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOn},
+													Style: core.Style{
+														Direction:  core.Row,
+														AlignItems: core.AlignCenter,
+														Height:     core.Pt(40),
+														FlexShrink: 0,
+													},
+													Children: actionsNodes,
 												},
 											},
 										},

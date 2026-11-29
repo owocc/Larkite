@@ -1,7 +1,6 @@
 package views
 
 import (
-	"runtime"
 	"testing"
 
 	"github.com/larkite/larkite/internal/models"
@@ -10,7 +9,7 @@ import (
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
 
-func assertFloatingChatStyle(t *testing.T, app *nsgotest.App, mode string) {
+func assertFloatingChatStyle(t *testing.T, app *nsgotest.App, mode string, glassEnabled bool) {
 	t.Helper()
 
 	pane := app.Find("chat-pane")
@@ -50,21 +49,32 @@ func assertFloatingChatStyle(t *testing.T, app *nsgotest.App, mode string) {
 		t.Fatalf("[%s] expected chat-header Origin.Y (%v) to float at top (8)", mode, header.Frame.Origin.Y)
 	}
 
-	// Header pills have backdrop blur, full-pill corners, and macOS-only Liquid Glass.
+	// Header pills have full-pill corners, and either Liquid Glass + backdrop blur or solid opaque fill.
 	for _, id := range []string{"chat-header-title", "chat-header-actions"} {
 		pill := app.Find(id)
 		if pill == nil {
 			t.Fatalf("[%s] expected %s to exist", mode, id)
 		}
-		if pill.Style.Effects == nil || len(pill.Style.Effects.BackdropFilters) == 0 {
-			t.Fatalf("[%s] expected %s to have backdrop blur filter", mode, id)
-		}
-		wantGlass := core.GlassNone
-		if runtime.GOOS == "darwin" {
-			wantGlass = core.GlassRegular
-		}
-		if pill.Style.Glass != wantGlass {
-			t.Fatalf("[%s] expected %s Glass = %v on %s, got %v", mode, id, wantGlass, runtime.GOOS, pill.Style.Glass)
+		if glassEnabled {
+			if pill.Style.Effects == nil || len(pill.Style.Effects.BackdropFilters) == 0 {
+				t.Fatalf("[%s] expected %s to have backdrop blur filter when Liquid Glass is enabled", mode, id)
+			}
+			if pill.Style.Glass != core.GlassRegular {
+				t.Fatalf("[%s] expected %s Glass = GlassRegular, got %v", mode, id, pill.Style.Glass)
+			}
+			if pill.Style.Background != 0 {
+				t.Fatalf("[%s] expected %s to have no background overlay when Liquid Glass is enabled, got %#08x", mode, id, uint32(pill.Style.Background))
+			}
+		} else {
+			if pill.Style.Effects != nil && len(pill.Style.Effects.BackdropFilters) > 0 {
+				t.Fatalf("[%s] expected %s to have no backdrop blur filter when Liquid Glass is disabled", mode, id)
+			}
+			if pill.Style.Glass != core.GlassNone {
+				t.Fatalf("[%s] expected %s Glass = GlassNone when Liquid Glass is disabled, got %v", mode, id, pill.Style.Glass)
+			}
+			if pill.Style.Background&0xff != 0xff {
+				t.Fatalf("[%s] expected %s to have solid opaque background when Liquid Glass is disabled, got %#08x", mode, id, uint32(pill.Style.Background))
+			}
 		}
 		if pill.Style.CornerRadius < 999 {
 			t.Fatalf("[%s] expected %s to be full pill (CornerRadius >= 999), got %v", mode, id, pill.Style.CornerRadius)
@@ -110,15 +120,26 @@ func assertFloatingChatStyle(t *testing.T, app *nsgotest.App, mode string) {
 	if composer.Style.CornerRadius < 999 {
 		t.Fatalf("[%s] expected floating composer to be full pill (CornerRadius >= 999), got %v", mode, composer.Style.CornerRadius)
 	}
-	if runtime.GOOS == "darwin" {
+	if glassEnabled {
 		if composer.Style.Glass != core.GlassRegular {
-			t.Fatalf("[%s] expected floating composer Glass = GlassRegular on darwin, got %v", mode, composer.Style.Glass)
+			t.Fatalf("[%s] expected floating composer Glass = GlassRegular, got %v", mode, composer.Style.Glass)
+		}
+		if composer.Style.Effects == nil || len(composer.Style.Effects.BackdropFilters) == 0 {
+			t.Fatalf("[%s] expected floating composer to have backdrop blur filter", mode)
 		}
 		if composer.Style.Background != 0 {
-			t.Fatalf("[%s] expected floating composer to have no background overlay on darwin, got %#08x", mode, uint32(composer.Style.Background))
+			t.Fatalf("[%s] expected floating composer to have no background overlay, got %#08x", mode, uint32(composer.Style.Background))
 		}
-	} else if composer.Style.Background == 0 {
-		t.Fatalf("[%s] expected floating composer to have fallback background color on %s", mode, runtime.GOOS)
+	} else {
+		if composer.Style.Glass != core.GlassNone {
+			t.Fatalf("[%s] expected floating composer Glass = GlassNone when Liquid Glass is disabled, got %v", mode, composer.Style.Glass)
+		}
+		if composer.Style.Effects != nil && len(composer.Style.Effects.BackdropFilters) > 0 {
+			t.Fatalf("[%s] expected floating composer to have no backdrop blur filter when Liquid Glass is disabled", mode)
+		}
+		if composer.Style.Background&0xff != 0xff {
+			t.Fatalf("[%s] expected floating composer to have solid opaque background when Liquid Glass is disabled, got %#08x", mode, uint32(composer.Style.Background))
+		}
 	}
 }
 
@@ -145,7 +166,7 @@ func TestWorkspaceFloatingStyleInInsetAndPlainModes(t *testing.T) {
 	app.Resize(900, 640)
 	app.Settle()
 
-	assertFloatingChatStyle(t, app, "inset")
+	assertFloatingChatStyle(t, app, "inset", appState.LiquidGlassEnabled())
 	if insetSidebar := app.Find("inset-sidebar-card"); insetSidebar == nil || insetSidebar.Style.CornerRadius != 14 {
 		t.Fatalf("expected inset-sidebar-card with CornerRadius 14")
 	}
@@ -154,8 +175,14 @@ func TestWorkspaceFloatingStyleInInsetAndPlainModes(t *testing.T) {
 	appState.SetInsetLayout(false)
 	app.Settle()
 
-	assertFloatingChatStyle(t, app, "plain")
+	assertFloatingChatStyle(t, app, "plain", appState.LiquidGlassEnabled())
 	if plainSidebar := app.Find("plain-sidebar-card"); plainSidebar == nil || plainSidebar.Style.CornerRadius != 0 {
 		t.Fatalf("expected plain-sidebar-card with CornerRadius 0")
 	}
+
+	// Disabling Liquid Glass switches floating chrome to solid opaque surfaces without blur.
+	appState.SetLiquidGlass(false)
+	app.Settle()
+
+	assertFloatingChatStyle(t, app, "solid", false)
 }

@@ -1,11 +1,10 @@
 package settings
 
 import (
-	"runtime"
-
 	"github.com/larkite/larkite/assets"
 	"github.com/larkite/larkite/internal/models"
 	"github.com/larkite/larkite/internal/state"
+	viewcomp "github.com/larkite/larkite/internal/views/components"
 	"github.com/larkite/larkite/internal/views/settings/account"
 	"github.com/larkite/larkite/internal/views/settings/appearance"
 	"github.com/larkite/larkite/internal/views/settings/components"
@@ -49,38 +48,13 @@ func ContentPanel(cx *core.Scope, app *state.AppState, router *Router, onClose f
 				core.Show{
 					When: router.CanGoBack,
 					Then: func(cx *core.Scope) core.Node {
-						return core.View{
-							StyleFunc: func() core.Style {
-								style := core.Style{
-									Width:           core.Pt(40),
-									Height:          core.Pt(40),
-									CornerRadius:    999,
-									AlignItems:      core.AlignCenter,
-									JustifyContent:  core.JustifyCenter,
-									BackdropFilters: []core.Filter{core.Blur(16)},
-									Shadows: []core.BoxShadow{
-										{Offset: core.Point{Y: 2}, Blur: 10, Color: app.Theme.ShadowSubtle()},
-									},
-								}
-								if runtime.GOOS == "darwin" {
-									style.GlassEffect = core.GlassRegular
-								} else {
-									style.Background = app.Theme.GlassHeader()
-								}
-								return style
-							},
-							Children: []core.Node{
-								ui.Button{
-									Icon:     lucide.ChevronLeft,
-									IconSize: 20,
-									Label:    "返回",
-									Variant:  ui.ButtonGhost,
-									Size:     ui.SizeSmall,
-									Style:    core.Style{Width: core.Pt(40), Height: core.Pt(40), Padding: core.All(0), CornerRadius: 999},
-									TestID:   "btn-settings-back",
-									OnPress:  router.Pop,
-								},
-							},
+						return viewcomp.FloatingIconButton{
+							Theme:   app.Theme,
+							Glass:   app.LiquidGlassEnabled,
+							Icon:    lucide.ChevronLeft,
+							Label:   "返回",
+							TestID:  "btn-settings-back",
+							OnPress: router.Pop,
 						}
 					},
 				},
@@ -110,8 +84,12 @@ func ContentPanel(cx *core.Scope, app *state.AppState, router *Router, onClose f
 					FlexShrink:     0,
 				},
 				StyleFunc: func() core.Style {
+					bg := app.Theme.Surface()
+					if app.LiquidGlassEnabled() {
+						bg = app.Theme.GlassHeader()
+					}
 					return core.Style{
-						Background: app.Theme.GlassHeader(),
+						Background: bg,
 					}
 				},
 				Children: headerChildren,

@@ -255,3 +255,58 @@ func ActionRow(
 		},
 	}
 }
+
+// SwitchRow renders a settings toggle row with a leading icon, title, description,
+// and trailing system switch.
+func SwitchRow(
+	app *state.AppState,
+	icon func() *core.SVG,
+	title, desc, testID string,
+	checked func() bool,
+	onChange func(bool),
+) core.Node {
+	return core.View{
+		Style: core.Style{
+			Direction:      core.Row,
+			AlignItems:     core.AlignCenter,
+			JustifyContent: core.JustifySpaceBetween,
+			Padding:        core.Symmetric(12, 16),
+			Gap:            12,
+		},
+		Children: []core.Node{
+			core.View{
+				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12, FlexShrink: 1},
+				Children: []core.Node{
+					core.Icon{
+						SVG:       icon(),
+						Style:     core.Style{FontSize: 18},
+						StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
+					},
+					core.View{
+						Style: core.Style{Gap: 2, FlexShrink: 1},
+						Children: []core.Node{
+							core.Text{
+								Content:   title,
+								Style:     core.Style{FontSize: 13, FontWeight: core.FontWeightMedium},
+								StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Text()} },
+							},
+							core.Text{
+								Content:   desc,
+								Style:     core.Style{FontSize: 11},
+								StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
+							},
+						},
+					},
+				},
+			},
+			ui.Switch{
+				Checked:  checked,
+				OnChange: onChange,
+				Size:     ui.SizeSmall,
+				Variant:  ui.SwitchSystem,
+				Label:    title,
+				TestID:   testID,
+			},
+		},
+	}
+}

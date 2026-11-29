@@ -7,6 +7,7 @@ import (
 
 	"github.com/larkite/larkite/internal/models"
 	"github.com/larkite/larkite/internal/state"
+	"github.com/larkite/larkite/internal/views/components"
 	"github.com/larkite/larkite/internal/views/settings"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
@@ -131,9 +132,7 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 			Style: core.Style{Gap: 6},
 			Children: []core.Node{
 				core.Text{Content: "所属应用", Style: core.Style{FontSize: 12, FontWeight: core.FontWeightMedium, Color: colors.Muted()}},
-				ui.Tabs[models.LarkBrand]{
-					Variant:  ui.TabsSegmented,
-					Equal:    true,
+				components.SegmentedTabs[models.LarkBrand]{
 					Size:     ui.SizeSmall,
 					Value:    target.Get,
 					OnChange: target.Set,
@@ -228,10 +227,8 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 					return core.Style{Background: app.Theme.Surface(), BorderColor: app.Theme.Border()}
 				},
 				Children: []core.Node{
-					ui.Tabs[loginMode]{
-						Variant: ui.TabsSegmented,
-						Equal:   true,
-						Value:   mode.Get,
+					components.SegmentedTabs[loginMode]{
+						Value: mode.Get,
 						OnChange: func(v loginMode) {
 							app.AuthError.Set("")
 							mode.Set(v)
@@ -257,9 +254,7 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 										Style: core.Style{Gap: 6},
 										Children: []core.Node{
 											core.Text{Content: "权限范围 (Scopes)", Style: core.Style{FontSize: 12, FontWeight: core.FontWeightMedium, Color: colors.Muted()}},
-											ui.Tabs[string]{
-												Variant:  ui.TabsSegmented,
-												Equal:    true,
+											components.SegmentedTabs[string]{
 												Size:     ui.SizeSmall,
 												Value:    scopePreset.Get,
 												OnChange: scopePreset.Set,
@@ -366,9 +361,7 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 								Style: core.Style{Gap: 12},
 								Children: []core.Node{
 									brandPicker(directBrand),
-									ui.Tabs[models.TokenType]{
-										Variant:  ui.TabsSegmented,
-										Equal:    true,
+									components.SegmentedTabs[models.TokenType]{
 										Size:     ui.SizeSmall,
 										Value:    directType.Get,
 										OnChange: directType.Set,

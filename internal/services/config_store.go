@@ -26,6 +26,7 @@ const (
 	keyCustomWallpapers  = "Larkite_CustomWallpapers"
 	keyWallpaperConfig   = "Larkite_WallpaperConfig"
 	keyPowerSavingConfig = "Larkite_PowerSavingConfig"
+	keyGeneralConfig     = "Larkite_GeneralConfig"
 	keyChatStyleConfig   = "Larkite_ChatStyleConfig"
 	keyDeveloperConfig   = "Larkite_DeveloperConfig"
 )
@@ -159,6 +160,20 @@ func (s *ConfigStore) LoadPowerSavingConfig() models.PowerSavingConfig {
 func (s *ConfigStore) SavePowerSavingConfig(cfg models.PowerSavingConfig) {
 	if b, err := json.Marshal(cfg); err == nil {
 		_ = s.storage.SetItem(keyPowerSavingConfig, string(b))
+	}
+}
+
+func (s *ConfigStore) LoadGeneralConfig() models.GeneralConfig {
+	cfg := models.DefaultGeneralConfig()
+	if raw, ok := s.storage.GetItem(keyGeneralConfig); ok && raw != "" {
+		_ = json.Unmarshal([]byte(raw), &cfg)
+	}
+	return cfg
+}
+
+func (s *ConfigStore) SaveGeneralConfig(cfg models.GeneralConfig) {
+	if b, err := json.Marshal(cfg); err == nil {
+		_ = s.storage.SetItem(keyGeneralConfig, string(b))
 	}
 }
 

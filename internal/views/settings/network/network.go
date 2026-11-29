@@ -6,6 +6,7 @@ import (
 
 	"github.com/larkite/larkite/internal/models"
 	"github.com/larkite/larkite/internal/state"
+	viewcomp "github.com/larkite/larkite/internal/views/components"
 	"github.com/larkite/larkite/internal/views/settings/components"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
@@ -58,11 +59,9 @@ func Page(cx *core.Scope, app *state.AppState) core.Node {
 				Style:     core.Style{FontSize: 12, FontWeight: core.FontWeightMedium},
 				StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
 			},
-			ui.Tabs[models.ProxyMode]{
-				Variant: ui.TabsSegmented,
-				Equal:   true,
-				Size:    ui.SizeSmall,
-				Value:   proxyMode.Get,
+			viewcomp.SegmentedTabs[models.ProxyMode]{
+				Size:  ui.SizeSmall,
+				Value: proxyMode.Get,
 				OnChange: func(m models.ProxyMode) {
 					netError.Set("")
 					proxyMode.Set(m)

@@ -6,6 +6,7 @@ import (
 
 	"github.com/larkite/larkite/internal/models"
 	"github.com/larkite/larkite/internal/state"
+	viewcomp "github.com/larkite/larkite/internal/views/components"
 	"github.com/larkite/larkite/internal/views/settings/components"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
@@ -275,9 +276,7 @@ func EditPage(cx *core.Scope, app *state.AppState, credID string, onBack func())
 						Style:     core.Style{FontSize: 12, FontWeight: core.FontWeightMedium},
 						StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
 					},
-					ui.Tabs[models.LarkBrand]{
-						Variant:  ui.TabsSegmented,
-						Equal:    true,
+					viewcomp.SegmentedTabs[models.LarkBrand]{
 						Size:     ui.SizeSmall,
 						Value:    draftBrand.Get,
 						OnChange: draftBrand.Set,

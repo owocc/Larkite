@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"net/url"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -42,6 +43,7 @@ type AppState struct {
 	CustomWallpapers     *core.Signal[[]models.WallpaperItem]
 	WallpaperConfig      *core.Signal[models.WallpaperConfig]
 	PowerSavingConfig    *core.Signal[models.PowerSavingConfig]
+	GeneralConfig        *core.Signal[models.GeneralConfig]
 	ChatStyleConfig      *core.Signal[models.ChatStyleConfig]
 	DeveloperConfig      *core.Signal[models.DeveloperConfig]
 	IsAddingAccount      *core.Signal[bool]
@@ -129,6 +131,7 @@ func NewAppState(cx *core.Scope) *AppState {
 	customWallpapers := store.LoadCustomWallpapers()
 	wallpaperConfig := store.LoadWallpaperConfig()
 	powerSavingConfig := store.LoadPowerSavingConfig()
+	generalConfig := store.LoadGeneralConfig()
 	chatStyleConfig := store.LoadChatStyleConfig()
 	developerConfig := store.LoadDeveloperConfig()
 
@@ -232,6 +235,7 @@ func NewAppState(cx *core.Scope) *AppState {
 		CustomWallpapers:     core.NewSignalFunc(cx, customWallpapers, nil),
 		WallpaperConfig:      core.NewSignal(cx, wallpaperConfig),
 		PowerSavingConfig:    core.NewSignal(cx, powerSavingConfig),
+		GeneralConfig:        core.NewSignal(cx, generalConfig),
 		ChatStyleConfig:      core.NewSignal(cx, chatStyleConfig),
 		DeveloperConfig:      core.NewSignal(cx, developerConfig),
 		IsAddingAccount:      core.NewSignal(cx, false),
@@ -320,6 +324,24 @@ func (s *AppState) InterfaceAnimationsEnabled() bool {
 // ChatAnimationsEnabled reports whether in-chat animations are enabled.
 func (s *AppState) ChatAnimationsEnabled() bool {
 	return s.PowerSavingConfig.Get().ChatAnimations
+}
+
+// UpdateGeneralConfig updates and persists general application preferences.
+func (s *AppState) UpdateGeneralConfig(cfg models.GeneralConfig) {
+	s.GeneralConfig.Set(cfg)
+	s.Store.SaveGeneralConfig(cfg)
+}
+
+// SetLiquidGlass toggles and persists the macOS Liquid Glass preference.
+func (s *AppState) SetLiquidGlass(enabled bool) {
+	cfg := s.GeneralConfig.Get()
+	cfg.LiquidGlass = enabled
+	s.UpdateGeneralConfig(cfg)
+}
+
+// LiquidGlassEnabled reports whether macOS 26 Liquid Glass material is active.
+func (s *AppState) LiquidGlassEnabled() bool {
+	return runtime.GOOS == "darwin" && s.GeneralConfig.Get().LiquidGlass
 }
 
 // SetChatMessageAlignment updates and persists the chat message alignment mode.

@@ -5,7 +5,6 @@ import (
 	"io"
 	"mime"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -13,6 +12,7 @@ import (
 	"github.com/larkite/larkite/assets"
 	"github.com/larkite/larkite/internal/state"
 	"github.com/larkite/larkite/internal/theme"
+	"github.com/larkite/larkite/internal/views/components"
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/base/richeditor"
 	"github.com/nsgo-dev/nsgo/core"
@@ -333,35 +333,6 @@ func telegramComposer(
 		},
 	}
 
-	composerPillStyle := func(cornerRadius core.Points) core.Style {
-		style := core.Style{
-			CornerRadius:    cornerRadius,
-			Overflow:        core.Hidden,
-			BackdropFilters: []core.Filter{core.Blur(16)},
-			Shadows: []core.BoxShadow{
-				{Offset: core.Point{Y: 2}, Blur: 12, Color: app.Theme.ShadowSubtle()},
-				{Offset: core.Point{Y: 6}, Blur: 20, Color: app.Theme.ShadowMedium()},
-			},
-		}
-		if runtime.GOOS == "darwin" {
-			style.GlassEffect = core.GlassRegular
-			if dragging.Get() {
-				style.Background = ui.Alpha(colors.Accent(), 0.12)
-				style.Borders = core.All(1)
-				style.BorderColor = colors.Accent()
-			}
-		} else {
-			bg := app.Theme.GlassSurface()
-			if dragging.Get() {
-				bg = ui.Mix(bg, colors.Accent(), 0.08)
-				style.Borders = core.All(1)
-				style.BorderColor = colors.Accent()
-			}
-			style.Background = bg
-		}
-		return style
-	}
-
 	sendSlotVisible := core.NewSignal(cx, false)
 	stopSyncSendSlot := cx.Effect(func() {
 		sendSlotVisible.Set(app.IsSendingMessage.Get() || hasContent())
@@ -471,15 +442,20 @@ func telegramComposer(
 		return ui.Tooltip{Text: label, Trigger: btn}
 	}
 
-	attachPill := core.View{
-		StyleFunc: func() core.Style {
-			s := composerPillStyle(999)
-			s.Width = core.Pt(40)
-			s.Height = core.Pt(40)
-			s.FlexShrink = 0
-			s.AlignItems = core.AlignCenter
-			s.JustifyContent = core.JustifyCenter
-			return s
+	attachPill := components.FloatingPill{
+		Theme:       app.Theme,
+		Glass:       app.LiquidGlassEnabled,
+		Highlighted: dragging.Get,
+		Shadows: []core.BoxShadow{
+			{Offset: core.Point{Y: 2}, Blur: 12, Color: app.Theme.ShadowSubtle()},
+			{Offset: core.Point{Y: 6}, Blur: 20, Color: app.Theme.ShadowMedium()},
+		},
+		Style: core.Style{
+			Width:          core.Pt(40),
+			Height:         core.Pt(40),
+			FlexShrink:     0,
+			AlignItems:     core.AlignCenter,
+			JustifyContent: core.JustifyCenter,
 		},
 		Children: []core.Node{
 			ui.Popover{
@@ -489,44 +465,18 @@ func telegramComposer(
 				Align:        core.AlignStart,
 				Label:        "添加附件",
 				TestID:       "btn-attach-menu",
-				Trigger: ui.Button{
-					Variant:  ui.ButtonGhost,
-					Icon:     assets.Paperclip,
-					IconSize: 20,
-					Style:    core.Style{Width: core.Pt(40), Height: core.Pt(40), Padding: core.All(0), CornerRadius: 999},
-				},
+				Trigger:      components.CircleIconButton(assets.Paperclip, "", "", 40, 20, nil),
 				Children: []core.Node{
 					core.View{
 						Style: core.Style{Gap: 2, Width: core.Pt(168)},
 						Children: []core.Node{
-							ui.Button{
-								Text:    "发送图片",
-								Icon:    lucide.Image,
-								Variant: ui.ButtonGhost,
-								Size:    ui.SizeSmall,
-								Style:   core.Style{Width: core.Pct(100), JustifyContent: core.JustifyStart},
-								OnPress: pickImages,
-							},
-							ui.Button{
-								Text:    "发送文件",
-								Icon:    lucide.FileText,
-								Variant: ui.ButtonGhost,
-								Size:    ui.SizeSmall,
-								Style:   core.Style{Width: core.Pct(100), JustifyContent: core.JustifyStart},
-								OnPress: pickFiles,
-							},
-							ui.Button{
-								Text:    "切换富文本工具栏",
-								Icon:    lucide.ALargeSmall,
-								Variant: ui.ButtonGhost,
-								Size:    ui.SizeSmall,
-								Style:   core.Style{Width: core.Pct(100), JustifyContent: core.JustifyStart},
-								OnPress: func() {
-									attachMenuOpen.Set(false)
-									toolbarOpen.Set(!toolbarOpen.Get())
-									ref.Focus()
-								},
-							},
+							components.MenuActionButton("发送图片", lucide.Image, pickImages),
+							components.MenuActionButton("发送文件", lucide.FileText, pickFiles),
+							components.MenuActionButton("切换富文本工具栏", lucide.ALargeSmall, func() {
+								attachMenuOpen.Set(false)
+								toolbarOpen.Set(!toolbarOpen.Get())
+								ref.Focus()
+							}),
 						},
 					},
 				},
@@ -534,18 +484,25 @@ func telegramComposer(
 		},
 	}
 
-	inputPill := core.View{
+	inputPill := components.FloatingPill{
+		Theme:  app.Theme,
+		Glass:  app.LiquidGlassEnabled,
 		TestID: "chat-composer",
-		StyleFunc: func() core.Style {
-			cornerRadius := core.Points(999)
+		CornerRadiusFn: func() core.Points {
 			if app.ReplyingTo.Get() != nil || len(attachments.Get()) > 0 || toolbarOpen.Get() {
-				cornerRadius = 22
+				return 22
 			}
-			s := composerPillStyle(cornerRadius)
-			s.FlexGrow = 1
-			s.FlexShrink = 1
-			s.MinWidth = core.Pt(0)
-			return s
+			return 999
+		},
+		Highlighted: dragging.Get,
+		Shadows: []core.BoxShadow{
+			{Offset: core.Point{Y: 2}, Blur: 12, Color: app.Theme.ShadowSubtle()},
+			{Offset: core.Point{Y: 6}, Blur: 20, Color: app.Theme.ShadowMedium()},
+		},
+		Style: core.Style{
+			FlexGrow:   1,
+			FlexShrink: 1,
+			MinWidth:   core.Pt(0),
 		},
 		Children: []core.Node{
 			// Reply indicator bar (TG-style)

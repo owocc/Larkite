@@ -1,0 +1,331 @@
+package components
+
+import (
+	"runtime"
+
+	"github.com/larkite/larkite/internal/theme"
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/ui"
+)
+
+// SurfaceMode describes the resolved floating material tier for the current platform and accessibility settings.
+type SurfaceMode uint8
+
+const (
+	// SurfaceSolid renders an opaque solid surface (Windows, Linux, Increase Contrast, or Liquid Glass disabled).
+	SurfaceSolid SurfaceMode = iota
+	// SurfaceBlur renders a translucent blurred surface (macOS/iOS < 26 fallback when Liquid Glass is requested).
+	SurfaceBlur
+	// SurfaceGlass renders native Apple Liquid Glass (macOS/iOS 26+ when enabled and Increase Contrast is off).
+	SurfaceGlass
+)
+
+// ResolveSurfaceMode determines the effective floating surface tier from the user preference,
+// target OS/version, and system accessibility settings (Increase Contrast).
+func ResolveSurfaceMode(env *core.Env, glassRequested bool) SurfaceMode {
+	if !glassRequested {
+		return SurfaceSolid
+	}
+	if env == nil {
+		if runtime.GOOS == "darwin" {
+			return SurfaceGlass
+		}
+		return SurfaceSolid
+	}
+	if env.IncreaseContrast() {
+		return SurfaceSolid
+	}
+	os := env.OS()
+	if os == "" {
+		// Unspecified in headless tests without Environment option: mirror runtime.GOOS.
+		if runtime.GOOS == "darwin" {
+			return SurfaceGlass
+		}
+		return SurfaceSolid
+	}
+	if os != core.OSMacOS && os != core.OSIOS {
+		return SurfaceSolid
+	}
+	if env.OSVersion().AtLeast(26, 0) {
+		return SurfaceGlass
+	}
+	return SurfaceBlur
+}
+
+// FloatingSurfaceOptions configures adaptive Liquid Glass vs blur vs solid surface styling.
+type FloatingSurfaceOptions struct {
+	Theme           theme.Colors
+	Glass           bool
+	Mode            *SurfaceMode
+	Dark            bool
+	CornerRadius    core.Points
+	SolidBackground core.Color
+	Highlighted     bool
+	Shadows         []core.BoxShadow
+}
+
+// FloatingSurfaceStyle returns a style that renders macOS 26 Liquid Glass, macOS < 26 blur,
+// or an opaque solid surface with a subtle border (Windows/Linux/disabled).
+func FloatingSurfaceStyle(opts FloatingSurfaceOptions) core.Style {
+	radius := opts.CornerRadius
+	if radius <= 0 {
+		radius = 999
+	}
+	shadows := opts.Shadows
+	if shadows == nil {
+		shadows = []core.BoxShadow{
+			{Offset: core.Point{Y: 2}, Blur: 10, Color: opts.Theme.ShadowSubtle()},
+		}
+	}
+
+	mode := SurfaceSolid
+	if opts.Mode != nil {
+		mode = *opts.Mode
+	} else if opts.Glass {
+		mode = SurfaceGlass
+	}
+
+	switch mode {
+	case SurfaceGlass:
+		style := core.Style{
+			CornerRadius:    radius,
+			BackdropFilters: []core.Filter{core.Blur(16)},
+			GlassEffect:     core.GlassRegular,
+		}
+		if opts.Dark {
+			// Match Telegram's TabBarView tintAlpha (0.15) in dark mode so GlassClear
+			// retains deep contrast over dark content without washing out.
+			style.Background = ui.Alpha(core.RGB(0x000000), 0.15)
+		}
+		if opts.Highlighted {
+			style.Background = ui.Alpha(opts.Theme.Accent(), 0.12)
+			style.Borders = core.All(1)
+			style.BorderColor = opts.Theme.Accent()
+		}
+		return style
+
+	case SurfaceBlur:
+		bg := opts.SolidBackground
+		if bg == 0 {
+			bg = opts.Theme.Surface()
+		}
+		borderCol := opts.Theme.Border()
+		if opts.Highlighted {
+			bg = ui.Mix(bg, opts.Theme.Accent(), 0.10)
+			borderCol = opts.Theme.Accent()
+		}
+		return core.Style{
+			CornerRadius:    radius,
+			Background:      ui.Alpha(bg, 0.78),
+			BackdropFilters: []core.Filter{core.Blur(16)},
+			Borders:         core.All(1),
+			BorderColor:     borderCol,
+			Shadows:         shadows,
+		}
+	}
+
+	bg := opts.SolidBackground
+	if bg == 0 {
+		bg = opts.Theme.Surface()
+	}
+	borderCol := opts.Theme.Border()
+	if opts.Highlighted {
+		bg = ui.Mix(bg, opts.Theme.Accent(), 0.08)
+		borderCol = opts.Theme.Accent()
+	}
+	return core.Style{
+		CornerRadius: radius,
+		Background:   bg,
+		Borders:      core.All(1),
+		BorderColor:  borderCol,
+		Shadows:      shadows,
+	}
+}
+
+// FloatingPill renders a floating pill/card container that switches reactively
+// between macOS 26 Liquid Glass and a solid surface.
+type FloatingPill struct {
+	Theme           theme.Colors
+	Glass           func() bool
+	CornerRadius    core.Points
+	CornerRadiusFn  func() core.Points
+	SolidBackground core.Color
+	Highlighted     func() bool
+	Shadows         []core.BoxShadow
+	TestID          string
+	Desktop         core.DesktopViewProps
+	Style           core.Style
+	Children        []core.Node
+}
+
+// Render implements core.Node.
+func (p FloatingPill) Render(cx *core.Scope) core.Node {
+	env := cx.Env()
+	return core.View{
+		TestID:  p.TestID,
+		Desktop: p.Desktop,
+		Style:   p.Style,
+		StyleFunc: func() core.Style {
+			radius := p.CornerRadius
+			if p.CornerRadiusFn != nil {
+				radius = p.CornerRadiusFn()
+			}
+			mode := ResolveSurfaceMode(env, p.Glass != nil && p.Glass())
+			return FloatingSurfaceStyle(FloatingSurfaceOptions{
+				Theme:           p.Theme,
+				Glass:           mode == SurfaceGlass,
+				Mode:            &mode,
+				Dark:            env.Dark(),
+				CornerRadius:    radius,
+				SolidBackground: p.SolidBackground,
+				Highlighted:     p.Highlighted != nil && p.Highlighted(),
+				Shadows:         p.Shadows,
+			})
+		},
+		Children: p.Children,
+	}
+}
+
+// CircleIconButton builds a circular ghost ui.Button suitable for use inside a FloatingPill
+// or as a ui.Popover trigger.
+func CircleIconButton(
+	icon func() *core.SVG,
+	label, testID string,
+	size, iconSize core.Points,
+	onPress func(),
+) ui.Button {
+	if size <= 0 {
+		size = 40
+	}
+	if iconSize <= 0 {
+		iconSize = 20
+	}
+	return ui.Button{
+		Icon:     icon,
+		IconSize: iconSize,
+		Label:    label,
+		Variant:  ui.ButtonGhost,
+		Size:     ui.SizeSmall,
+		Style: core.Style{
+			Width:        core.Pt(size),
+			Height:       core.Pt(size),
+			Padding:      core.All(0),
+			CornerRadius: 999,
+		},
+		TestID:  testID,
+		OnPress: onPress,
+	}
+}
+
+// FloatingIconButton renders a circular icon button. When Glass is non-nil, it wraps
+// the button in an adaptive FloatingPill container (Liquid Glass or solid surface).
+type FloatingIconButton struct {
+	Theme    theme.Colors
+	Glass    func() bool
+	Icon     func() *core.SVG
+	IconSize core.Points
+	Size     core.Points
+	Label    string
+	TestID   string
+	PillID   string
+	Desktop  core.DesktopViewProps
+	OnPress  func()
+}
+
+// Render implements core.Node.
+func (b FloatingIconButton) Render(cx *core.Scope) core.Node {
+	size := b.Size
+	if size <= 0 {
+		size = 40
+	}
+	btn := CircleIconButton(b.Icon, b.Label, b.TestID, size, b.IconSize, b.OnPress)
+	if b.Glass == nil {
+		return btn
+	}
+	return FloatingPill{
+		Theme:        b.Theme,
+		Glass:        b.Glass,
+		CornerRadius: 999,
+		TestID:       b.PillID,
+		Desktop:      b.Desktop,
+		Style: core.Style{
+			Width:          core.Pt(size),
+			Height:         core.Pt(size),
+			AlignItems:     core.AlignCenter,
+			JustifyContent: core.JustifyCenter,
+		},
+		Children: []core.Node{btn},
+	}
+}
+
+// MenuActionButton builds a full-width left-aligned ghost button for popover menus.
+func MenuActionButton(text string, icon func() *core.SVG, onPress func()) ui.Button {
+	return ui.Button{
+		Text:    text,
+		Icon:    icon,
+		Variant: ui.ButtonGhost,
+		Size:    ui.SizeSmall,
+		Style:   core.Style{Width: core.Pct(100), JustifyContent: core.JustifyStart},
+		OnPress: onPress,
+	}
+}
+
+// BottomEdgeFade renders a Telegram-style progressive bottom gradient mask behind
+// floating bottom chrome so scrolled list items fade smoothly underneath.
+type BottomEdgeFade struct {
+	Theme  theme.Colors
+	TestID string
+	Height core.Points
+	ZIndex int
+}
+
+// Render implements core.Node.
+func (f BottomEdgeFade) Render(cx *core.Scope) core.Node {
+	env := cx.Env()
+	height := f.Height
+	if height <= 0 {
+		height = 84
+	}
+	return core.View{
+		TestID:        f.TestID,
+		PointerEvents: core.PointerEventsNone,
+		Style: core.Style{
+			Position: core.Absolute,
+			Left:     core.Pt(0),
+			Right:    core.Pt(0),
+			Bottom:   core.Pt(0),
+			Height:   core.Pt(height),
+			ZIndex:   f.ZIndex,
+		},
+		StyleFunc: func() core.Style {
+			if !env.Dark() {
+				// Light mode: match Telegram TabBarController.tabShadowView (#EFEFF3, alpha 0.6).
+				fadeCol := core.RGB(0xEFEFF3)
+				return core.Style{
+					Gradients: []core.Gradient{
+						core.LinearGradient(180,
+							ui.Alpha(fadeCol, 0),
+							ui.Alpha(fadeCol, 0.08),
+							ui.Alpha(fadeCol, 0.30),
+							ui.Alpha(fadeCol, 0.50),
+							ui.Alpha(fadeCol, 0.60),
+						),
+					},
+				}
+			}
+			// Dark mode: keep the edge fade subtle so Liquid Glass stays crisp like system chrome.
+			fadeCol := f.Theme.Background()
+			return core.Style{
+				Gradients: []core.Gradient{
+					core.LinearGradient(180,
+						ui.Alpha(fadeCol, 0),
+						ui.Alpha(fadeCol, 0.04),
+						ui.Alpha(fadeCol, 0.14),
+						ui.Alpha(fadeCol, 0.24),
+						ui.Alpha(fadeCol, 0.30),
+					),
+				},
+			}
+		},
+	}
+}

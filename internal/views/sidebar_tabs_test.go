@@ -2,7 +2,6 @@ package views
 
 import (
 	"fmt"
-	"runtime"
 	"testing"
 
 	"github.com/larkite/larkite/internal/models"
@@ -35,11 +34,20 @@ func TestSidebarBottomTabsAndFiltering(t *testing.T) {
 	if tabs.Style.CornerRadius < 999 {
 		t.Fatalf("expected sidebar-bottom-tabs to be pill-shaped, got CornerRadius=%v", tabs.Style.CornerRadius)
 	}
-	if tabs.Style.Effects == nil || len(tabs.Style.Effects.BackdropFilters) == 0 {
-		t.Fatal("expected sidebar-bottom-tabs to have backdrop blur filter")
-	}
-	if runtime.GOOS == "darwin" && tabs.Style.Glass != core.GlassRegular {
-		t.Fatalf("expected sidebar-bottom-tabs GlassRegular on darwin, got %v", tabs.Style.Glass)
+	if appState.LiquidGlassEnabled() {
+		if tabs.Style.Effects == nil || len(tabs.Style.Effects.BackdropFilters) == 0 {
+			t.Fatal("expected sidebar-bottom-tabs to have backdrop blur filter when Liquid Glass is enabled")
+		}
+		if tabs.Style.Glass != core.GlassRegular {
+			t.Fatalf("expected sidebar-bottom-tabs GlassRegular when Liquid Glass is enabled, got %v", tabs.Style.Glass)
+		}
+	} else {
+		if tabs.Style.Glass != core.GlassNone {
+			t.Fatalf("expected sidebar-bottom-tabs GlassNone when Liquid Glass is disabled, got %v", tabs.Style.Glass)
+		}
+		if tabs.Style.Background&0xff != 0xff {
+			t.Fatalf("expected sidebar-bottom-tabs solid opaque background when Liquid Glass is disabled, got %#08x", uint32(tabs.Style.Background))
+		}
 	}
 	tabsY := tabs.Frame.Origin.Y
 	if tabs.Parent != nil {
@@ -47,6 +55,14 @@ func TestSidebarBottomTabsAndFiltering(t *testing.T) {
 	}
 	if tabsY < 500 {
 		t.Fatalf("expected sidebar-bottom-tabs near bottom of 640px sidebar, got Y=%v", tabsY)
+	}
+
+	fade := app.Find("sidebar-bottom-edge-fade")
+	if fade == nil || fade.Style.Effects == nil || len(fade.Style.Effects.Gradients) == 0 || len(fade.Style.Effects.Gradients[0].Stops) < 4 {
+		t.Fatalf("expected sidebar-bottom-edge-fade with multi-stop progressive gradient, got %+v", fade)
+	}
+	if len(fade.Style.Effects.BackdropFilters) > 0 {
+		t.Fatal("expected sidebar-bottom-edge-fade to use pure color gradient without NSVisualEffectView backdrop blur")
 	}
 
 	for _, id := range []string{"sidebar-tab-all", "sidebar-tab-contacts", "sidebar-tab-groups", "sidebar-tab-me", "sidebar-header-title", "btn-sidebar-plus"} {
@@ -219,5 +235,43 @@ func TestSidebarBottomTabsAndFiltering(t *testing.T) {
 	lightOps := fmt.Sprintf("%+v", contactsTab.Children[0].Ops)
 	if darkOps == lightOps {
 		t.Fatalf("expected sidebar tab icon draw ops to update on theme switch, stayed %s", lightOps)
+	}
+
+	// Disabling Liquid Glass updates sidebar-bottom-tabs and its current item indicator reactively to solid surfaces.
+	appState.SetLiquidGlass(false)
+	app.Settle()
+	solidTabs := app.Find("sidebar-bottom-tabs")
+	if solidTabs == nil {
+		t.Fatal("expected sidebar-bottom-tabs to remain mounted after toggling Liquid Glass off")
+	}
+	if solidTabs.Style.Glass != core.GlassNone {
+		t.Fatalf("expected sidebar-bottom-tabs GlassNone when Liquid Glass is disabled, got %v", solidTabs.Style.Glass)
+	}
+	if solidTabs.Style.Effects != nil && len(solidTabs.Style.Effects.BackdropFilters) > 0 {
+		t.Fatal("expected sidebar-bottom-tabs to have no backdrop blur filter when Liquid Glass is disabled")
+	}
+	if solidTabs.Style.Background&0xff != 0xff {
+		t.Fatalf("expected sidebar-bottom-tabs solid opaque background, got %#08x", uint32(solidTabs.Style.Background))
+	}
+	if len(solidTabs.Children) == 0 || len(solidTabs.Children[0].Children) == 0 {
+		t.Fatal("expected sidebar-bottom-tabs indicator child to exist")
+	}
+	solidIndicator := solidTabs.Children[0].Children[0]
+	if solidIndicator.Style.Glass != core.GlassNone || solidIndicator.Style.GlassInteractive {
+		t.Fatalf("expected current item indicator GlassNone and !GlassInteractive, got Glass=%v Interactive=%v",
+			solidIndicator.Style.Glass, solidIndicator.Style.GlassInteractive)
+	}
+	if solidIndicator.Style.Effects != nil && (len(solidIndicator.Style.Effects.BackdropFilters) > 0 || len(solidIndicator.Style.Effects.Shadows) > 0) {
+		t.Fatalf("expected current item indicator to have no blur or shadows when Liquid Glass is disabled, got %+v", solidIndicator.Style.Effects)
+	}
+	if solidIndicator.Style.Background&0xff != 0xff {
+		t.Fatalf("expected current item indicator solid opaque background, got %#08x", uint32(solidIndicator.Style.Background))
+	}
+
+	// Dragging right on sidebar-bottom-tabs from "all" switches to "contacts".
+	app.Pan("sidebar-bottom-tabs", core.Point{X: 12}, core.Point{X: 70})
+	app.Settle()
+	if appState.FilterMode.Get() != models.ChatFilterP2P {
+		t.Fatalf("expected dragging right from 全部 to select 联系人 (ChatFilterP2P), got %v", appState.FilterMode.Get())
 	}
 }
