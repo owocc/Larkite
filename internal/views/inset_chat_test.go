@@ -107,8 +107,8 @@ func assertFloatingChatStyle(t *testing.T, app *nsgotest.App, mode string, glass
 
 	// Composer floats over the bottom of the scroll list as a full pill.
 	composerY := composer.Frame.Origin.Y
-	if composer.Parent != nil && composer.Parent != chromeLayer {
-		composerY += composer.Parent.Frame.Origin.Y
+	for p := composer.Parent; p != nil && p != chromeLayer; p = p.Parent {
+		composerY += p.Frame.Origin.Y
 	}
 	if composerY+composer.Frame.Size.Height > scroll.Frame.Size.Height {
 		t.Fatalf("[%s] expected floating composer (bottom=%v) to sit inside scroll height (%v)",

@@ -8,6 +8,7 @@ import (
 	"github.com/larkite/larkite/internal/state"
 	"github.com/nsgo-dev/nsgo/base/richeditor"
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/nsgotest"
 )
 
 func TestDeleteCharFallbackExtension(t *testing.T) {
@@ -211,5 +212,109 @@ func TestShouldShowExpandButton(t *testing.T) {
 	}
 	if !shouldShowExpandButton(168) {
 		t.Fatalf("expected 168pt (max height) to show expand button")
+	}
+}
+
+func TestComposerAttachMenuUsesNativeMenu(t *testing.T) {
+	// Desktop (macOS): uses native OS PopupMenu via desktop.PopupMenu.
+	desktopApp := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		appState := state.NewAppState(cx)
+		chat := models.ChatItem{ChatID: "oc_attach", Name: "Attach Chat", ChatMode: "group"}
+		appState.Chats.Set([]models.ChatItem{chat})
+		appState.SelectedChat.Set(&chat)
+		return MainView(cx, appState)
+	}, nsgotest.Environment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop}))
+
+	desktopApp.Resize(900, 640)
+	desktopApp.Settle()
+
+	desktopApp.Press("btn-attach-menu")
+	desktopApp.Settle()
+
+	if len(desktopApp.PopupMenu) != 2 ||
+		desktopApp.PopupMenu[0].Label != "发送图片" ||
+		desktopApp.PopupMenu[1].Label != "发送文件" {
+		t.Fatalf("expected native desktop PopupMenu with 发送图片 & 发送文件, got %+v", desktopApp.PopupMenu)
+	}
+	if desktopApp.PopupMenu[0].Icon.Empty() || desktopApp.PopupMenu[1].Icon.Empty() {
+		t.Fatalf("expected attach native menu items to have icons")
+	}
+	desktopApp.ClosePopup()
+	desktopApp.Settle()
+
+	// Mobile (Android): uses ui.Popover.
+	mobileApp := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		appState := state.NewAppState(cx)
+		chat := models.ChatItem{ChatID: "oc_attach_m", Name: "Attach Mobile", ChatMode: "group"}
+		appState.Chats.Set([]models.ChatItem{chat})
+		appState.SelectedChat.Set(&chat)
+		return MainView(cx, appState)
+	}, nsgotest.Environment(core.Environment{OS: core.OSAndroid, Idiom: core.IdiomPhone}))
+
+	mobileApp.Resize(412, 840)
+	mobileApp.Settle()
+
+	mobileApp.Press("btn-attach-menu")
+	mobileApp.Settle()
+
+	hasImage := false
+	hasFile := false
+	for _, txt := range mobileApp.Texts() {
+		if txt == "发送图片" {
+			hasImage = true
+		}
+		if txt == "发送文件" {
+			hasFile = true
+		}
+	}
+	if !hasImage || !hasFile {
+		t.Fatalf("expected 发送图片 and 发送文件 in mobile attach popover, got %v", mobileApp.Texts())
+	}
+}
+
+func TestComposerAttachmentsUseFloatingPillsWithoutStripBackground(t *testing.T) {
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		appState := state.NewAppState(cx)
+		chat := models.ChatItem{ChatID: "oc_att_pill", Name: "Attach Pill", ChatMode: "group"}
+		appState.Chats.Set([]models.ChatItem{chat})
+		appState.SelectedChat.Set(&chat)
+		return core.View{
+			Style: core.Style{Width: core.Pt(900), Height: core.Pt(640)},
+			Children: []core.Node{
+				attachmentChip(cx, appState, state.PendingAttachment{
+					ID:      "att-1",
+					Name:    "Frame 2.png",
+					Size:    417,
+					IsImage: true,
+				}, func() {}),
+				telegramComposer(cx, appState, nil),
+			},
+		}
+	}, nsgotest.Environment(core.Environment{
+		OS:        core.OSMacOS,
+		OSVersion: core.OSVersion{Major: 26},
+		Idiom:     core.IdiomDesktop,
+	}))
+
+	app.Resize(900, 640)
+	app.Settle()
+
+	chip := app.Find("composer-attachment-att-1")
+	if chip == nil {
+		t.Fatalf("expected composer-attachment-att-1 to exist")
+	}
+	if chip.Style.CornerRadius < 999 {
+		t.Fatalf("expected attachment item to have full-pill CornerRadius >= 999, got %v", chip.Style.CornerRadius)
+	}
+	if chip.Style.Glass != core.GlassRegular {
+		t.Fatalf("expected attachment item to use Liquid Glass (GlassRegular), got %v", chip.Style.Glass)
+	}
+
+	composer := app.Find("chat-composer")
+	if composer == nil {
+		t.Fatalf("expected chat-composer to exist")
+	}
+	if composer.Style.CornerRadius < 999 {
+		t.Fatalf("expected chat-composer to remain full pill (>= 999), got %v", composer.Style.CornerRadius)
 	}
 }

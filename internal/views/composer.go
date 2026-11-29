@@ -17,6 +17,7 @@ import (
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/base/richeditor"
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/desktop"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/ui"
 	uirich "github.com/nsgo-dev/nsgo/ui/richeditor"
@@ -683,6 +684,36 @@ func telegramComposer(
 	}
 
 	sizes := components.SizeConfigFor(cx.Env())
+	var attachBtnRef core.Ref
+	var attachClickPos core.Point
+	hasAttachClickPos := false
+	showNativeAttachMenu := func() {
+		items := []desktop.MenuItem{
+			{
+				Label:    "发送图片",
+				Icon:     core.MenuIcon{SVG: lucide.Image(), Template: true},
+				OnSelect: pickImages,
+			},
+			{
+				Label:    "发送文件",
+				Icon:     core.MenuIcon{SVG: lucide.FileText(), Template: true},
+				OnSelect: pickFiles,
+			},
+		}
+		if hasAttachClickPos {
+			at := attachClickPos
+			hasAttachClickPos = false
+			desktop.PopupMenu(cx, items, at, nil)
+			return
+		}
+		attachBtnRef.Measure(func(_, page core.Bounds, ok bool) {
+			at := core.Point{}
+			if ok {
+				at = core.Point{X: page.Origin.X, Y: page.Origin.Y - 4}
+			}
+			desktop.PopupMenu(cx, items, at, nil)
+		})
+	}
 	attachPill := components.FloatingPill{
 		Theme:       app.Theme,
 		Glass:       app.LiquidGlassEnabled,
@@ -700,24 +731,38 @@ func telegramComposer(
 			JustifyContent: core.JustifyCenter,
 		},
 		Children: []core.Node{
-			ui.Popover{
-				Open:         attachMenuOpen.Get,
-				OnOpenChange: func(open bool, _ base.Reason) { attachMenuOpen.Set(open) },
-				Placement:    core.PlaceTop,
-				Align:        core.AlignStart,
-				Label:        "添加附件",
-				TestID:       "btn-attach-menu",
-				Trigger:      components.CircleIconButton(assets.Paperclip, "", "", sizes.FloatingButtonSize, sizes.FloatingButtonIconSize, nil),
-				Children: []core.Node{
-					core.View{
-						Style: core.Style{Gap: 2, Width: core.Pt(168)},
+			core.Dynamic(func(cx *core.Scope) core.Node {
+				if isDesktopMenuPlatform(cx) {
+					return core.View{
+						Ref: &attachBtnRef,
+						OnMouseDown: func(ev core.MouseButtonEvent) {
+							attachClickPos = ev.PagePosition
+							hasAttachClickPos = true
+						},
 						Children: []core.Node{
-							components.MenuActionButton("发送图片", lucide.Image, pickImages),
-							components.MenuActionButton("发送文件", lucide.FileText, pickFiles),
+							components.CircleIconButton(assets.Paperclip, "添加附件", "btn-attach-menu", sizes.FloatingButtonSize, sizes.FloatingButtonIconSize, showNativeAttachMenu),
+						},
+					}
+				}
+				return ui.Popover{
+					Open:         attachMenuOpen.Get,
+					OnOpenChange: func(open bool, _ base.Reason) { attachMenuOpen.Set(open) },
+					Placement:    core.PlaceTop,
+					Align:        core.AlignStart,
+					Label:        "添加附件",
+					TestID:       "btn-attach-menu",
+					Trigger:      components.CircleIconButton(assets.Paperclip, "", "", sizes.FloatingButtonSize, sizes.FloatingButtonIconSize, nil),
+					Children: []core.Node{
+						core.View{
+							Style: core.Style{Gap: 2, Width: core.Pt(168)},
+							Children: []core.Node{
+								components.MenuActionButton("发送图片", lucide.Image, pickImages),
+								components.MenuActionButton("发送文件", lucide.FileText, pickFiles),
+							},
 						},
 					},
-				},
-			},
+				}
+			}),
 		},
 	}
 
@@ -729,7 +774,7 @@ func telegramComposer(
 		CornerRadiusFn: func() core.Points {
 			mounted.Get()
 			rev.Get()
-			if app.ReplyingTo.Get() != nil || len(attachments.Get()) > 0 ||
+			if app.ReplyingTo.Get() != nil ||
 				measureEditorHeight(ref, session, composerMinEditorHeight, composerMaxEditorHeight) > composerMinEditorHeight+4 {
 				return 20
 			}
@@ -798,44 +843,6 @@ func telegramComposer(
 								Size:    24,
 								OnPress: func() { app.ReplyingTo.Set(nil) },
 							},
-						},
-					}
-				},
-			},
-
-			// Pending attachments preview strip
-			core.Show{
-				When: func() bool { return len(attachments.Get()) > 0 },
-				Then: func(cx *core.Scope) core.Node {
-					return core.View{
-						Style: core.Style{
-							Direction:   core.Row,
-							Wrap:        core.Wrap,
-							Gap:         8,
-							Padding:     core.Symmetric(8, 12),
-							Borders:     core.Edges{Bottom: 1},
-							BorderColor: colors.Line(),
-							Background:  colors.Inset(),
-						},
-						Children: []core.Node{
-							core.Each(attachments.Get, func(a state.PendingAttachment) string { return a.ID },
-								func(cx *core.Scope, item func() state.PendingAttachment, _ func() int) core.Node {
-									att := item()
-									remove := func() {
-										id := att.ID
-										attachments.Update(func(prev []state.PendingAttachment) []state.PendingAttachment {
-											out := make([]state.PendingAttachment, 0, len(prev))
-											for _, p := range prev {
-												if p.ID != id {
-													out = append(out, p)
-												}
-											}
-											return out
-										})
-									}
-									return attachmentChip(cx, att, remove)
-								},
-							),
 						},
 					}
 				},
@@ -1293,6 +1300,40 @@ func telegramComposer(
 		},
 	}
 
+	attachmentsStrip := core.Show{
+		When: func() bool { return len(attachments.Get()) > 0 },
+		Then: func(cx *core.Scope) core.Node {
+			return core.View{
+				TestID: "composer-attachments-strip",
+				Style: core.Style{
+					Direction: core.Row,
+					Wrap:      core.Wrap,
+					Gap:       8,
+				},
+				Children: []core.Node{
+					core.Each(attachments.Get, func(a state.PendingAttachment) string { return a.ID },
+						func(cx *core.Scope, item func() state.PendingAttachment, _ func() int) core.Node {
+							att := item()
+							remove := func() {
+								id := att.ID
+								attachments.Update(func(prev []state.PendingAttachment) []state.PendingAttachment {
+									out := make([]state.PendingAttachment, 0, len(prev))
+									for _, p := range prev {
+										if p.ID != id {
+											out = append(out, p)
+										}
+									}
+									return out
+								})
+							}
+							return attachmentChip(cx, app, att, remove)
+						},
+					),
+				},
+			}
+		},
+	}
+
 	return core.Group{
 		core.View{
 			OnFileDragEnter: func() { dragging.Set(true) },
@@ -1302,39 +1343,47 @@ func telegramComposer(
 				handleFileURIs(uris)
 			},
 			Style: core.Style{
-				Position:   core.Absolute,
-				Bottom:     core.Pt(12),
-				Left:       core.Pt(14),
-				Right:      core.Pt(14),
-				ZIndex:     3,
-				Direction:  core.Row,
-				AlignItems: core.AlignEnd,
-				Gap:        8,
+				Position: core.Absolute,
+				Bottom:   core.Pt(12),
+				Left:     core.Pt(14),
+				Right:    core.Pt(14),
+				ZIndex:   3,
+				Gap:      8,
 			},
 			Children: []core.Node{
-				attachPill,
-				inputPill,
+				attachmentsStrip,
+				core.View{
+					Style: core.Style{
+						Direction:  core.Row,
+						AlignItems: core.AlignEnd,
+						Gap:        8,
+					},
+					Children: []core.Node{
+						attachPill,
+						inputPill,
+					},
+				},
 			},
 		},
 		expandedDialog,
 	}
 }
 
-func attachmentChip(cx *core.Scope, att state.PendingAttachment, onRemove func()) core.Node {
+func attachmentChip(cx *core.Scope, app *state.AppState, att state.PendingAttachment, onRemove func()) core.Node {
 	colors := theme.Of(cx)
 	var leading core.Node
 	if att.IsImage && len(att.Data) > 0 {
 		leading = core.Image{
 			Source:     core.ImageSource{Data: att.Data},
 			ResizeMode: core.Cover,
-			Style:      core.Style{Width: core.Pt(36), Height: core.Pt(36), CornerRadius: 6, FlexShrink: 0},
+			Style:      core.Style{Width: core.Pt(36), Height: core.Pt(36), CornerRadius: 999, FlexShrink: 0},
 		}
 	} else {
 		leading = core.View{
 			Style: core.Style{
 				Width:          core.Pt(36),
 				Height:         core.Pt(36),
-				CornerRadius:   6,
+				CornerRadius:   999,
 				Background:     colors.AccentTint(),
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyCenter,
@@ -1346,17 +1395,21 @@ func attachmentChip(cx *core.Scope, att state.PendingAttachment, onRemove func()
 		}
 	}
 
-	return core.View{
+	return components.FloatingPill{
+		Theme:    app.Theme,
+		Glass:    app.LiquidGlassEnabled,
+		Material: app.SurfaceMaterial,
+		TestID:   "composer-attachment-" + att.ID,
+		Shadows: []core.BoxShadow{
+			{Offset: core.Point{Y: 2}, Blur: 12, Color: app.Theme.ShadowSubtle()},
+			{Offset: core.Point{Y: 6}, Blur: 20, Color: app.Theme.ShadowMedium()},
+		},
 		Style: core.Style{
-			Direction:    core.Row,
-			AlignItems:   core.AlignCenter,
-			Gap:          8,
-			Padding:      core.Edges{Top: 4, Bottom: 4, Left: 4, Right: 6},
-			CornerRadius: 8,
-			Background:   colors.Surface(),
-			BorderWidth:  1,
-			BorderColor:  colors.Border(),
-			MaxWidth:     core.Pt(220),
+			Direction:  core.Row,
+			AlignItems: core.AlignCenter,
+			Gap:        8,
+			Padding:    core.Edges{Top: 4, Bottom: 4, Left: 4, Right: 8},
+			MaxWidth:   core.Pt(220),
 		},
 		Children: []core.Node{
 			leading,
