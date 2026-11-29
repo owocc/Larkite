@@ -12,6 +12,7 @@ import (
 	"github.com/larkite/larkite/internal/models"
 	"github.com/larkite/larkite/internal/services"
 	"github.com/larkite/larkite/internal/state"
+	"github.com/larkite/larkite/internal/views/components"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
@@ -808,28 +809,37 @@ func TestMessageBubbleVideoPlayFromCache(t *testing.T) {
 		}
 		s.Messages.Set([]models.MessageItem{videoMsg})
 		return core.View{
-			Style: core.Style{Width: core.Pt(520), Height: core.Pt(480)},
+			Style: core.Style{Width: core.Pt(820), Height: core.Pt(620)},
 			Children: []core.Node{
 				core.Each(s.Messages.Get, func(m models.MessageItem) string { return m.MessageID },
 					func(cx *core.Scope, item func() models.MessageItem, index func() int) core.Node {
 						return messageBubble(cx, s, item, index, func() string { return "self" })
 					},
 				),
+				components.MediaPreviewOverlay(
+					cx,
+					s.Theme,
+					s.LiquidGlassEnabled,
+					s.SurfaceMaterial,
+					s.ActiveMediaPreview.Get,
+					s.CloseMediaPreview,
+					func(item *models.MediaPreview) { s.DownloadPreviewItem(cx, item) },
+				),
 			},
 		}
-	})
+	}, nsgotest.Size(820, 620))
 
 	if app.Find("msg-video-trigger-om_video_1") == nil {
 		t.Fatal("expected msg-video-trigger-om_video_1 to render")
 	}
-	if app.Exists("msg-video-player-om_video_1") {
-		t.Fatal("expected video player to stay unmounted before clicking trigger")
+	if app.Exists("media-preview-video") {
+		t.Fatal("expected video preview to stay unmounted before clicking trigger")
 	}
 
 	app.Press("msg-video-trigger-om_video_1")
 	app.Settle()
 
-	if app.Find("msg-video-player-om_video_1") == nil {
-		t.Fatal("expected clicking cached video trigger to mount core.Video player")
+	if app.Find("media-preview-video") == nil {
+		t.Fatal("expected clicking cached video trigger to mount full-window media-preview-video")
 	}
 }

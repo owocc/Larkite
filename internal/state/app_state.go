@@ -61,12 +61,13 @@ type AppState struct {
 	AuthStatusMessage      *core.Signal[string]
 
 	// Navigation & Overlays
-	ShowSettings      *core.Signal[bool]
-	ShowDebug         *core.Signal[bool]
-	ShowInspector     *core.Signal[bool]
-	RightPanelMode    *core.Signal[string]
-	ShowAddChatDialog *core.Signal[bool]
-	SidebarOpen       *core.Signal[bool]
+	ShowSettings       *core.Signal[bool]
+	ShowDebug          *core.Signal[bool]
+	ShowInspector      *core.Signal[bool]
+	RightPanelMode     *core.Signal[string]
+	ShowAddChatDialog  *core.Signal[bool]
+	ActiveMediaPreview *core.Signal[*models.MediaPreview]
+	SidebarOpen        *core.Signal[bool]
 	SidebarWidth      *core.Signal[core.Points]
 	SidebarCollapsed  *core.Signal[bool]
 
@@ -290,6 +291,7 @@ func NewAppState(cx *core.Scope) *AppState {
 		ShowInspector:          core.NewSignal(cx, false),
 		RightPanelMode:         core.NewSignal(cx, "inspector"),
 		ShowAddChatDialog:      core.NewSignal(cx, false),
+		ActiveMediaPreview:     core.NewSignal[*models.MediaPreview](cx, nil),
 		SidebarOpen:            core.NewSignal(cx, true),
 		SidebarWidth:           core.NewSignal(cx, core.Points(models.ClampSidebarWidth(generalConfig.SidebarWidth))),
 		SidebarCollapsed:       core.NewSignal(cx, generalConfig.SidebarCollapsed),

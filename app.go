@@ -2,10 +2,12 @@
 package main
 
 import (
+	"github.com/larkite/larkite/internal/models"
 	"github.com/larkite/larkite/internal/services"
 	"github.com/larkite/larkite/internal/state"
 	"github.com/larkite/larkite/internal/theme"
 	"github.com/larkite/larkite/internal/views"
+	"github.com/larkite/larkite/internal/views/components"
 	"github.com/nsgo-dev/nsgo"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
@@ -68,6 +70,17 @@ func Root(cx *core.Scope) core.Node {
 					return views.MainView(cx, app)
 				},
 			},
+			components.MediaPreviewOverlay(
+				cx,
+				app.Theme,
+				app.LiquidGlassEnabled,
+				app.SurfaceMaterial,
+				app.ActiveMediaPreview.Get,
+				app.CloseMediaPreview,
+				func(item *models.MediaPreview) {
+					app.DownloadPreviewItem(cx, item)
+				},
+			),
 			ui.Toasts{Toaster: app.Toaster, Placement: ui.ToastTop},
 		},
 	}
