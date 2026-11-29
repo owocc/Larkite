@@ -25,3 +25,8 @@ build:
   # true opens the output directory after building.
   open: false
   targets: [macos_arm64, windows_x64, ios_simulator, android_arm64, web]
+
+licenses:
+  allow:
+    - modernc.org/memory
+    - modernc.org/sqlite
