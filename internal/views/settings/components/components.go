@@ -192,7 +192,7 @@ func navRowWithStyle(
 					Direction:      core.Row,
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifySpaceBetween,
-					MinHeight:      core.Pt(sizes.SettingsRowHeight),
+					MinHeight:      core.Pt(sizes.FloatingButtonSize),
 					Padding:        core.Symmetric(6, 14),
 					Margin:         core.Symmetric(1, 8),
 					CornerRadius:   999,
@@ -203,7 +203,7 @@ func navRowWithStyle(
 				Direction:      core.Row,
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifySpaceBetween,
-				MinHeight:      core.Pt(sizes.SettingsRowHeight),
+				MinHeight:      core.Pt(sizes.FloatingButtonSize),
 				Padding:        core.Symmetric(8, 16),
 				Gap:            12,
 			}
@@ -263,7 +263,7 @@ func ActionRow(
 		Style: core.Style{
 			Direction:  core.Row,
 			AlignItems: core.AlignCenter,
-			MinHeight:  core.Pt(sizes.SettingsRowHeight),
+			MinHeight:  core.Pt(sizes.FloatingButtonSize),
 			Gap:        14,
 			Padding:    core.Symmetric(8, 18),
 		},
