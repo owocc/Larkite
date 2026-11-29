@@ -366,6 +366,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 								Name:  c.DisplayName(currentUserName(), currentUserID()),
 								Image: avatarSource(c.Avatar),
 								Size:  28,
+								Style: core.Style{Overflow: core.Hidden},
 							}
 						}),
 						core.View{
@@ -750,6 +751,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 											Name:  currentUserName(),
 											Image: avatarSource(currentUserAvatar()),
 											Size:  sizes.SidebarTabAvatarSize,
+											Style: core.Style{Overflow: core.Hidden},
 										}
 										if !isAndroid {
 											return avatar
@@ -1409,7 +1411,12 @@ func chatRow(
 			}
 		},
 		Children: []core.Node{
-			ui.Avatar{Name: displayName, Image: avatarSource(c.Avatar), Size: components.SizeConfigFor(cx.Env()).SidebarChatAvatarSize},
+			ui.Avatar{
+				Name:  displayName,
+				Image: avatarSource(c.Avatar),
+				Size:  components.SizeConfigFor(cx.Env()).SidebarChatAvatarSize,
+				Style: core.Style{Overflow: core.Hidden},
+			},
 			core.Show{
 				When: func() bool { return !app.SidebarCollapsed.Get() },
 				Then: func(cx *core.Scope) core.Node {

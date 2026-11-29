@@ -1218,6 +1218,7 @@ func messageBubble(
 				TestID: "msg-avatar-" + m.MessageID,
 				Name:   senderName,
 				Size:   32,
+				Style:  core.Style{Overflow: core.Hidden},
 			}
 		},
 		RenderBody: func(cx *core.Scope, textCol func() core.Color, onAccent func() bool) core.Node {

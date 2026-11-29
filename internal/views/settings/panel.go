@@ -288,6 +288,7 @@ func Menu(cx *core.Scope, app *state.AppState, router *Router, onClose func(), q
 								Name:  userName(),
 								Image: components.AvatarSource(userAvatar()),
 								Size:  48,
+								Style: core.Style{Overflow: core.Hidden},
 							}
 						}),
 						core.Show{

@@ -116,6 +116,7 @@ func Page(cx *core.Scope, app *state.AppState, onClose func()) core.Node {
 														Name:  acc.DisplayName(),
 														Image: components.AvatarSource(avatarURL),
 														Size:  36,
+														Style: core.Style{Overflow: core.Hidden},
 													},
 													core.View{
 														Style: core.Style{Gap: 2, FlexShrink: 1},
