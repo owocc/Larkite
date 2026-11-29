@@ -4,13 +4,18 @@ import (
 	"github.com/larkite/larkite/internal/state"
 	"github.com/larkite/larkite/internal/views/settings/components"
 	"github.com/larkite/larkite/internal/views/settings/network"
+	"github.com/larkite/larkite/internal/views/settings/polling"
 	"github.com/larkite/larkite/internal/views/settings/powersaving"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 )
 
-// Page renders the General Settings subpage with nested routes such as Power Saving and Network.
-func Page(cx *core.Scope, app *state.AppState, onOpenPowerSaving func(), onOpenNetwork func()) core.Node {
+// Page renders the General Settings subpage with nested routes such as Power Saving, Network, and Polling.
+func Page(cx *core.Scope, app *state.AppState, onOpenPowerSaving func(), onOpenNetwork func(), onOpenPolling ...func()) core.Node {
+	var openPolling func()
+	if len(onOpenPolling) > 0 {
+		openPolling = onOpenPolling[0]
+	}
 	children := []core.Node{
 		core.Text{
 			Content:   "电池与节能",
@@ -31,6 +36,27 @@ func Page(cx *core.Scope, app *state.AppState, onOpenPowerSaving func(), onOpenN
 				components.NavRow(cx, app, lucide.BatteryCharging, "电池与动画", func() string {
 					return powersaving.Summary(app.PowerSavingConfig.Get())
 				}, "nav-settings-power-saving", onOpenPowerSaving),
+			},
+		},
+		core.Text{
+			Content:   "消息同步与轮询",
+			Style:     core.Style{FontSize: 12, FontWeight: core.FontWeightMedium, Margin: core.Edges{Top: 4}},
+			StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
+		},
+		core.View{
+			Style: core.Style{
+				CornerRadius: 16,
+				Overflow:     core.Hidden,
+			},
+			StyleFunc: func() core.Style {
+				return core.Style{
+					Background: app.Theme.Inset(),
+				}
+			},
+			Children: []core.Node{
+				components.NavRow(cx, app, lucide.RefreshCw, "消息轮询与同步", func() string {
+					return polling.Summary(app.PollingConfig.Get())
+				}, "nav-settings-polling", openPolling),
 			},
 		},
 		core.Text{

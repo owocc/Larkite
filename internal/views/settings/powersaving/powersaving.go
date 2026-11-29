@@ -3,6 +3,7 @@ package powersaving
 import (
 	"github.com/larkite/larkite/internal/models"
 	"github.com/larkite/larkite/internal/state"
+	"github.com/larkite/larkite/internal/views/settings/components"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/ui"
@@ -120,7 +121,7 @@ func toggleRow(
 			ui.Switch{
 				Checked:  checked,
 				OnChange: onChange,
-				Variant:  ui.SwitchSystem,
+				Variant:  components.SwitchVariant(app),
 				Label:    title,
 				TestID:   testID,
 			},

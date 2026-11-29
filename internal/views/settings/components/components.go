@@ -289,8 +289,18 @@ func ActionRow(
 	}
 }
 
+// SwitchVariant returns ui.SwitchDefault on Android so switches follow the app's
+// theme accent color and capsule geometry instead of Android's Material 3 default palette,
+// and ui.SwitchSystem on Apple/Desktop platforms.
+func SwitchVariant(app *state.AppState) ui.SwitchVariant {
+	if app != nil && app.RootScope != nil && app.RootScope.Env().OS() == core.OSAndroid {
+		return ui.SwitchDefault
+	}
+	return ui.SwitchSystem
+}
+
 // SwitchRow renders a settings toggle row with a leading icon, title, description,
-// and trailing system switch.
+// and trailing switch.
 func SwitchRow(
 	app *state.AppState,
 	icon func() *core.SVG,
@@ -336,7 +346,7 @@ func SwitchRow(
 				Checked:  checked,
 				OnChange: onChange,
 				Size:     ui.SizeSmall,
-				Variant:  ui.SwitchSystem,
+				Variant:  SwitchVariant(app),
 				Label:    title,
 				TestID:   testID,
 			},

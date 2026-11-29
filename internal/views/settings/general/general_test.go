@@ -12,10 +12,11 @@ func TestGeneralPageNavigationAndNoMaterialSwitch(t *testing.T) {
 	var appState *state.AppState
 	openedPower := false
 	openedNetwork := false
+	openedPolling := false
 
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		appState = state.NewAppState(cx)
-		return Page(cx, appState, func() { openedPower = true }, func() { openedNetwork = true })
+		return Page(cx, appState, func() { openedPower = true }, func() { openedNetwork = true }, func() { openedPolling = true })
 	})
 
 	if app.Find("settings-general-page") == nil {
@@ -24,8 +25,9 @@ func TestGeneralPageNavigationAndNoMaterialSwitch(t *testing.T) {
 
 	app.Press("nav-settings-power-saving")
 	app.Press("nav-settings-network")
-	if !openedPower || !openedNetwork {
-		t.Fatalf("expected nested navigation callbacks to fire (power=%v network=%v)", openedPower, openedNetwork)
+	app.Press("nav-settings-polling")
+	if !openedPower || !openedNetwork || !openedPolling {
+		t.Fatalf("expected nested navigation callbacks to fire (power=%v network=%v polling=%v)", openedPower, openedNetwork, openedPolling)
 	}
 
 	if len(app.QueryMounted("switch-general-liquid-glass")) != 0 {

@@ -784,3 +784,52 @@ func TestMessageBubbleSticker(t *testing.T) {
 		t.Fatalf("expected sticker message to have no bubble shape (NoBubble)")
 	}
 }
+
+func TestMessageBubbleVideoPlayFromCache(t *testing.T) {
+	base := time.Date(2026, 11, 29, 13, 0, 0, 0, time.Local)
+	videoMsg := models.MessageItem{
+		MessageID:  "om_video_1",
+		MsgType:    "media",
+		CreateTime: fmt.Sprintf("%d", base.UnixMilli()),
+		Sender:     &models.MessageSender{ID: "ou_other", SenderName: "视频发送者"},
+		Body:       &models.MessageBody{Content: `{"file_key":"fk_demo_vid","image_key":"img_cover","file_name":"demo.mp4"}`},
+	}
+
+	var coverBuf bytes.Buffer
+	_ = png.Encode(&coverBuf, image.NewRGBA(image.Rect(0, 0, 320, 180)))
+	fakeMP4 := []byte{0x00, 0x00, 0x00, 0x18, 'f', 't', 'y', 'p', 'm', 'p', '4', '2', 0x01, 0x02, 0x03, 0x04}
+
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		s := state.NewAppState(cx)
+		s.ActiveAccountID.Set("ou_test_video_acc")
+		s.SetCachedResource(videoMsg.MessageID, "img_cover", coverBuf.Bytes())
+		if ac, err := s.Cache.Account("ou_test_video_acc"); err == nil {
+			_, _ = ac.PutMedia(videoMsg.MessageID+":fk_demo_vid", models.MediaCategoryVideo, "demo.mp4", "video/mp4", fakeMP4, s.CacheConfig.Get())
+		}
+		s.Messages.Set([]models.MessageItem{videoMsg})
+		return core.View{
+			Style: core.Style{Width: core.Pt(520), Height: core.Pt(480)},
+			Children: []core.Node{
+				core.Each(s.Messages.Get, func(m models.MessageItem) string { return m.MessageID },
+					func(cx *core.Scope, item func() models.MessageItem, index func() int) core.Node {
+						return messageBubble(cx, s, item, index, func() string { return "self" })
+					},
+				),
+			},
+		}
+	})
+
+	if app.Find("msg-video-trigger-om_video_1") == nil {
+		t.Fatal("expected msg-video-trigger-om_video_1 to render")
+	}
+	if app.Exists("msg-video-player-om_video_1") {
+		t.Fatal("expected video player to stay unmounted before clicking trigger")
+	}
+
+	app.Press("msg-video-trigger-om_video_1")
+	app.Settle()
+
+	if app.Find("msg-video-player-om_video_1") == nil {
+		t.Fatal("expected clicking cached video trigger to mount core.Video player")
+	}
+}

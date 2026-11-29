@@ -1683,16 +1683,54 @@ func chatRow(
 									},
 								},
 							},
-							core.Text{
-								ContentFunc:   preview,
-								MaxLines:      1,
-								EllipsizeMode: core.EllipsizeTail,
-								Style:         core.Style{FontSize: 12},
-								StyleFunc: func() core.Style {
-									if isSelected() {
-										return core.Style{Color: app.Theme.SidebarSelectedMuted()}
-									}
-									return core.Style{Color: colors.Muted()}
+							core.View{
+								Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifySpaceBetween, Gap: 6},
+								Children: []core.Node{
+									core.Text{
+										ContentFunc:   preview,
+										MaxLines:      1,
+										EllipsizeMode: core.EllipsizeTail,
+										Style:         core.Style{FontSize: 12, FlexShrink: 1, MinWidth: core.Pt(0)},
+										StyleFunc: func() core.Style {
+											if isSelected() {
+												return core.Style{Color: app.Theme.SidebarSelectedMuted()}
+											}
+											return core.Style{Color: colors.Muted()}
+										},
+									},
+									core.Show{
+										When: func() bool { return app.UnreadCountFor(item().ChatID) > 0 },
+										Then: func(cx *core.Scope) core.Node {
+											return core.View{
+												TestID: "chat-unread-badge-" + item().ChatID,
+												Style: core.Style{
+													MinWidth:       core.Pt(18),
+													Height:         core.Pt(18),
+													Padding:        core.Symmetric(0, 5),
+													CornerRadius:   9,
+													AlignItems:     core.AlignCenter,
+													JustifyContent: core.JustifyCenter,
+													FlexShrink:     0,
+												},
+												StyleFunc: func() core.Style {
+													return core.Style{Background: app.Theme.Accent()}
+												},
+												Children: []core.Node{
+													core.Text{
+														ContentFunc: func() string {
+															n := app.UnreadCountFor(item().ChatID)
+															if n > 99 {
+																return "99+"
+															}
+															return fmt.Sprintf("%d", n)
+														},
+														Style:     core.Style{FontSize: 10, FontWeight: core.FontWeightSemibold},
+														StyleFunc: func() core.Style { return core.Style{Color: app.Theme.OnAccent()} },
+													},
+												},
+											}
+										},
+									},
 								},
 							},
 						},

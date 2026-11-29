@@ -11,9 +11,12 @@ import (
 	"github.com/larkite/larkite/internal/views/settings/appearance"
 	"github.com/larkite/larkite/internal/views/settings/components"
 	"github.com/larkite/larkite/internal/views/settings/credentials"
+	"github.com/larkite/larkite/internal/views/settings/datastorage"
 	"github.com/larkite/larkite/internal/views/settings/developer"
 	"github.com/larkite/larkite/internal/views/settings/general"
 	"github.com/larkite/larkite/internal/views/settings/network"
+	"github.com/larkite/larkite/internal/views/settings/notifications"
+	"github.com/larkite/larkite/internal/views/settings/polling"
 	"github.com/larkite/larkite/internal/views/settings/powersaving"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
@@ -142,7 +145,29 @@ func ContentPanel(cx *core.Scope, app *state.AppState, router *Router, onClose f
 										router.Push(pagePowerSaving, "电池与动画", "")
 									}, func() {
 										router.Push(pageNetwork, "网络与代理", "")
+									}, func() {
+										router.Push(pagePolling, "消息轮询与同步", "")
 									})
+								},
+							},
+							core.Show{
+								When: func() bool { return router.Current().Page == pageNotifications },
+								Then: func(cx *core.Scope) core.Node {
+									return notifications.Page(cx, app)
+								},
+							},
+							core.Show{
+								When: func() bool { return router.Current().Page == pageDataStorage },
+								Then: func(cx *core.Scope) core.Node {
+									return datastorage.Page(cx, app, func() {
+										router.Push(pagePolling, "消息轮询与同步", "")
+									})
+								},
+							},
+							core.Show{
+								When: func() bool { return router.Current().Page == pagePolling },
+								Then: func(cx *core.Scope) core.Node {
+									return polling.Page(cx, app)
 								},
 							},
 							core.Show{
@@ -346,6 +371,16 @@ func Menu(cx *core.Scope, app *state.AppState, router *Router, onClose func(), q
 					return !router.IsCompact() && router.IsCategory(pageAppearance)
 				}, func() {
 					router.Select(pageAppearance, "外观主题", "")
+				}),
+				components.SidebarNavRow(cx, app, lucide.Bell, "通知与声音", nil, "nav-settings-notifications", func() bool {
+					return !router.IsCompact() && router.IsCategory(pageNotifications)
+				}, func() {
+					router.Select(pageNotifications, "通知与声音", "")
+				}),
+				components.SidebarNavRow(cx, app, lucide.Database, "数据管理", nil, "nav-settings-data-storage", func() bool {
+					return !router.IsCompact() && router.IsCategory(pageDataStorage)
+				}, func() {
+					router.Select(pageDataStorage, "数据管理", "")
 				}),
 				components.SidebarNavRow(cx, app, assets.Code, "开发者模式", nil, "nav-settings-developer", func() bool {
 					return !router.IsCompact() && router.IsCategory(pageDeveloper)

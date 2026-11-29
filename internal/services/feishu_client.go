@@ -584,6 +584,12 @@ func (c *FeishuClient) FetchChatMembers(ctx context.Context, token, chatID, page
 
 // FetchChatMessages retrieves message history for a chat.
 func (c *FeishuClient) FetchChatMessages(ctx context.Context, token, chatID, sortType, pageToken string, pageSize int) (*models.MessageListData, error) {
+	return c.FetchChatMessagesInRange(ctx, token, chatID, sortType, pageToken, pageSize, 0, 0)
+}
+
+// FetchChatMessagesInRange retrieves message history for a chat, optionally constrained to
+// [startTimeSec, endTimeSec] (Unix seconds) for incremental polling and range pagination.
+func (c *FeishuClient) FetchChatMessagesInRange(ctx context.Context, token, chatID, sortType, pageToken string, pageSize int, startTimeSec, endTimeSec int64) (*models.MessageListData, error) {
 	if sortType == "" {
 		sortType = "ByCreateTimeDesc"
 	}
@@ -597,6 +603,12 @@ func (c *FeishuClient) FetchChatMessages(ctx context.Context, token, chatID, sor
 	q.Set("sort_type", sortType)
 	q.Set("page_size", strconv.Itoa(pageSize))
 	q.Set("with_sender_name", "true")
+	if startTimeSec > 0 {
+		q.Set("start_time", strconv.FormatInt(startTimeSec, 10))
+	}
+	if endTimeSec > 0 {
+		q.Set("end_time", strconv.FormatInt(endTimeSec, 10))
+	}
 	if pageToken != "" {
 		q.Set("page_token", pageToken)
 	}

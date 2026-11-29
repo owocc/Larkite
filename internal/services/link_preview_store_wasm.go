@@ -43,6 +43,20 @@ func (s *LinkPreviewStore) Close() error {
 	return nil
 }
 
+// FilePath returns empty string on Web/Wasm targets.
+func (s *LinkPreviewStore) FilePath() string { return "" }
+
+// Clear removes all cached link preview entries in memory.
+func (s *LinkPreviewStore) Clear() error {
+	if s == nil {
+		return nil
+	}
+	s.mu.Lock()
+	s.items = make(map[string]cachedLinkPreview)
+	s.mu.Unlock()
+	return nil
+}
+
 // Get returns a cached LinkPreview for rawURL if present and not expired.
 func (s *LinkPreviewStore) Get(rawURL string) (*LinkPreview, bool) {
 	if s == nil || rawURL == "" {

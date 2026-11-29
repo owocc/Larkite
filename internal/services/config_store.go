@@ -29,6 +29,9 @@ const (
 	keyGeneralConfig     = "Larkite_GeneralConfig"
 	keyChatStyleConfig   = "Larkite_ChatStyleConfig"
 	keyDeveloperConfig   = "Larkite_DeveloperConfig"
+	keyCacheConfig       = "Larkite_CacheConfig"
+	keyPollingConfig     = "Larkite_PollingConfig"
+	keyNotificationCfg   = "Larkite_NotificationConfig"
 )
 
 // ChatCache persists the chat list, resolved member names, and last message previews.
@@ -202,6 +205,48 @@ func (s *ConfigStore) LoadDeveloperConfig() models.DeveloperConfig {
 func (s *ConfigStore) SaveDeveloperConfig(cfg models.DeveloperConfig) {
 	if b, err := json.Marshal(cfg); err == nil {
 		_ = s.storage.SetItem(keyDeveloperConfig, string(b))
+	}
+}
+
+func (s *ConfigStore) LoadCacheConfig() models.CacheConfig {
+	cfg := models.DefaultCacheConfig()
+	if raw, ok := s.storage.GetItem(keyCacheConfig); ok && raw != "" {
+		_ = json.Unmarshal([]byte(raw), &cfg)
+	}
+	return cfg.Normalize()
+}
+
+func (s *ConfigStore) SaveCacheConfig(cfg models.CacheConfig) {
+	if b, err := json.Marshal(cfg.Normalize()); err == nil {
+		_ = s.storage.SetItem(keyCacheConfig, string(b))
+	}
+}
+
+func (s *ConfigStore) LoadPollingConfig() models.PollingConfig {
+	cfg := models.DefaultPollingConfig()
+	if raw, ok := s.storage.GetItem(keyPollingConfig); ok && raw != "" {
+		_ = json.Unmarshal([]byte(raw), &cfg)
+	}
+	return cfg.Normalize()
+}
+
+func (s *ConfigStore) SavePollingConfig(cfg models.PollingConfig) {
+	if b, err := json.Marshal(cfg.Normalize()); err == nil {
+		_ = s.storage.SetItem(keyPollingConfig, string(b))
+	}
+}
+
+func (s *ConfigStore) LoadNotificationConfig() models.NotificationConfig {
+	cfg := models.DefaultNotificationConfig()
+	if raw, ok := s.storage.GetItem(keyNotificationCfg); ok && raw != "" {
+		_ = json.Unmarshal([]byte(raw), &cfg)
+	}
+	return cfg.Normalize()
+}
+
+func (s *ConfigStore) SaveNotificationConfig(cfg models.NotificationConfig) {
+	if b, err := json.Marshal(cfg.Normalize()); err == nil {
+		_ = s.storage.SetItem(keyNotificationCfg, string(b))
 	}
 }
 

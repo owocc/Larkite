@@ -7,6 +7,7 @@ import (
 	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
+	"os"
 	"strings"
 	"time"
 
@@ -67,24 +68,18 @@ func messageBubbleContent(
 		case "media":
 			fileKey, fileName := m.FileInfo()
 			coverKey := m.ImageKey()
-			if coverKey != "" && fileKey != "" {
+			if fileKey != "" {
 				if fileName == "" {
 					fileName = "视频文件.mp4"
 				}
 				return messageVideoNode(cx, app, m.MessageID, fileKey, coverKey, fileName, textCol)
 			}
-			if fileKey == "" {
-				return core.Text{
-					Content:    m.ParseContent(),
-					Selectable: core.SelectableOn,
-					Style:      core.Style{FontSize: 13},
-					StyleFunc:  func() core.Style { return core.Style{Color: textCol()} },
-				}
+			return core.Text{
+				Content:    m.ParseContent(),
+				Selectable: core.SelectableOn,
+				Style:      core.Style{FontSize: 13},
+				StyleFunc:  func() core.Style { return core.Style{Color: textCol()} },
 			}
-			if fileName == "" {
-				fileName = "视频文件"
-			}
-			return messageFileCard(cx, app, m.MessageID, fileKey, fileName, false, onAccent, textCol)
 
 		case "file", "audio":
 			fileKey, fileName := m.FileInfo()
@@ -395,7 +390,7 @@ func renderPostRows(
 				flushParagraph()
 				flushBlocks()
 				if elem.FileKey != "" {
-					children = append(children, messageFileCard(cx, app, messageID, elem.FileKey, "视频文件", false, onAccent, textCol))
+					children = append(children, messageVideoNode(cx, app, messageID, elem.FileKey, elem.ImageKey, "视频文件.mp4", textCol))
 				}
 			case "text":
 				lines := strings.Split(elem.Text, "\n")
@@ -763,7 +758,7 @@ func messageStickerNode(
 	textCol func() core.Color,
 ) core.Node {
 	resolvedSize := core.NewSignal(cx, core.Size{})
-	app.LoadMessageResource(messageID, fileKey, "file")
+	app.LoadStickerResource(messageID, fileKey)
 
 	return core.View{
 		Style: core.Style{MaxWidth: core.Pct(100), MinWidth: core.Pt(0), Overflow: core.Hidden},
@@ -801,7 +796,7 @@ func messageStickerNode(
 								Text:    "重试",
 								Variant: ui.ButtonGhost,
 								Size:    ui.SizeSmall,
-								OnPress: func() { app.LoadMessageResource(messageID, fileKey, "file") },
+								OnPress: func() { app.LoadStickerResource(messageID, fileKey) },
 							},
 						},
 					}
@@ -974,28 +969,70 @@ func messageVideoNode(
 	textCol func() core.Color,
 ) core.Node {
 	downloading := core.NewSignal(cx, false)
+	playerOpen := core.NewSignal(cx, false)
+	videoPath := core.NewSignal(cx, app.GetCachedVideoPath(messageID, fileKey))
+	playError := core.NewSignal(cx, "")
 	resolvedSize := core.NewSignal(cx, core.Size{})
 
-	app.LoadMessageResource(messageID, coverKey, "image")
+	if coverKey != "" {
+		app.LoadMessageResource(messageID, coverKey, "image")
+	}
 
-	download := func() {
+	openOrDownload := func() {
 		if downloading.Get() {
 			return
 		}
+		if cached := app.GetCachedVideoPath(messageID, fileKey); cached != "" {
+			playError.Set("")
+			videoPath.Set(cached)
+			playerOpen.Set(true)
+			return
+		}
 		downloading.Set(true)
-		app.FetchMessageResource(messageID, fileKey, "file", func(data []byte, err error) {
+		playError.Set("")
+		app.EnsureVideoCached(messageID, fileKey, fileName, func(localPath string, err error) {
 			downloading.Set(false)
 			if err != nil {
-				app.Notify("下载失败", err.Error(), ui.ToastError)
+				app.Notify("视频缓存失败", err.Error(), ui.ToastError)
 				return
 			}
-			cx.SaveFile(core.SaveOptions{Name: fileName, Data: data}, func(saved bool, path string, saveErr error) {
-				if saveErr != nil {
-					app.Notify("保存失败", saveErr.Error(), ui.ToastError)
-				} else if saved {
-					app.Notify("下载完成", fmt.Sprintf("已保存至 %s", path), ui.ToastSuccess)
+			videoPath.Set(localPath)
+			playerOpen.Set(true)
+		})
+	}
+
+	saveCachedVideo := func() {
+		p := videoPath.Get()
+		if p == "" {
+			return
+		}
+		data, err := os.ReadFile(p)
+		if err != nil {
+			app.Notify("读取缓存视频失败", err.Error(), ui.ToastError)
+			return
+		}
+		cx.SaveFile(core.SaveOptions{Name: fileName, Data: data}, func(saved bool, path string, saveErr error) {
+			if saveErr != nil {
+				app.Notify("保存失败", saveErr.Error(), ui.ToastError)
+			} else if saved {
+				app.Notify("保存完成", fmt.Sprintf("已保存至 %s", path), ui.ToastSuccess)
+			}
+		})
+	}
+
+	openExternalVideo := func() {
+		p := videoPath.Get()
+		if p == "" {
+			return
+		}
+		cx.OpenFile(core.SharedFile{Path: p, Name: fileName}, func(opened bool, err error) {
+			if err != nil || !opened {
+				msg := "无法调用外部播放器"
+				if err != nil {
+					msg = err.Error()
 				}
-			})
+				app.Notify("外部打开失败", msg, ui.ToastError)
+			}
 		})
 	}
 
@@ -1004,67 +1041,71 @@ func messageVideoNode(
 		Children: []core.Node{
 			core.Dynamic(func(cx *core.Scope) core.Node {
 				_ = app.ResourceRev.Get()
-				data, _, _ := app.GetCachedResource(messageID, coverKey)
+				var data []byte
+				if coverKey != "" {
+					data, _, _ = app.GetCachedResource(messageID, coverKey)
+				}
+				isCached := app.GetCachedVideoPath(messageID, fileKey) != ""
 				var coverNode core.Node
 				if len(data) > 0 {
 					coverNode = sizedMediaImage(data, "msg-video-cover-"+messageID+"-"+coverKey, resolvedSize)
 				} else {
 					coverNode = core.View{
 						Style: core.Style{
-							Width:    core.Pt(220),
-							Height:   core.Pt(150),
-							MaxWidth: core.Pct(100),
+							Width:          core.Pt(230),
+							Height:         core.Pt(144),
+							MaxWidth:       core.Pct(100),
+							AlignItems:     core.AlignCenter,
+							JustifyContent: core.JustifyEnd,
+							Padding:        core.All(10),
 						},
 						StyleFunc: func() core.Style {
-							return core.Style{Background: ui.Alpha(textCol(), 0.12)}
+							return core.Style{Background: core.RGBA(0x111827, 0.78)}
+						},
+						Children: []core.Node{
+							core.Text{
+								Content:       fileName,
+								MaxLines:      1,
+								EllipsizeMode: core.EllipsizeTail,
+								Style:         core.Style{FontSize: 11, Color: core.RGBA(0xffffff, 0.85)},
+							},
 						},
 					}
 				}
-				return core.View{
-					Role:    core.RoleButton,
-					OnPress: func(core.PressEvent) { download() },
-					Style: core.Style{
-						Position:     core.Relative,
-						CornerRadius: mediaCornerRadius,
-						Overflow:     core.Hidden,
-						AlignSelf:    core.AlignStart,
-						MaxWidth:     core.Pct(100),
-					},
-					Children: []core.Node{
-						coverNode,
-						core.View{
-							Style: core.Style{
-								Position:       core.Absolute,
-								Top:            core.Pt(0),
-								Right:          core.Pt(0),
-								Bottom:         core.Pt(0),
-								Left:           core.Pt(0),
-								AlignItems:     core.AlignCenter,
-								JustifyContent: core.JustifyCenter,
-								PointerEvents:  core.PointerEventsNone,
-							},
-							Children: []core.Node{
-								core.View{
-									Style: core.Style{
-										Width:          core.Pt(44),
-										Height:         core.Pt(44),
-										CornerRadius:   22,
-										AlignItems:     core.AlignCenter,
-										JustifyContent: core.JustifyCenter,
-										Background:     core.RGBA(0x000000, 0.45),
-									},
-									Children: []core.Node{
-										core.Show{
-											When: downloading.Get,
-											Then: func(cx *core.Scope) core.Node {
-												return ui.Spinner{Label: "下载视频"}
-											},
-											Else: func(cx *core.Scope) core.Node {
-												return core.Icon{
-													SVG:   lucide.Play(),
-													Style: core.Style{FontSize: 20, Color: core.RGB(0xffffff)},
-												}
-											},
+				overlayChildren := []core.Node{
+					coverNode,
+					core.View{
+						Style: core.Style{
+							Position:       core.Absolute,
+							Top:            core.Pt(0),
+							Right:          core.Pt(0),
+							Bottom:         core.Pt(0),
+							Left:           core.Pt(0),
+							AlignItems:     core.AlignCenter,
+							JustifyContent: core.JustifyCenter,
+							PointerEvents:  core.PointerEventsNone,
+						},
+						Children: []core.Node{
+							core.View{
+								Style: core.Style{
+									Width:          core.Pt(46),
+									Height:         core.Pt(46),
+									CornerRadius:   23,
+									AlignItems:     core.AlignCenter,
+									JustifyContent: core.JustifyCenter,
+									Background:     core.RGBA(0x000000, 0.52),
+								},
+								Children: []core.Node{
+									core.Show{
+										When: downloading.Get,
+										Then: func(cx *core.Scope) core.Node {
+											return ui.Spinner{Label: "缓存视频中"}
+										},
+										Else: func(cx *core.Scope) core.Node {
+											return core.Icon{
+												SVG:   lucide.Play(),
+												Style: core.Style{FontSize: 20, Color: core.RGB(0xffffff)},
+											}
 										},
 									},
 								},
@@ -1072,7 +1113,145 @@ func messageVideoNode(
 						},
 					},
 				}
+				if isCached {
+					overlayChildren = append(overlayChildren, core.View{
+						Style: core.Style{
+							Position:      core.Absolute,
+							Top:           core.Pt(6),
+							Left:          core.Pt(6),
+							Padding:       core.Symmetric(2, 6),
+							CornerRadius:  8,
+							Background:    core.RGBA(0x000000, 0.50),
+							PointerEvents: core.PointerEventsNone,
+						},
+						Children: []core.Node{
+							core.Text{
+								Content: "已缓存",
+								Style:   core.Style{FontSize: 10, FontWeight: core.FontWeightMedium, Color: core.RGB(0xffffff)},
+							},
+						},
+					})
+				}
+				return core.View{
+					TestID:  "msg-video-trigger-" + messageID,
+					Role:    core.RoleButton,
+					OnPress: func(core.PressEvent) { openOrDownload() },
+					Style: core.Style{
+						Position:     core.Relative,
+						CornerRadius: mediaCornerRadius,
+						Overflow:     core.Hidden,
+						AlignSelf:    core.AlignStart,
+						MaxWidth:     core.Pct(100),
+					},
+					Children: overlayChildren,
+				}
 			}),
+			ui.Dialog{
+				Open:         playerOpen.Get,
+				OnOpenChange: func(open bool, _ base.Reason) { playerOpen.Set(open) },
+				Title:        fileName,
+				Style:        core.Style{Width: core.Pt(720), MaxWidth: core.Pct(94)},
+				Children: []core.Node{
+					core.Show{
+						When: func() bool { return playerOpen.Get() && videoPath.Get() != "" },
+						Then: func(cx *core.Scope) core.Node {
+							return core.View{
+								Style: core.Style{Gap: 10},
+								Children: []core.Node{
+									core.Video{
+										TestID:           "msg-video-player-" + messageID,
+										SourceFunc:       videoPath.Get,
+										Controls:         true,
+										ResizeMode:       core.Contain,
+										PictureInPicture: true,
+										Paused:           false,
+										Style: core.Style{
+											Width:        core.Pct(100),
+											Height:       core.Pt(420),
+											CornerRadius: 10,
+											Background:   core.RGB(0x000000),
+										},
+										OnError: func(err error) {
+											if err != nil {
+												playError.Set(err.Error())
+											}
+										},
+									},
+									core.Show{
+										When: func() bool { return playError.Get() != "" },
+										Then: func(cx *core.Scope) core.Node {
+											return core.View{
+												Style: core.Style{
+													Direction:      core.Row,
+													AlignItems:     core.AlignCenter,
+													JustifyContent: core.JustifySpaceBetween,
+													Padding:        core.Symmetric(8, 12),
+													CornerRadius:   8,
+													Gap:            8,
+												},
+												StyleFunc: func() core.Style {
+													return core.Style{Background: app.Theme.Inset()}
+												},
+												Children: []core.Node{
+													core.Text{
+														ContentFunc: func() string { return "内置播放遇到问题：" + playError.Get() },
+														Style:       core.Style{FontSize: 12, FlexShrink: 1},
+														StyleFunc:   func() core.Style { return core.Style{Color: app.Theme.Danger()} },
+													},
+													ui.Button{
+														Text:    "系统播放器打开",
+														Variant: ui.ButtonSecondary,
+														Size:    ui.SizeSmall,
+														OnPress: openExternalVideo,
+													},
+												},
+											}
+										},
+									},
+								},
+							}
+						},
+					},
+				},
+				Footer: func() []core.Node {
+					btns := []core.Node{
+						ui.Button{
+							Text:    "保存视频",
+							Icon:    lucide.Download,
+							Variant: ui.ButtonSecondary,
+							Size:    ui.SizeSmall,
+							OnPress: saveCachedVideo,
+						},
+						ui.Button{
+							Text:    "外部打开",
+							Icon:    lucide.Play,
+							Variant: ui.ButtonSecondary,
+							Size:    ui.SizeSmall,
+							OnPress: openExternalVideo,
+						},
+					}
+					if desktop.IsAvailable(cx) {
+						btns = append(btns, ui.Button{
+							Text:    "打开缓存位置",
+							Icon:    lucide.FolderOpen,
+							Variant: ui.ButtonGhost,
+							Size:    ui.SizeSmall,
+							OnPress: func() {
+								if p := videoPath.Get(); p != "" {
+									desktop.RevealFile(cx, p, nil)
+								}
+							},
+						})
+					}
+					btns = append(btns, ui.Button{
+						Text:    "关闭",
+						Variant: ui.ButtonPrimary,
+						Size:    ui.SizeSmall,
+						OnPress: func() { playerOpen.Set(false) },
+					})
+					return btns
+				}(),
+			},
 		},
 	}
 }

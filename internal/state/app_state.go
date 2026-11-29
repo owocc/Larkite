@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -25,32 +26,39 @@ type AppState struct {
 	Client    *services.FeishuClient
 	OAuthSrv  *services.OAuthCallbackServer
 	Store     *services.ConfigStore
+	Cache     *services.CacheManager
 	LinkCache *services.LinkPreviewStore
+	Notifier  *services.Notifier
 	Toaster   *ui.Toaster
 	Theme     theme.Colors
 
 	// Auth & Config
-	Config               *core.Signal[models.AppConfig]
-	Credentials          *core.Signal[[]models.AppCredential]
-	NetworkConfig        *core.Signal[models.NetworkConfig]
-	Session              *core.Signal[*models.UserSession]
-	Accounts             *core.Signal[[]models.AccountSession]
-	ActiveAccountID      *core.Signal[string]
-	ThemeMode            *core.Signal[services.ThemeMode]
-	ThemePreset          *core.Signal[string]
-	AccentColor          *core.Signal[string]
-	ActiveWallpaperID    *core.Signal[string]
-	CustomWallpapers     *core.Signal[[]models.WallpaperItem]
-	WallpaperConfig      *core.Signal[models.WallpaperConfig]
-	PowerSavingConfig    *core.Signal[models.PowerSavingConfig]
-	GeneralConfig        *core.Signal[models.GeneralConfig]
-	ChatStyleConfig      *core.Signal[models.ChatStyleConfig]
-	DeveloperConfig      *core.Signal[models.DeveloperConfig]
-	IsAddingAccount      *core.Signal[bool]
-	IsAuthenticating     *core.Signal[bool]
-	IsLocalServerRunning *core.Signal[bool]
-	AuthError            *core.Signal[string]
-	AuthStatusMessage    *core.Signal[string]
+	Config                 *core.Signal[models.AppConfig]
+	Credentials            *core.Signal[[]models.AppCredential]
+	NetworkConfig          *core.Signal[models.NetworkConfig]
+	Session                *core.Signal[*models.UserSession]
+	Accounts               *core.Signal[[]models.AccountSession]
+	ActiveAccountID        *core.Signal[string]
+	ThemeMode              *core.Signal[services.ThemeMode]
+	ThemePreset            *core.Signal[string]
+	AccentColor            *core.Signal[string]
+	ActiveWallpaperID      *core.Signal[string]
+	CustomWallpapers       *core.Signal[[]models.WallpaperItem]
+	WallpaperConfig        *core.Signal[models.WallpaperConfig]
+	PowerSavingConfig      *core.Signal[models.PowerSavingConfig]
+	GeneralConfig          *core.Signal[models.GeneralConfig]
+	ChatStyleConfig        *core.Signal[models.ChatStyleConfig]
+	DeveloperConfig        *core.Signal[models.DeveloperConfig]
+	CacheConfig            *core.Signal[models.CacheConfig]
+	CacheStats             *core.Signal[models.TotalCacheStats]
+	PollingConfig          *core.Signal[models.PollingConfig]
+	NotificationConfig     *core.Signal[models.NotificationConfig]
+	NotificationPermission *core.Signal[core.NotificationPermission]
+	IsAddingAccount        *core.Signal[bool]
+	IsAuthenticating       *core.Signal[bool]
+	IsLocalServerRunning   *core.Signal[bool]
+	AuthError              *core.Signal[string]
+	AuthStatusMessage      *core.Signal[string]
 
 	// Navigation & Overlays
 	ShowSettings      *core.Signal[bool]
@@ -71,6 +79,12 @@ type AppState struct {
 	FilterMode    *core.Signal[models.ChatFilterMode]
 	ChatPageToken *core.Signal[string]
 	HasMoreChats  *core.Signal[bool]
+	UnreadCounts  *core.Signal[map[string]int]
+
+	// Polling status
+	LastPollAt *core.Signal[time.Time]
+	IsPolling  *core.Signal[bool]
+	PollError  *core.Signal[string]
 
 	// Messages
 	Messages          *core.Signal[[]models.MessageItem]
@@ -90,10 +104,11 @@ type AppState struct {
 	SearchedUsers    *core.Signal[[]models.SearchedUser]
 	IsSearchingUsers *core.Signal[bool]
 
-	// Message resource cache (images / files)
+	// Message resource cache (images / stickers / videos / files)
 	ResourceRev     *core.Signal[int]
 	resourceMu      sync.RWMutex
 	resourceCache   map[string][]byte
+	resourcePaths   map[string]string
 	resourceLoading map[string]bool
 	resourceErr     map[string]string
 
@@ -109,6 +124,16 @@ type AppState struct {
 	wallpaperDataCache    map[string][]byte
 	wallpaperBlurredCache map[string][]byte
 	wallpaperSVGCache     map[string]cachedWallpaperSVG
+
+	// Adaptive polling & notification dedup
+	pollMu            sync.Mutex
+	pollCancel        context.CancelFunc
+	pollInFlight      bool
+	pollBaselineReady bool
+	pollConsecErrors  int
+	lastChatListPoll  time.Time
+	seenNotifiedMu    sync.Mutex
+	seenNotifiedIDs   map[string]struct{}
 
 	oauthCancel context.CancelFunc
 }
@@ -136,6 +161,9 @@ func NewAppState(cx *core.Scope) *AppState {
 	generalConfig := store.LoadGeneralConfig()
 	chatStyleConfig := store.LoadChatStyleConfig()
 	developerConfig := store.LoadDeveloperConfig()
+	cacheConfig := store.LoadCacheConfig()
+	pollingConfig := store.LoadPollingConfig()
+	notificationConfig := store.LoadNotificationConfig()
 
 	// Backfill immutable CredentialID bindings for legacy accounts that only stored Config.AppID.
 	credsChanged := false
@@ -215,84 +243,124 @@ func NewAppState(cx *core.Scope) *AppState {
 	client.SetBrand(initialBrand)
 
 	linkCache, _ := services.OpenDefaultLinkPreviewStore()
+	cacheMgr, _ := services.NewCacheManager(services.ResolveCacheRootDir(cx.CacheDir()), cacheConfig)
+	if cacheMgr != nil && linkCache != nil {
+		cacheMgr.SetLinkPreviewDBPath(linkCache.FilePath())
+	}
+	notifier := services.NewNotifier(cx)
 
 	s := &AppState{
-		RootScope:             cx,
-		Client:                client,
-		OAuthSrv:              services.NewOAuthCallbackServer(),
-		Store:                 store,
-		LinkCache:             linkCache,
-		Toaster:               ui.NewToaster(cx),
-		Theme:                 theme.Of(cx),
-		Config:                core.NewSignal(cx, cfg),
-		Credentials:           core.NewSignalFunc(cx, creds, nil),
-		NetworkConfig:         core.NewSignal(cx, netCfg),
-		Session:               core.NewSignal(cx, initialSession),
-		Accounts:              core.NewSignalFunc(cx, accounts, nil),
-		ActiveAccountID:       core.NewSignal(cx, activeID),
-		ThemeMode:             core.NewSignal(cx, themeMode),
-		ThemePreset:           core.NewSignal(cx, themePreset),
-		AccentColor:           core.NewSignal(cx, accentColor),
-		ActiveWallpaperID:     core.NewSignal(cx, activeWallpaperID),
-		CustomWallpapers:      core.NewSignalFunc(cx, customWallpapers, nil),
-		WallpaperConfig:       core.NewSignal(cx, wallpaperConfig),
-		PowerSavingConfig:     core.NewSignal(cx, powerSavingConfig),
-		GeneralConfig:         core.NewSignal(cx, generalConfig),
-		ChatStyleConfig:       core.NewSignal(cx, chatStyleConfig),
-		DeveloperConfig:       core.NewSignal(cx, developerConfig),
-		IsAddingAccount:       core.NewSignal(cx, false),
-		IsAuthenticating:      core.NewSignal(cx, false),
-		IsLocalServerRunning:  core.NewSignal(cx, false),
-		AuthError:             core.NewSignal(cx, ""),
-		AuthStatusMessage:     core.NewSignal(cx, ""),
-		ShowSettings:          core.NewSignal(cx, false),
-		ShowDebug:             core.NewSignal(cx, false),
-		ShowInspector:         core.NewSignal(cx, false),
-		RightPanelMode:        core.NewSignal(cx, "inspector"),
-		ShowAddChatDialog:     core.NewSignal(cx, false),
-		SidebarOpen:           core.NewSignal(cx, true),
-		SidebarWidth:          core.NewSignal(cx, core.Points(models.ClampSidebarWidth(generalConfig.SidebarWidth))),
-		SidebarCollapsed:      core.NewSignal(cx, generalConfig.SidebarCollapsed),
-		Chats:                 core.NewSignalFunc(cx, []models.ChatItem(nil), nil),
-		SelectedChat:          core.NewSignal[*models.ChatItem](cx, nil),
-		IsLoadingChat:         core.NewSignal(cx, false),
-		ChatError:             core.NewSignal(cx, ""),
-		SearchQuery:           core.NewSignal(cx, ""),
-		FilterMode:            core.NewSignal(cx, models.ChatFilterAll),
-		ChatPageToken:         core.NewSignal(cx, ""),
-		HasMoreChats:          core.NewSignal(cx, false),
-		Messages:              core.NewSignalFunc(cx, []models.MessageItem(nil), nil),
-		IsLoadingMessages:     core.NewSignal(cx, false),
-		MessageError:          core.NewSignal(cx, ""),
-		MessagePageToken:      core.NewSignal(cx, ""),
-		HasMoreMessages:       core.NewSignal(cx, false),
-		IsSendingMessage:      core.NewSignal(cx, false),
-		ReplyingTo:            core.NewSignal[*models.MessageItem](cx, nil),
-		LastMessages:          core.NewSignalFunc(cx, map[string]models.MessageItem{}, nil),
-		ChatMembers:           core.NewSignalFunc(cx, []models.ChatMemberItem(nil), nil),
-		ChatMemberTotal:       core.NewSignal(cx, 0),
-		IsLoadingMembers:      core.NewSignal(cx, false),
-		MemberNameIndex:       core.NewSignalFunc(cx, map[string]string{}, nil),
-		SearchedUsers:         core.NewSignalFunc(cx, []models.SearchedUser(nil), nil),
-		IsSearchingUsers:      core.NewSignal(cx, false),
-		ResourceRev:           core.NewSignal(cx, 0),
-		resourceCache:         make(map[string][]byte),
-		resourceLoading:       make(map[string]bool),
-		resourceErr:           make(map[string]string),
-		LinkPreviewRev:        core.NewSignal(cx, 0),
-		linkPreviewCache:      make(map[string]*services.LinkPreview),
-		linkPreviewLoading:    make(map[string]bool),
-		linkPreviewFailed:     make(map[string]bool),
-		wallpaperDataCache:    make(map[string][]byte),
-		wallpaperBlurredCache: make(map[string][]byte),
-		wallpaperSVGCache:     make(map[string]cachedWallpaperSVG),
+		RootScope:              cx,
+		Client:                 client,
+		OAuthSrv:               services.NewOAuthCallbackServer(),
+		Store:                  store,
+		Cache:                  cacheMgr,
+		LinkCache:              linkCache,
+		Notifier:               notifier,
+		Toaster:                ui.NewToaster(cx),
+		Theme:                  theme.Of(cx),
+		Config:                 core.NewSignal(cx, cfg),
+		Credentials:            core.NewSignalFunc(cx, creds, nil),
+		NetworkConfig:          core.NewSignal(cx, netCfg),
+		Session:                core.NewSignal(cx, initialSession),
+		Accounts:               core.NewSignalFunc(cx, accounts, nil),
+		ActiveAccountID:        core.NewSignal(cx, activeID),
+		ThemeMode:              core.NewSignal(cx, themeMode),
+		ThemePreset:            core.NewSignal(cx, themePreset),
+		AccentColor:            core.NewSignal(cx, accentColor),
+		ActiveWallpaperID:      core.NewSignal(cx, activeWallpaperID),
+		CustomWallpapers:       core.NewSignalFunc(cx, customWallpapers, nil),
+		WallpaperConfig:        core.NewSignal(cx, wallpaperConfig),
+		PowerSavingConfig:      core.NewSignal(cx, powerSavingConfig),
+		GeneralConfig:          core.NewSignal(cx, generalConfig),
+		ChatStyleConfig:        core.NewSignal(cx, chatStyleConfig),
+		DeveloperConfig:        core.NewSignal(cx, developerConfig),
+		CacheConfig:            core.NewSignal(cx, cacheConfig),
+		CacheStats:             core.NewSignalFunc(cx, models.TotalCacheStats{RootDir: cacheMgr.RootDir()}, nil),
+		PollingConfig:          core.NewSignal(cx, pollingConfig),
+		NotificationConfig:     core.NewSignal(cx, notificationConfig),
+		NotificationPermission: core.NewSignal(cx, core.NotificationsNotAsked),
+		IsAddingAccount:        core.NewSignal(cx, false),
+		IsAuthenticating:       core.NewSignal(cx, false),
+		IsLocalServerRunning:   core.NewSignal(cx, false),
+		AuthError:              core.NewSignal(cx, ""),
+		AuthStatusMessage:      core.NewSignal(cx, ""),
+		ShowSettings:           core.NewSignal(cx, false),
+		ShowDebug:              core.NewSignal(cx, false),
+		ShowInspector:          core.NewSignal(cx, false),
+		RightPanelMode:         core.NewSignal(cx, "inspector"),
+		ShowAddChatDialog:      core.NewSignal(cx, false),
+		SidebarOpen:            core.NewSignal(cx, true),
+		SidebarWidth:           core.NewSignal(cx, core.Points(models.ClampSidebarWidth(generalConfig.SidebarWidth))),
+		SidebarCollapsed:       core.NewSignal(cx, generalConfig.SidebarCollapsed),
+		Chats:                  core.NewSignalFunc(cx, []models.ChatItem(nil), nil),
+		SelectedChat:           core.NewSignal[*models.ChatItem](cx, nil),
+		IsLoadingChat:          core.NewSignal(cx, false),
+		ChatError:              core.NewSignal(cx, ""),
+		SearchQuery:            core.NewSignal(cx, ""),
+		FilterMode:             core.NewSignal(cx, models.ChatFilterAll),
+		ChatPageToken:          core.NewSignal(cx, ""),
+		HasMoreChats:           core.NewSignal(cx, false),
+		UnreadCounts:           core.NewSignalFunc(cx, map[string]int{}, nil),
+		LastPollAt:             core.NewSignal(cx, time.Time{}),
+		IsPolling:              core.NewSignal(cx, false),
+		PollError:              core.NewSignal(cx, ""),
+		Messages:               core.NewSignalFunc(cx, []models.MessageItem(nil), nil),
+		IsLoadingMessages:      core.NewSignal(cx, false),
+		MessageError:           core.NewSignal(cx, ""),
+		MessagePageToken:       core.NewSignal(cx, ""),
+		HasMoreMessages:        core.NewSignal(cx, false),
+		IsSendingMessage:       core.NewSignal(cx, false),
+		ReplyingTo:             core.NewSignal[*models.MessageItem](cx, nil),
+		LastMessages:           core.NewSignalFunc(cx, map[string]models.MessageItem{}, nil),
+		ChatMembers:            core.NewSignalFunc(cx, []models.ChatMemberItem(nil), nil),
+		ChatMemberTotal:        core.NewSignal(cx, 0),
+		IsLoadingMembers:       core.NewSignal(cx, false),
+		MemberNameIndex:        core.NewSignalFunc(cx, map[string]string{}, nil),
+		SearchedUsers:          core.NewSignalFunc(cx, []models.SearchedUser(nil), nil),
+		IsSearchingUsers:       core.NewSignal(cx, false),
+		ResourceRev:            core.NewSignal(cx, 0),
+		resourceCache:          make(map[string][]byte),
+		resourcePaths:          make(map[string]string),
+		resourceLoading:        make(map[string]bool),
+		resourceErr:            make(map[string]string),
+		LinkPreviewRev:         core.NewSignal(cx, 0),
+		linkPreviewCache:       make(map[string]*services.LinkPreview),
+		linkPreviewLoading:     make(map[string]bool),
+		linkPreviewFailed:      make(map[string]bool),
+		wallpaperDataCache:     make(map[string][]byte),
+		wallpaperBlurredCache:  make(map[string][]byte),
+		wallpaperSVGCache:      make(map[string]cachedWallpaperSVG),
+		seenNotifiedIDs:        make(map[string]struct{}),
 	}
+
+	cx.OnNotificationPress(func(id string) {
+		cx.OrderFront()
+		if chatID := services.ParseNotificationChatID(id); chatID != "" {
+			s.SelectChatByID(chatID)
+		}
+	})
+
+	cx.Cleanup(func() {
+		s.StopPolling()
+		if s.Notifier != nil {
+			s.Notifier.Close()
+		}
+		if s.Cache != nil {
+			_ = s.Cache.Close()
+		}
+		if s.LinkCache != nil {
+			_ = s.LinkCache.Close()
+		}
+	})
 
 	s.ApplyTheme(themeMode)
 	s.rebuildEffectiveTheme()
+	s.RefreshNotificationPermission()
 
 	if initialSession != nil && initialSession.AccessToken != "" {
 		s.restoreChatsOrLoad()
+		s.StartPolling()
 	}
 
 	return s
@@ -1304,8 +1372,15 @@ func (s *AppState) completeLogin(sess models.UserSession, cfg models.AppConfig, 
 	s.IsAddingAccount.Set(false)
 	s.AuthStatusMessage.Set("")
 	s.AuthError.Set("")
+	s.clearInMemoryResources()
+	s.UnreadCounts.Set(map[string]int{})
+	s.syncAppBadge()
+	if ac := s.activeAccountCache(); ac != nil {
+		_ = ac.SaveAccountProfile(acc)
+	}
 
 	s.LoadChats(true)
+	s.RestartPolling()
 }
 
 func (s *AppState) SwitchAccount(accountID string) {
@@ -1330,14 +1405,24 @@ func (s *AppState) SwitchAccount(accountID string) {
 			}
 			s.SelectedChat.Set(nil)
 			s.Messages.Set(nil)
+			s.ChatMembers.Set(nil)
+			s.ChatMemberTotal.Set(0)
+			s.UnreadCounts.Set(map[string]int{})
+			s.syncAppBadge()
+			s.clearInMemoryResources()
 			s.IsAddingAccount.Set(false)
+			if ac := s.activeAccountCache(); ac != nil {
+				_ = ac.SaveAccountProfile(acc)
+			}
 			s.restoreChatsOrLoad()
+			s.RestartPolling()
 			return
 		}
 	}
 }
 
 func (s *AppState) LogoutCurrentAccount() {
+	s.StopPolling()
 	activeID := s.ActiveAccountID.Get()
 	var remaining []models.AccountSession
 	for _, acc := range s.Accounts.Get() {
@@ -1349,6 +1434,9 @@ func (s *AppState) LogoutCurrentAccount() {
 	s.SelectedChat.Set(nil)
 	s.Chats.Set(nil)
 	s.Messages.Set(nil)
+	s.UnreadCounts.Set(map[string]int{})
+	s.syncAppBadge()
+	s.clearInMemoryResources()
 
 	if len(remaining) > 0 {
 		s.SwitchAccount(remaining[0].ID)
@@ -1360,7 +1448,12 @@ func (s *AppState) LogoutCurrentAccount() {
 	}
 }
 
-const chatCacheTTL = 10 * time.Minute
+const (
+	chatCacheTTL       = 10 * time.Minute
+	chatHydrateTTL     = 24 * time.Hour
+	userProfileTTL     = 24 * time.Hour
+	chatMembersSyncTTL = 10 * time.Minute
+)
 
 func (s *AppState) saveChatCache(updatedAt time.Time) {
 	accountID := s.ActiveAccountID.Get()
@@ -1380,6 +1473,35 @@ func (s *AppState) saveChatCache(updatedAt time.Time) {
 
 func (s *AppState) restoreChatsOrLoad() {
 	accountID := s.ActiveAccountID.Get()
+	if s.structuredCacheEnabled() {
+		if ac := s.activeAccountCache(); ac != nil {
+			if snap, err := ac.LoadChats(); err == nil && len(snap.Chats) > 0 {
+				s.Chats.Set(snap.Chats)
+				if names := ac.LoadAllUserNames(); len(names) > 0 {
+					s.MemberNameIndex.Set(names)
+				}
+				if len(snap.LastMessages) > 0 {
+					s.LastMessages.Set(snap.LastMessages)
+				}
+				if s.SelectedChat.Get() == nil && s.shouldAutoSelectFirstChat() {
+					first := snap.Chats[0]
+					s.SelectChat(&first)
+				}
+				if rawTs, _, ok := ac.GetSyncMeta("chats_synced_at"); ok {
+					if sec, pErr := strconv.ParseInt(rawTs, 10, 64); pErr == nil && sec > 0 {
+						age := time.Since(time.Unix(sec, 0))
+						if age < chatCacheTTL {
+							log.Printf("[Larkite][SQLiteCache] restored %d chats from sqlite (age=%s), skipping full refresh", len(snap.Chats), age.Round(time.Second))
+							return
+						}
+					}
+				}
+				s.LoadChats(true)
+				return
+			}
+		}
+	}
+
 	cache := s.Store.LoadChatCache(accountID)
 	if len(cache.Chats) > 0 {
 		s.Chats.Set(cache.Chats)
@@ -1388,6 +1510,14 @@ func (s *AppState) restoreChatsOrLoad() {
 		}
 		if len(cache.LastMessages) > 0 {
 			s.LastMessages.Set(cache.LastMessages)
+		}
+		if s.structuredCacheEnabled() {
+			if ac := s.activeAccountCache(); ac != nil {
+				_ = ac.UpsertChats(cache.Chats, nil)
+				for cid, lm := range cache.LastMessages {
+					_ = ac.UpdateChatLastMessage(cid, lm)
+				}
+			}
 		}
 		if s.SelectedChat.Get() == nil && s.shouldAutoSelectFirstChat() {
 			first := cache.Chats[0]
@@ -1403,8 +1533,8 @@ func (s *AppState) restoreChatsOrLoad() {
 	s.LoadChats(true)
 }
 
-// LoadChats fetches the chat list from Feishu OpenAPI (including P2P chats for user tokens)
-// and batch-resolves peer user names via /contact/v3/users/basic_batch.
+// LoadChats fetches the chat list from Feishu OpenAPI (including P2P chats for user tokens),
+// reusing hydrated SQLite chat/user records to drastically minimize N+1 API requests.
 func (s *AppState) LoadChats(reset bool) {
 	sess := s.Session.Get()
 	if sess == nil || sess.AccessToken == "" {
@@ -1421,6 +1551,7 @@ func (s *AppState) LoadChats(reset bool) {
 	if !reset {
 		pageToken = s.ChatPageToken.Get()
 	}
+	useSQLite := s.structuredCacheEnabled()
 
 	s.IsLoadingChat.Set(true)
 	if reset {
@@ -1430,6 +1561,15 @@ func (s *AppState) LoadChats(reset bool) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 		defer cancel()
+
+		var ac *services.AccountCache
+		var cachedSnap services.CachedChatSnapshot
+		if useSQLite && s.Cache != nil && accountID != "" {
+			if c, err := s.Cache.Account(accountID); err == nil {
+				ac = c
+				cachedSnap, _ = ac.LoadChats()
+			}
+		}
 
 		data, err := s.Client.FetchChatList(ctx, token, "ByActiveTimeDesc", pageToken, 50, includeP2P)
 		if err != nil {
@@ -1441,17 +1581,46 @@ func (s *AppState) LoadChats(reset bool) {
 		}
 
 		items := data.Items
-		// Hydrate chat details (chat_mode, p2p_target_id, etc.)
 		hydrated := make([]models.ChatItem, len(items))
 		copy(hydrated, items)
+		hydratedIDs := make(map[string]bool)
 		var peerIDs []string
 		for i := range hydrated {
 			origID := hydrated[i].ChatID
+			// Reuse hydrated metadata from SQLite if fresh (< 24h) and complete.
+			if cached, ok := cachedSnap.ByID[origID]; ok {
+				if hAt, hOK := cachedSnap.HydratedAt[origID]; hOK && time.Since(hAt) < chatHydrateTTL && cached.ChatMode != "" {
+					merged := cached
+					if hydrated[i].Name != "" {
+						merged.Name = hydrated[i].Name
+					}
+					if hydrated[i].Avatar != "" {
+						merged.Avatar = hydrated[i].Avatar
+					}
+					if hydrated[i].Description != "" {
+						merged.Description = hydrated[i].Description
+					}
+					merged.External = hydrated[i].External
+					hydrated[i] = merged
+					if hydrated[i].IsP2P() {
+						tid := hydrated[i].P2PTargetID
+						if tid == "" && hydrated[i].OwnerID != "" && hydrated[i].OwnerID != currentUserID {
+							tid = hydrated[i].OwnerID
+						}
+						if tid != "" && hydrated[i].Name == "" {
+							peerIDs = append(peerIDs, tid)
+						}
+					}
+					continue
+				}
+			}
+
 			if info, err := s.Client.FetchChatInfo(ctx, token, origID); err == nil && info != nil {
 				hydrated[i] = *info
 				if hydrated[i].ChatID == "" {
 					hydrated[i].ChatID = origID
 				}
+				hydratedIDs[origID] = true
 			}
 			if hydrated[i].IsP2P() {
 				tid := hydrated[i].P2PTargetID
@@ -1480,9 +1649,31 @@ func (s *AppState) LoadChats(reset bool) {
 			}
 		}
 
-		var resolvedUsers map[string]models.BasicUserItem
+		resolvedUsers := make(map[string]models.BasicUserItem)
 		if includeP2P && len(peerIDs) > 0 {
-			resolvedUsers, _ = s.Client.FetchUsersBasicBatch(ctx, token, peerIDs)
+			var missingPeerIDs []string
+			if ac != nil {
+				cachedUsers, updatedMap := ac.LoadUsers(peerIDs)
+				for _, pid := range peerIDs {
+					if u, ok := cachedUsers[pid]; ok && time.Since(updatedMap[pid]) < userProfileTTL {
+						resolvedUsers[pid] = u
+					} else {
+						missingPeerIDs = append(missingPeerIDs, pid)
+					}
+				}
+			} else {
+				missingPeerIDs = peerIDs
+			}
+			if len(missingPeerIDs) > 0 {
+				if fetchedUsers, _ := s.Client.FetchUsersBasicBatch(ctx, token, missingPeerIDs); len(fetchedUsers) > 0 {
+					for k, u := range fetchedUsers {
+						resolvedUsers[k] = u
+					}
+					if ac != nil {
+						_ = ac.UpsertUsers(fetchedUsers)
+					}
+				}
+			}
 			for i := range hydrated {
 				if !hydrated[i].IsP2P() {
 					continue
@@ -1502,6 +1693,11 @@ func (s *AppState) LoadChats(reset bool) {
 					}
 				}
 			}
+		}
+
+		if ac != nil {
+			_ = ac.UpsertChats(hydrated, hydratedIDs)
+			_ = ac.SetSyncMeta("chats_synced_at", strconv.FormatInt(time.Now().Unix(), 10))
 		}
 
 		s.RootScope.Post(func() {
@@ -1663,6 +1859,7 @@ func (s *AppState) SelectChat(chat *models.ChatItem) {
 	prev := s.SelectedChat.Get()
 	c := *chat
 	s.SelectedChat.Set(&c)
+	s.ClearUnreadForChat(c.ChatID)
 	if prev == nil || prev.ChatID != c.ChatID {
 		s.ReplyingTo.Set(nil)
 		s.LoadMessages(c.ChatID, true)
@@ -1670,27 +1867,61 @@ func (s *AppState) SelectChat(chat *models.ChatItem) {
 	}
 }
 
-// LoadMessages fetches messages for the given chatID.
+// LoadMessages fetches messages for the given chatID using SQLite structured cache first,
+// then incremental start_time sync (reset=true) or local-first older pagination (reset=false).
 func (s *AppState) LoadMessages(chatID string, reset bool) {
 	sess := s.Session.Get()
 	if sess == nil || sess.AccessToken == "" || chatID == "" {
 		return
 	}
 	token := sess.AccessToken
+	accountID := s.ActiveAccountID.Get()
+	useSQLite := s.structuredCacheEnabled()
 	pageToken := ""
 	if !reset {
 		pageToken = s.MessagePageToken.Get()
 	}
 
-	s.IsLoadingMessages.Set(true)
+	var cachedMsgs []models.MessageItem
+	var latestCachedMs int64
 	if reset {
 		s.MessageError.Set("")
-		if cached := s.Store.LoadChatMessagesCache(s.ActiveAccountID.Get(), chatID); len(cached) > 0 {
-			s.Messages.Set(cached)
+		if useSQLite {
+			if ac := s.activeAccountCache(); ac != nil {
+				if msgs, err := ac.LoadMessages(chatID, 40); err == nil && len(msgs) > 0 {
+					cachedMsgs = msgs
+					latestCachedMs, _, _ = ac.LatestMessageTimeMs(chatID)
+				}
+			}
+		}
+		if len(cachedMsgs) == 0 {
+			cachedMsgs = s.Store.LoadChatMessagesCache(accountID, chatID)
+		}
+		if len(cachedMsgs) > 0 {
+			s.Messages.Set(cachedMsgs)
 		} else {
 			s.Messages.Set(nil)
 		}
+	} else if useSQLite {
+		// Try fulfilling "load older messages" directly from SQLite before hitting the network.
+		existing := s.Messages.Get()
+		if len(existing) > 0 {
+			oldestMs := parseCreateTimeMs(existing[0].CreateTime)
+			if oldestMs > 0 {
+				if ac := s.activeAccountCache(); ac != nil {
+					if older, err := ac.LoadMessagesBefore(chatID, oldestMs, 40); err == nil && len(older) > 0 {
+						merged, changed := mergeMessagesByID(existing, older)
+						if changed {
+							s.Messages.Set(merged)
+							return
+						}
+					}
+				}
+			}
+		}
 	}
+
+	s.IsLoadingMessages.Set(true)
 
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
@@ -1703,7 +1934,17 @@ func (s *AppState) LoadMessages(chatID string, reset bool) {
 			}
 		}
 
-		data, err := s.Client.FetchChatMessages(ctx, token, targetChatID, "ByCreateTimeDesc", pageToken, 40)
+		// Incremental fetch when reset=true and we already have structured cached messages.
+		var data *models.MessageListData
+		var err error
+		incremental := false
+		if reset && latestCachedMs > 0 {
+			startSec := max(1, (latestCachedMs/1000)-2)
+			data, err = s.Client.FetchChatMessagesInRange(ctx, token, targetChatID, "ByCreateTimeDesc", "", 20, startSec, 0)
+			incremental = true
+		} else {
+			data, err = s.Client.FetchChatMessages(ctx, token, targetChatID, "ByCreateTimeDesc", pageToken, 40)
+		}
 		if err != nil {
 			log.Printf("[Larkite][IM] LoadMessages(%s) failed: %v", targetChatID, err)
 			s.RootScope.Post(func() {
@@ -1718,54 +1959,72 @@ func (s *AppState) LoadMessages(chatID string, reset bool) {
 			return batch[i].CreatedAt().Before(batch[j].CreatedAt())
 		})
 
+		if useSQLite && s.Cache != nil && accountID != "" && len(batch) > 0 {
+			if ac, cErr := s.Cache.Account(accountID); cErr == nil && ac != nil {
+				_ = ac.UpsertMessages(targetChatID, batch)
+			}
+		}
+
 		s.RootScope.Post(func() {
 			if len(batch) > 0 {
-				idx := make(map[string]string, len(s.MemberNameIndex.Get())+len(batch))
-				for k, v := range s.MemberNameIndex.Get() {
-					idx[k] = v
-				}
-				updatedIdx := false
-				for _, m := range batch {
-					if m.Sender != nil && m.Sender.ID != "" && m.Sender.SenderName != "" {
-						idx[m.Sender.ID] = m.Sender.SenderName
-						updatedIdx = true
-					}
-				}
-				if updatedIdx {
-					s.MemberNameIndex.Set(idx)
-				}
+				s.mergeSenderNames(batch)
 			}
 			if reset {
-				s.Messages.Set(batch)
-				s.Store.SaveChatMessagesCache(s.ActiveAccountID.Get(), targetChatID, batch)
+				if incremental && len(cachedMsgs) > 0 {
+					merged, _ := mergeMessagesByID(cachedMsgs, batch)
+					s.Messages.Set(merged)
+					s.Store.SaveChatMessagesCache(accountID, targetChatID, merged)
+				} else {
+					s.Messages.Set(batch)
+					s.Store.SaveChatMessagesCache(accountID, targetChatID, batch)
+				}
 			} else {
 				existing := s.Messages.Get()
-				merged := append(batch, existing...)
+				merged, _ := mergeMessagesByID(existing, batch)
 				s.Messages.Set(merged)
 			}
-			s.MessagePageToken.Set(data.PageToken)
-			s.HasMoreMessages.Set(data.HasMore)
+			if !incremental {
+				s.MessagePageToken.Set(data.PageToken)
+				s.HasMoreMessages.Set(data.HasMore)
+			} else {
+				s.HasMoreMessages.Set(true)
+			}
 			s.IsLoadingMessages.Set(false)
 
 			if len(batch) > 0 {
-				lm := make(map[string]models.MessageItem, len(s.LastMessages.Get())+1)
-				for k, v := range s.LastMessages.Get() {
-					lm[k] = v
+				lm := cloneLastMessages(s.LastMessages.Get())
+				latest := batch[len(batch)-1]
+				if prev, ok := lm[targetChatID]; !ok || parseCreateTimeMs(latest.CreateTime) >= parseCreateTimeMs(prev.CreateTime) {
+					lm[targetChatID] = latest
+					s.LastMessages.Set(lm)
+					s.saveChatCache(time.Time{})
 				}
-				lm[targetChatID] = batch[len(batch)-1]
-				s.LastMessages.Set(lm)
-				s.saveChatCache(time.Time{})
 			}
 		})
 	}()
 }
 
-// LoadChatMembers fetches members of a chat and caches their display names.
+// LoadChatMembers fetches members of a chat and caches their display names in SQLite.
 func (s *AppState) LoadChatMembers(chatID string) {
 	sess := s.Session.Get()
 	if sess == nil || sess.AccessToken == "" || chatID == "" {
 		return
 	}
+	accountID := s.ActiveAccountID.Get()
+	useSQLite := s.structuredCacheEnabled()
+
+	if useSQLite {
+		if ac := s.activeAccountCache(); ac != nil {
+			if cachedMembers, total, syncedAt, ok := ac.LoadChatMembers(chatID); ok {
+				s.ChatMembers.Set(cachedMembers)
+				s.ChatMemberTotal.Set(total)
+				if !syncedAt.IsZero() && time.Since(syncedAt) < chatMembersSyncTTL {
+					return
+				}
+			}
+		}
+	}
+
 	token := sess.AccessToken
 	s.IsLoadingMembers.Set(true)
 
@@ -1774,6 +2033,11 @@ func (s *AppState) LoadChatMembers(chatID string) {
 		defer cancel()
 
 		data, err := s.Client.FetchChatMembers(ctx, token, chatID, "", 100)
+		if err == nil && useSQLite && s.Cache != nil && accountID != "" {
+			if ac, cErr := s.Cache.Account(accountID); cErr == nil && ac != nil {
+				_ = ac.SaveChatMembers(chatID, data.MemberTotal, data.Items)
+			}
+		}
 		s.RootScope.Post(func() {
 			s.IsLoadingMembers.Set(false)
 			if err != nil {
@@ -1817,7 +2081,7 @@ func (s *AppState) LoadChatMembers(chatID string) {
 				}
 				if changed {
 					s.Chats.Set(chats)
-					s.Store.SaveP2PChats(s.ActiveAccountID.Get(), chats)
+					s.Store.SaveP2PChats(accountID, chats)
 					if sel := s.SelectedChat.Get(); sel != nil && sel.ChatID == chatID && sel.Name == "" {
 						updated := *sel
 						updated.Name = peerName
@@ -1952,9 +2216,17 @@ func (s *AppState) SendComposerMessage(
 				return
 			}
 			if sent != nil {
-				msgs := append(append([]models.MessageItem(nil), s.Messages.Get()...), *sent)
+				msgs, _ := mergeMessagesByID(s.Messages.Get(), []models.MessageItem{*sent})
 				s.Messages.Set(msgs)
 				s.ReplyingTo.Set(nil)
+				if s.structuredCacheEnabled() {
+					if ac := s.activeAccountCache(); ac != nil {
+						_ = ac.UpsertMessages(chatID, []models.MessageItem{*sent})
+					}
+				}
+				lm := cloneLastMessages(s.LastMessages.Get())
+				lm[chatID] = *sent
+				s.LastMessages.Set(lm)
 			}
 			if onDone != nil {
 				onDone(nil)
@@ -1988,42 +2260,13 @@ func (s *AppState) SetCachedResource(messageID, fileKey string, data []byte) {
 	s.ResourceRev.Set(s.ResourceRev.Get() + 1)
 }
 
-// LoadMessageResource asynchronously fetches an image or file resource and caches it in memory.
+// LoadMessageResource asynchronously fetches an image or file resource via memory -> disk cache -> network.
 func (s *AppState) LoadMessageResource(messageID, fileKey, resourceType string) {
-	if messageID == "" || fileKey == "" {
-		return
+	cat := models.MediaCategoryFile
+	if resourceType == "image" {
+		cat = models.MediaCategoryImage
 	}
-	sess := s.Session.Get()
-	if sess == nil || sess.AccessToken == "" {
-		return
-	}
-	k := messageID + ":" + fileKey
-	s.resourceMu.Lock()
-	if _, ok := s.resourceCache[k]; ok || s.resourceLoading[k] {
-		s.resourceMu.Unlock()
-		return
-	}
-	delete(s.resourceErr, k)
-	s.resourceLoading[k] = true
-	s.resourceMu.Unlock()
-
-	token := sess.AccessToken
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
-		defer cancel()
-		data, _, err := s.Client.DownloadMessageResource(ctx, token, messageID, fileKey, resourceType)
-		s.resourceMu.Lock()
-		delete(s.resourceLoading, k)
-		if err != nil {
-			s.resourceErr[k] = err.Error()
-		} else {
-			s.resourceCache[k] = data
-		}
-		s.resourceMu.Unlock()
-		s.RootScope.Post(func() {
-			s.ResourceRev.Update(func(n int) int { return n + 1 })
-		})
-	}()
+	s.LoadMessageResourceCategorized(messageID, fileKey, resourceType, cat, "")
 }
 
 // GetLinkPreview returns a cached link preview and whether it is currently loading.
@@ -2104,22 +2347,68 @@ func (s *AppState) FetchMessageResource(messageID, fileKey, resourceType string,
 		}
 		return
 	}
-	sess := s.Session.Get()
-	if sess == nil || sess.AccessToken == "" {
-		if onDone != nil {
-			onDone(nil, services.ErrUnauthorized)
-		}
-		return
+	cat := models.MediaCategoryFile
+	if resourceType == "image" {
+		cat = models.MediaCategoryImage
 	}
-	token := sess.AccessToken
+	accountID := s.ActiveAccountID.Get()
+	cacheCfg := s.CacheConfig.Get()
+	sess := s.Session.Get()
+	token := ""
+	if sess != nil {
+		token = sess.AccessToken
+	}
 	k := messageID + ":" + fileKey
+	diskKey := diskMediaKey(messageID, fileKey, cat)
+
 	go func() {
+		if s.Cache != nil && accountID != "" {
+			if ac, err := s.Cache.Account(accountID); err == nil && ac != nil {
+				if cachedData, absPath, ok := ac.GetMedia(diskKey, cat); ok && len(cachedData) > 0 {
+					s.resourceMu.Lock()
+					s.resourceCache[k] = cachedData
+					if absPath != "" {
+						s.resourcePaths[k] = absPath
+					}
+					delete(s.resourceErr, k)
+					s.resourceMu.Unlock()
+					s.RootScope.Post(func() {
+						s.ResourceRev.Update(func(n int) int { return n + 1 })
+						if onDone != nil {
+							onDone(cachedData, nil)
+						}
+					})
+					return
+				}
+			}
+		}
+
+		if token == "" {
+			s.RootScope.Post(func() {
+				if onDone != nil {
+					onDone(nil, services.ErrUnauthorized)
+				}
+			})
+			return
+		}
+
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cancel()
-		data, _, err := s.Client.DownloadMessageResource(ctx, token, messageID, fileKey, resourceType)
+		data, contentType, err := s.Client.DownloadMessageResource(ctx, token, messageID, fileKey, resourceType)
 		if err == nil && len(data) > 0 {
+			var savedPath string
+			if s.Cache != nil && accountID != "" {
+				if ac, cErr := s.Cache.Account(accountID); cErr == nil && ac != nil {
+					if p, pErr := ac.PutMedia(diskKey, cat, "", contentType, data, cacheCfg); pErr == nil {
+						savedPath = p
+					}
+				}
+			}
 			s.resourceMu.Lock()
 			s.resourceCache[k] = data
+			if savedPath != "" {
+				s.resourcePaths[k] = savedPath
+			}
 			delete(s.resourceErr, k)
 			s.resourceMu.Unlock()
 		}
@@ -2134,7 +2423,7 @@ func (s *AppState) FetchMessageResource(messageID, fileKey, resourceType string,
 	}()
 }
 
-// RecallMessage recalls a message and updates its local state.
+// RecallMessage recalls a message and updates its local state and SQLite cache.
 func (s *AppState) RecallMessage(messageID string) {
 	sess := s.Session.Get()
 	if sess == nil || messageID == "" {
@@ -2159,12 +2448,17 @@ func (s *AppState) RecallMessage(messageID string) {
 				}
 			}
 			s.Messages.Set(msgs)
+			if s.structuredCacheEnabled() {
+				if ac := s.activeAccountCache(); ac != nil {
+					_ = ac.MarkMessageDeleted(messageID)
+				}
+			}
 			s.Notify("已撤回", "消息已成功撤回", ui.ToastSuccess)
 		})
 	}()
 }
 
-// DeleteLocalMessage removes a message from the local message list.
+// DeleteLocalMessage removes a message from the local message list and SQLite cache.
 func (s *AppState) DeleteLocalMessage(messageID string) {
 	if messageID == "" {
 		return
@@ -2177,6 +2471,11 @@ func (s *AppState) DeleteLocalMessage(messageID string) {
 		}
 	}
 	s.Messages.Set(filtered)
+	if s.structuredCacheEnabled() {
+		if ac := s.activeAccountCache(); ac != nil {
+			_ = ac.DeleteMessage(messageID)
+		}
+	}
 	if reply := s.ReplyingTo.Get(); reply != nil && reply.MessageID == messageID {
 		s.ReplyingTo.Set(nil)
 	}

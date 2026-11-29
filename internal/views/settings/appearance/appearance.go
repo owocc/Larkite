@@ -10,6 +10,7 @@ import (
 	"github.com/larkite/larkite/internal/state"
 	"github.com/larkite/larkite/internal/theme"
 	"github.com/larkite/larkite/internal/views/components"
+	settingscomp "github.com/larkite/larkite/internal/views/settings/components"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/ui"
@@ -275,7 +276,7 @@ func Page(cx *core.Scope, app *state.AppState, onOpenGallery func()) core.Node {
 									ui.Switch{
 										Checked: func() bool { return app.WallpaperConfig.Get().Blur },
 										Size:    ui.SizeSmall,
-										Variant: ui.SwitchSystem,
+										Variant: settingscomp.SwitchVariant(app),
 										Label:   "模糊效果",
 										TestID:  "switch-wallpaper-blur",
 										OnChange: func(on bool) {
@@ -344,7 +345,7 @@ func switchSettingRow(
 			ui.Switch{
 				Checked:  checked,
 				Size:     ui.SizeSmall,
-				Variant:  ui.SwitchSystem,
+				Variant:  settingscomp.SwitchVariant(app),
 				Label:    title,
 				TestID:   testID,
 				OnChange: onChange,

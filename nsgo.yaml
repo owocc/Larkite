@@ -23,7 +23,7 @@ build:
   targets: [macos_arm64, windows_x64, ios_simulator, android_arm64]
 
 android:
-  permissions: [CAMERA]
+  permissions: [CAMERA, POST_NOTIFICATIONS]
 
 apple:
   info:

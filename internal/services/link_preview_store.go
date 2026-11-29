@@ -15,7 +15,8 @@ const linkPreviewCacheTTL = 7 * 24 * time.Hour
 
 // LinkPreviewStore persists fetched webpage SEO metadata and thumbnails in SQLite.
 type LinkPreviewStore struct {
-	db *sql.DB
+	db   *sql.DB
+	path string
 }
 
 // OpenDefaultLinkPreviewStore opens the SQLite link preview cache in the user's cache directory.
@@ -53,7 +54,27 @@ func OpenLinkPreviewStore(dbPath string) (*LinkPreviewStore, error) {
 		_ = db.Close()
 		return nil, err
 	}
-	return &LinkPreviewStore{db: db}, nil
+	return &LinkPreviewStore{db: db, path: dbPath}, nil
+}
+
+// FilePath returns the SQLite database file path on disk.
+func (s *LinkPreviewStore) FilePath() string {
+	if s == nil {
+		return ""
+	}
+	return s.path
+}
+
+// Clear removes all cached link preview entries and compacts the database.
+func (s *LinkPreviewStore) Clear() error {
+	if s == nil || s.db == nil {
+		return nil
+	}
+	if _, err := s.db.Exec(`DELETE FROM link_previews`); err != nil {
+		return err
+	}
+	_, _ = s.db.Exec(`VACUUM`)
+	return nil
 }
 
 // Close closes the underlying SQLite database.
