@@ -21,6 +21,8 @@ type SizeConfig struct {
 
 	EdgeFadeHeight core.Points
 
+	SettingsRowHeight core.Points
+
 	SearchInputHeight     core.Points
 	SearchClearButtonSize core.Points
 	SearchClearIconSize   core.Points
@@ -44,6 +46,8 @@ func DefaultSizeConfig() SizeConfig {
 
 		EdgeFadeHeight: 84,
 
+		SettingsRowHeight: 40,
+
 		SearchInputHeight:     32,
 		SearchClearButtonSize: 20,
 		SearchClearIconSize:   14,
@@ -58,6 +62,7 @@ func AndroidSizeConfig() SizeConfig {
 		SidebarTabHeight:     46,
 		SidebarTabIconSize:   20,
 		SidebarTabAvatarSize: 22,
+		SettingsRowHeight:    48,
 	}
 }
 
@@ -95,6 +100,9 @@ func (c SizeConfig) Merge(override SizeConfig) SizeConfig {
 	}
 	if override.EdgeFadeHeight > 0 {
 		c.EdgeFadeHeight = override.EdgeFadeHeight
+	}
+	if override.SettingsRowHeight > 0 {
+		c.SettingsRowHeight = override.SettingsRowHeight
 	}
 	if override.SearchInputHeight > 0 {
 		c.SearchInputHeight = override.SearchInputHeight

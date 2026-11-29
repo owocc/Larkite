@@ -340,3 +340,46 @@ func TestChatEdgeFadeOnNonApplePlatforms(t *testing.T) {
 		})
 	}
 }
+
+func TestCompactModeNoSidebarSelectionHighlight(t *testing.T) {
+	var appState *state.AppState
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		appState = state.NewAppState(cx)
+		chat := models.ChatItem{ChatID: "oc_sel", Name: "Selected Chat", ChatMode: "group"}
+		appState.Chats.Set([]models.ChatItem{chat})
+		appState.SelectedChat.Set(&chat)
+		return MainView(cx, appState)
+	})
+
+	// Wide mode: selected chat row has SidebarSelected background.
+	app.Resize(900, 640)
+	app.Settle()
+	wideRow := app.Find("chat-row-oc_sel")
+	if wideRow == nil || wideRow.Style.Background != appState.Theme.SidebarSelected() {
+		t.Fatalf("expected wide mode chat-row-oc_sel to have SidebarSelected background, got %+v", wideRow)
+	}
+
+	// Compact mode: back to list -> selected chat row has no SidebarSelected highlight.
+	app.Resize(412, 840)
+	app.Settle()
+	app.Press("btn-compact-back")
+	app.Settle()
+	compactRow := app.Find("chat-row-oc_sel")
+	if compactRow == nil {
+		t.Fatal("expected chat-row-oc_sel to exist in compact list")
+	}
+	if compactRow.Style.Background == appState.Theme.SidebarSelected() {
+		t.Fatalf("expected compact mode chat-row-oc_sel not to have SidebarSelected highlight")
+	}
+
+	// Compact Me tab: nav-settings-general has no SidebarSelected highlight.
+	app.Press("sidebar-tab-me")
+	app.Settle()
+	navRow := app.Find("nav-settings-general")
+	if navRow == nil {
+		t.Fatal("expected nav-settings-general to exist in compact Me tab")
+	}
+	if navRow.Style.Background == appState.Theme.SidebarSelected() {
+		t.Fatalf("expected compact mode nav-settings-general not to have SidebarSelected highlight")
+	}
+}

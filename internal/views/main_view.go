@@ -303,7 +303,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 																},
 																core.Each(app.FilteredChats, func(c models.ChatItem) string { return c.ChatID },
 																	func(cx *core.Scope, item func() models.ChatItem, _ func() int) core.Node {
-																		return chatRow(cx, app, item, currentUserName, currentUserID)
+																		return chatRow(cx, app, item, currentUserName, currentUserID, isCompact)
 																	},
 																),
 																core.Show{
@@ -1380,6 +1380,7 @@ func chatRow(
 	item func() models.ChatItem,
 	currentUserName func() string,
 	currentUserID func() string,
+	isCompact func() bool,
 ) core.Node {
 	colors := ui.ColorsOf(cx)
 	c := item()
@@ -1387,6 +1388,9 @@ func chatRow(
 	hovered := core.NewSignal(cx, false)
 
 	isSelected := func() bool {
+		if isCompact != nil && isCompact() {
+			return false
+		}
 		sel := app.SelectedChat.Get()
 		return sel != nil && sel.ChatID == item().ChatID
 	}

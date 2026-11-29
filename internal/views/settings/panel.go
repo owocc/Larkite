@@ -333,22 +333,22 @@ func Menu(cx *core.Scope, app *state.AppState, router *Router, onClose func(), q
 			Style: core.Style{Padding: core.Symmetric(6, 0), Gap: 2},
 			Children: []core.Node{
 				components.SidebarNavRow(cx, app, assets.UsersFilled, "账号", nil, "nav-settings-account", func() bool {
-					return router.IsCategory(pageAccountHub)
+					return !router.IsCompact() && router.IsCategory(pageAccountHub)
 				}, func() {
 					router.Select(pageAccountHub, "账号", "")
 				}),
 				components.SidebarNavRow(cx, app, assets.Gear, "通用设置", nil, "nav-settings-general", func() bool {
-					return router.IsCategory(pageGeneral)
+					return !router.IsCompact() && router.IsCategory(pageGeneral)
 				}, func() {
 					router.Select(pageGeneral, "通用设置", "")
 				}),
 				components.SidebarNavRow(cx, app, assets.Paintbrush, "外观主题", nil, "nav-settings-appearance", func() bool {
-					return router.IsCategory(pageAppearance)
+					return !router.IsCompact() && router.IsCategory(pageAppearance)
 				}, func() {
 					router.Select(pageAppearance, "外观主题", "")
 				}),
 				components.SidebarNavRow(cx, app, assets.Code, "开发者模式", nil, "nav-settings-developer", func() bool {
-					return router.IsCategory(pageDeveloper)
+					return !router.IsCompact() && router.IsCategory(pageDeveloper)
 				}, func() {
 					router.Select(pageDeveloper, "开发者模式", "")
 				}),

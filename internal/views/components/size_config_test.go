@@ -20,10 +20,16 @@ func TestSizeConfigDefaultAndMerge(t *testing.T) {
 	if def.SearchInputHeight != 32 {
 		t.Fatalf("expected default SearchInputHeight=32, got %v", def.SearchInputHeight)
 	}
+	if def.SettingsRowHeight != 40 {
+		t.Fatalf("expected default SettingsRowHeight=40, got %v", def.SettingsRowHeight)
+	}
 
 	merged := def.Merge(AndroidSizeConfig())
 	if merged.FloatingButtonSize != 48 {
 		t.Fatalf("expected merged Android FloatingButtonSize=48, got %v", merged.FloatingButtonSize)
+	}
+	if merged.SettingsRowHeight != 48 {
+		t.Fatalf("expected merged Android SettingsRowHeight=48, got %v", merged.SettingsRowHeight)
 	}
 	if merged.HeaderPillHeight != 48 {
 		t.Fatalf("expected merged Android HeaderPillHeight=48, got %v", merged.HeaderPillHeight)

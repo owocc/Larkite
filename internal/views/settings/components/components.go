@@ -2,6 +2,7 @@ package components
 
 import (
 	"github.com/larkite/larkite/internal/state"
+	viewcomp "github.com/larkite/larkite/internal/views/components"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/ui"
@@ -169,6 +170,7 @@ func navRowWithStyle(
 		},
 	})
 
+	sizes := viewcomp.SizeConfigFor(cx.Env())
 	hovered := core.NewSignal(cx, false)
 	return core.View{
 		Role:   core.RoleButton,
@@ -190,7 +192,8 @@ func navRowWithStyle(
 					Direction:      core.Row,
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifySpaceBetween,
-					Padding:        core.Symmetric(10, 14),
+					MinHeight:      core.Pt(sizes.SettingsRowHeight),
+					Padding:        core.Symmetric(6, 14),
 					Margin:         core.Symmetric(1, 8),
 					CornerRadius:   999,
 					Gap:            10,
@@ -200,7 +203,8 @@ func navRowWithStyle(
 				Direction:      core.Row,
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifySpaceBetween,
-				Padding:        core.Symmetric(12, 16),
+				MinHeight:      core.Pt(sizes.SettingsRowHeight),
+				Padding:        core.Symmetric(8, 16),
 				Gap:            12,
 			}
 		}(),
@@ -240,6 +244,7 @@ func ActionRow(
 	testID string,
 	onPress func(),
 ) core.Node {
+	sizes := viewcomp.SizeConfigFor(cx.Env())
 	hovered := core.NewSignal(cx, false)
 	return core.View{
 		Role:   core.RoleButton,
@@ -258,8 +263,9 @@ func ActionRow(
 		Style: core.Style{
 			Direction:  core.Row,
 			AlignItems: core.AlignCenter,
+			MinHeight:  core.Pt(sizes.SettingsRowHeight),
 			Gap:        14,
-			Padding:    core.Symmetric(11, 18),
+			Padding:    core.Symmetric(8, 18),
 		},
 		StyleFunc: func() core.Style {
 			if hovered.Get() {
