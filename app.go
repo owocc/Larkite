@@ -2,6 +2,7 @@
 package main
 
 import (
+	"github.com/larkite/larkite/internal/services"
 	"github.com/larkite/larkite/internal/state"
 	"github.com/larkite/larkite/internal/theme"
 	"github.com/larkite/larkite/internal/views"
@@ -16,6 +17,29 @@ func Root(cx *core.Scope) core.Node {
 	cx.SetTheme(theme.New())
 	app := state.NewAppState(cx)
 
+	cx.Effect(func() {
+		isDark := false
+		switch app.ThemeMode.Get() {
+		case services.ThemeDark:
+			isDark = true
+		case services.ThemeSystem:
+			isDark = cx.Env().Dark()
+		}
+		switch app.ThemePreset.Get() {
+		case "telegram-night", "telegram-tinted":
+			isDark = true
+		}
+		fg := core.StatusBarDark
+		if isDark {
+			fg = core.StatusBarLight
+		}
+		cx.SetStatusBar(core.StatusBarSetting{
+			Foreground: fg,
+			Hidden:     core.ToggleOff,
+			Immersive:  core.ToggleOff,
+		})
+	})
+
 	return core.View{
 		Style: core.Style{FlexGrow: 1, FlexShrink: 1},
 		StyleFunc: func() core.Style {
@@ -26,7 +50,6 @@ func Root(cx *core.Scope) core.Node {
 			return core.Style{
 				Background: app.Theme.Background(),
 				PaddingEnv: core.EnvEdges{
-					Top:    core.EnvSafeArea,
 					Left:   core.EnvSafeArea,
 					Right:  core.EnvSafeArea,
 					Bottom: bottomEnv,

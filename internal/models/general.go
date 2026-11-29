@@ -17,18 +17,31 @@ const (
 type GeneralConfig struct {
 	// LiquidGlass controls whether macOS 26 Liquid Glass material is enabled on floating chrome.
 	LiquidGlass bool `json:"liquid_glass"`
+	// PredictiveBack controls whether Android predictive back gesture is enabled (defaults to true).
+	PredictiveBack *bool `json:"predictive_back,omitempty"`
 	// SidebarWidth stores the user's preferred expanded sidebar width in points.
 	SidebarWidth float32 `json:"sidebar_width,omitempty"`
 	// SidebarCollapsed stores whether the sidebar is collapsed to icon-only mode.
 	SidebarCollapsed bool `json:"sidebar_collapsed,omitempty"`
 }
 
-// DefaultGeneralConfig returns the default general configuration with Liquid Glass enabled.
+// DefaultGeneralConfig returns the default general configuration with Liquid Glass
+// and Android predictive back enabled.
 func DefaultGeneralConfig() GeneralConfig {
+	pb := true
 	return GeneralConfig{
-		LiquidGlass:  true,
-		SidebarWidth: DefaultSidebarWidth,
+		LiquidGlass:    true,
+		PredictiveBack: &pb,
+		SidebarWidth:   DefaultSidebarWidth,
 	}
+}
+
+// EffectivePredictiveBack reports whether Android predictive back is enabled (defaults to true).
+func (c GeneralConfig) EffectivePredictiveBack() bool {
+	if c.PredictiveBack == nil {
+		return true
+	}
+	return *c.PredictiveBack
 }
 
 // ClampSidebarWidth clamps an expanded sidebar width into [MinSidebarWidth, MaxSidebarWidth].

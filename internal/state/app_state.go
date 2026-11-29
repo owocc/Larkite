@@ -348,6 +348,19 @@ func (s *AppState) LiquidGlassEnabled() bool {
 	return runtime.GOOS == "darwin" && s.GeneralConfig.Get().LiquidGlass
 }
 
+// SetPredictiveBack updates the Android predictive back preference and persists it.
+func (s *AppState) SetPredictiveBack(enabled bool) {
+	cfg := s.GeneralConfig.Get()
+	v := enabled
+	cfg.PredictiveBack = &v
+	s.UpdateGeneralConfig(cfg)
+}
+
+// PredictiveBackEnabled reports whether Android predictive back is enabled (defaults to true).
+func (s *AppState) PredictiveBackEnabled() bool {
+	return s.GeneralConfig.Get().EffectivePredictiveBack()
+}
+
 // CurrentSidebarWidth returns the active sidebar width in points, accounting for icon-only collapsed mode.
 func (s *AppState) CurrentSidebarWidth() core.Points {
 	if s.SidebarCollapsed.Get() {
@@ -1338,7 +1351,7 @@ func (s *AppState) restoreChatsOrLoad() {
 		if len(cache.LastMessages) > 0 {
 			s.LastMessages.Set(cache.LastMessages)
 		}
-		if s.SelectedChat.Get() == nil {
+		if s.SelectedChat.Get() == nil && s.shouldAutoSelectFirstChat() {
 			first := cache.Chats[0]
 			s.SelectChat(&first)
 		}
@@ -1491,7 +1504,7 @@ func (s *AppState) LoadChats(reset bool) {
 			s.HasMoreChats.Set(data.HasMore)
 			s.IsLoadingChat.Set(false)
 
-			if s.SelectedChat.Get() == nil && len(combined) > 0 {
+			if s.SelectedChat.Get() == nil && len(combined) > 0 && s.shouldAutoSelectFirstChat() {
 				first := combined[0]
 				s.SelectChat(&first)
 			}
@@ -1587,6 +1600,20 @@ func (s *AppState) OpenP2PUserChat(u models.SearchedUser) {
 			openChat(resolvedID)
 		})
 	}()
+}
+
+// shouldAutoSelectFirstChat reports whether the first chat should be auto-selected
+// on initial load (desktop master-detail only; mobile stays on the All chat list).
+func (s *AppState) shouldAutoSelectFirstChat() bool {
+	if s.RootScope == nil {
+		return false
+	}
+	env := s.RootScope.Env()
+	if env.Idiom() == core.IdiomPhone {
+		return false
+	}
+	os := env.OS()
+	return os != core.OSAndroid && os != core.OSIOS
 }
 
 // SelectChat switches the active chat and loads its messages and members.

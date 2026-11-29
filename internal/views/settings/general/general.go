@@ -90,6 +90,38 @@ func Page(cx *core.Scope, app *state.AppState, onOpenPowerSaving func(), onOpenN
 		)
 	}
 
+	if cx.Env().OS() == core.OSAndroid {
+		children = append(children,
+			core.Text{
+				Content:   "Android 交互",
+				Style:     core.Style{FontSize: 12, FontWeight: core.FontWeightMedium, Margin: core.Edges{Top: 4}},
+				StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
+			},
+			core.View{
+				Style: core.Style{
+					CornerRadius: 16,
+					Overflow:     core.Hidden,
+				},
+				StyleFunc: func() core.Style {
+					return core.Style{
+						Background: app.Theme.Inset(),
+					}
+				},
+				Children: []core.Node{
+					components.SwitchRow(
+						app,
+						lucide.ArrowLeft,
+						"预见式返回 (Predictive Back)",
+						"开启后在二级页面支持 Android 系统侧滑预览返回上一页",
+						"switch-general-predictive-back",
+						app.PredictiveBackEnabled,
+						app.SetPredictiveBack,
+					),
+				},
+			},
+		)
+	}
+
 	return core.View{
 		TestID:   "settings-general-page",
 		Style:    core.Style{Padding: core.All(18), Gap: 12},

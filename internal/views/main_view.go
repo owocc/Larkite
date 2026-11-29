@@ -210,123 +210,123 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 			Children: []core.Node{
 				core.Show{
 					When: func() bool { return !meTabOpen.Get() },
-			Then: func(cx *core.Scope) core.Node {
-				return core.View{
-					Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
-					Children: []core.Node{
-						// Search header (hidden in icon-only collapsed mode)
-						core.Show{
-							When: func() bool { return !app.SidebarCollapsed.Get() },
-							Then: func(cx *core.Scope) core.Node {
-								return core.View{
-									Style: core.Style{
-										Padding: core.Edges{Top: 2, Left: 10, Right: 10, Bottom: 8},
-										Gap:     8,
-									},
-									Children: []core.Node{
-										searchInput{
-											Value:       app.SearchQuery.Get,
-											OnChange:    app.SearchQuery.Set,
-											Placeholder: "搜索群名称、描述或 Chat ID...",
-											TestID:      "sidebar-search-input",
-											Style:       core.Style{Width: core.Pct(100)},
-										},
-									},
-								}
-							},
-						},
-						// Chat List
-						core.Show{
-							When: func() bool { return app.IsLoadingChat.Get() && len(app.Chats.Get()) == 0 },
-							Then: func(cx *core.Scope) core.Node {
-								return core.View{
-									Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 10, Padding: core.Edges{Bottom: 68}},
-									Children: []core.Node{
-										ui.Spinner{Label: "正在加载会话..."},
-										core.Text{Content: "正在加载会话列表...", Style: core.Style{FontSize: 12, Color: colors.Muted()}},
-									},
-								}
-							},
-							Else: func(cx *core.Scope) core.Node {
-								return core.Show{
-									When: func() bool { return app.ChatError.Get() != "" && len(app.Chats.Get()) == 0 },
+					Then: func(cx *core.Scope) core.Node {
+						return core.View{
+							Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+							Children: []core.Node{
+								// Search header (hidden in icon-only collapsed mode)
+								core.Show{
+									When: func() bool { return !app.SidebarCollapsed.Get() },
 									Then: func(cx *core.Scope) core.Node {
 										return core.View{
-											Style: core.Style{Padding: core.All(16), Gap: 10, AlignItems: core.AlignCenter},
+											Style: core.Style{
+												Padding: core.Edges{Top: 2, Left: 10, Right: 10, Bottom: 8},
+												Gap:     8,
+											},
 											Children: []core.Node{
-												core.Text{ContentFunc: app.ChatError.Get, Style: core.Style{FontSize: 12, Color: colors.Danger(), TextAlign: core.TextAlignCenter}},
-												ui.Button{Text: "重试", Variant: ui.ButtonSecondary, Size: ui.SizeSmall, OnPress: func() { app.LoadChats(true) }},
+												searchInput{
+													Value:       app.SearchQuery.Get,
+													OnChange:    app.SearchQuery.Set,
+													Placeholder: "搜索群名称、描述或 Chat ID...",
+													TestID:      "sidebar-search-input",
+													Style:       core.Style{Width: core.Pct(100)},
+												},
+											},
+										}
+									},
+								},
+								// Chat List
+								core.Show{
+									When: func() bool { return app.IsLoadingChat.Get() && len(app.Chats.Get()) == 0 },
+									Then: func(cx *core.Scope) core.Node {
+										return core.View{
+											Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 10, Padding: core.Edges{Bottom: 68}},
+											Children: []core.Node{
+												ui.Spinner{Label: "正在加载会话..."},
+												core.Text{Content: "正在加载会话列表...", Style: core.Style{FontSize: 12, Color: colors.Muted()}},
 											},
 										}
 									},
 									Else: func(cx *core.Scope) core.Node {
-										return core.View{
-											Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
-											Children: []core.Node{
-												ui.ScrollView{
-													Ref:          &chatScrollRef,
-													Style:        core.Style{FlexGrow: 1, FlexShrink: 1},
-													ContentStyle: core.Style{Gap: 2, Padding: core.Edges{Top: 4, Left: 8, Right: 8, Bottom: 68}},
-													OnScroll: func(ev core.ScrollEvent) {
-														if !ev.Stale {
-															showChatScrollTop.Set(ev.Offset.Y > scrollButtonThreshold)
-														}
-													},
+										return core.Show{
+											When: func() bool { return app.ChatError.Get() != "" && len(app.Chats.Get()) == 0 },
+											Then: func(cx *core.Scope) core.Node {
+												return core.View{
+													Style: core.Style{Padding: core.All(16), Gap: 10, AlignItems: core.AlignCenter},
 													Children: []core.Node{
-														core.Show{
-															When: func() bool { return len(app.FilteredChats()) == 0 },
-															Then: func(cx *core.Scope) core.Node {
-																return core.View{
-																	Style: core.Style{Padding: core.All(24), AlignItems: core.AlignCenter},
-																	Children: []core.Node{
-																		core.Text{Content: "暂无匹配的会话", Style: core.Style{FontSize: 13, Color: colors.Muted()}},
-																	},
+														core.Text{ContentFunc: app.ChatError.Get, Style: core.Style{FontSize: 12, Color: colors.Danger(), TextAlign: core.TextAlignCenter}},
+														ui.Button{Text: "重试", Variant: ui.ButtonSecondary, Size: ui.SizeSmall, OnPress: func() { app.LoadChats(true) }},
+													},
+												}
+											},
+											Else: func(cx *core.Scope) core.Node {
+												return core.View{
+													Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+													Children: []core.Node{
+														ui.ScrollView{
+															Ref:          &chatScrollRef,
+															Style:        core.Style{FlexGrow: 1, FlexShrink: 1},
+															ContentStyle: core.Style{Gap: 2, Padding: core.Edges{Top: 4, Left: 8, Right: 8, Bottom: 68}},
+															OnScroll: func(ev core.ScrollEvent) {
+																if !ev.Stale {
+																	showChatScrollTop.Set(ev.Offset.Y > scrollButtonThreshold)
 																}
 															},
+															Children: []core.Node{
+																core.Show{
+																	When: func() bool { return len(app.FilteredChats()) == 0 },
+																	Then: func(cx *core.Scope) core.Node {
+																		return core.View{
+																			Style: core.Style{Padding: core.All(24), AlignItems: core.AlignCenter},
+																			Children: []core.Node{
+																				core.Text{Content: "暂无匹配的会话", Style: core.Style{FontSize: 13, Color: colors.Muted()}},
+																			},
+																		}
+																	},
+																},
+																core.Each(app.FilteredChats, func(c models.ChatItem) string { return c.ChatID },
+																	func(cx *core.Scope, item func() models.ChatItem, _ func() int) core.Node {
+																		return chatRow(cx, app, item, currentUserName, currentUserID)
+																	},
+																),
+																core.Show{
+																	When: app.HasMoreChats.Get,
+																	Then: func(cx *core.Scope) core.Node {
+																		return ui.Button{
+																			Text:    "加载更多会话",
+																			Variant: ui.ButtonGhost,
+																			Size:    ui.SizeSmall,
+																			Busy:    app.IsLoadingChat.Get,
+																			Style:   core.Style{Width: core.Pct(100), Margin: core.Edges{Top: 4}},
+																			OnPress: func() { app.LoadChats(false) },
+																		}
+																	},
+																},
+															},
 														},
-														core.Each(app.FilteredChats, func(c models.ChatItem) string { return c.ChatID },
-															func(cx *core.Scope, item func() models.ChatItem, _ func() int) core.Node {
-																return chatRow(cx, app, item, currentUserName, currentUserID)
+														floatingScrollButtonAt(
+															showChatScrollTop.Get,
+															app.InterfaceAnimationsEnabled,
+															lucide.ChevronUp,
+															"滚动到顶部",
+															"btn-chat-list-scroll-top",
+															72,
+															func() {
+																chatScrollRef.ScrollTo(core.Point{X: 0, Y: 0}, app.InterfaceAnimationsEnabled())
 															},
 														),
-														core.Show{
-															When: app.HasMoreChats.Get,
-															Then: func(cx *core.Scope) core.Node {
-																return ui.Button{
-																	Text:      "加载更多会话",
-																	Variant:   ui.ButtonGhost,
-																	Size:      ui.SizeSmall,
-																	Busy:      app.IsLoadingChat.Get,
-																	Style:     core.Style{Width: core.Pct(100), Margin: core.Edges{Top: 4}},
-																	OnPress:   func() { app.LoadChats(false) },
-																}
-															},
-														},
 													},
-												},
-												floatingScrollButtonAt(
-													showChatScrollTop.Get,
-													app.InterfaceAnimationsEnabled,
-													lucide.ChevronUp,
-													"滚动到顶部",
-													"btn-chat-list-scroll-top",
-													72,
-													func() {
-														chatScrollRef.ScrollTo(core.Point{X: 0, Y: 0}, app.InterfaceAnimationsEnabled())
-													},
-												),
+												}
 											},
 										}
 									},
-								}
+								},
 							},
-						},
+						}
 					},
-				}
-			},
-			Else: func(cx *core.Scope) core.Node {
-				return sidebarMeView(cx, app, settingsRouter)
-			},
+					Else: func(cx *core.Scope) core.Node {
+						return sidebarMeView(cx, app, settingsRouter)
+					},
 				},
 			},
 		},
@@ -806,7 +806,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 			return app.CurrentSidebarWidth() + insetMargin
 		}
 
-		return core.View{
+		detailNode := core.View{
 			Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Overflow: core.Hidden},
 			Children: []core.Node{
 				core.Show{
@@ -822,6 +822,9 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 								style := core.Style{
 									Background: app.Theme.Surface(),
 									Left:       core.Pt(leftOffset),
+								}
+								if isCompact() {
+									style.Padding = core.Edges{Top: cx.Env().SafeArea().Top}
 								}
 								if inset {
 									style.BorderColor = app.Theme.Border()
@@ -901,7 +904,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 																Mask:            &topBlurMask,
 															},
 															StyleFunc: func() core.Style {
-																h := ui.ShellHeaderHeight(cx) + 20
+																h := ui.ShellHeaderHeight(cx) + 20 + cx.Env().SafeArea().Top
 																if isCompact() && runtime.GOOS == "darwin" {
 																	h += ui.ShellHeaderHeight(cx) - 8
 																}
@@ -962,7 +965,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 														Gap:            10,
 													},
 													StyleFunc: func() core.Style {
-														top := core.Points(8)
+														top := core.Points(8) + cx.Env().SafeArea().Top
 														if isCompact() && runtime.GOOS == "darwin" {
 															top = ui.ShellHeaderHeight(cx)
 														}
@@ -1057,6 +1060,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 															style.Left = core.Pt(insetMargin)
 															style.Width = core.Length{}
 															style.ZIndex = 5
+															style.Padding = core.Edges{Top: cx.Env().SafeArea().Top}
 														}
 														return style
 													},
@@ -1088,34 +1092,92 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 						}
 					},
 				},
+			},
+		}
 
-				// Sidebar card (floating in inset mode, docked in plain mode; full-width in compact list mode, hidden in compact detail mode)
-				core.Show{
-					When: func() bool { return !compactShowingDetail() },
-					Then: func(cx *core.Scope) core.Node {
-						return core.View{
-							TestID: sidebarTestID,
-							Style:  sidebarStyle,
-							StyleFunc: func() core.Style {
-								borderCol := app.Theme.Border()
-								if !inset {
-									borderCol = app.Theme.Line()
+		sidebarNode := core.View{
+			TestID: sidebarTestID,
+			Style:  sidebarStyle,
+			StyleFunc: func() core.Style {
+				borderCol := app.Theme.Border()
+				if !inset {
+					borderCol = app.Theme.Line()
+				}
+				style := core.Style{
+					Width:       core.Pt(app.CurrentSidebarWidth()),
+					Background:  app.Theme.Surface(),
+					BorderColor: borderCol,
+				}
+				if isCompact() {
+					style.Width = core.Length{}
+					style.Right = core.Pt(insetMargin)
+					style.Padding = core.Edges{Top: cx.Env().SafeArea().Top}
+				}
+				return style
+			},
+			Children: sidebarChildren,
+		}
+
+		return core.Show{
+			When: isCompact,
+			Then: func(cx *core.Scope) core.Node {
+				canPopNested := func() bool {
+					return app.ShowInspector.Get() || (meTabOpen.Get() && meDetailOpen.Get() && settingsRouter.CanGoBack())
+				}
+				return core.Stack{
+					Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+					Children: []core.Node{
+						core.Screen{
+							TestID:       "main-sidebar-screen",
+							HeaderHidden: true,
+							StyleFunc:    func() core.Style { return core.Style{Background: app.Theme.Background()} },
+							Children:     []core.Node{sidebarNode},
+						},
+						core.Show{
+							When: compactShowingDetail,
+							Then: func(cx *core.Scope) core.Node {
+								return core.Screen{
+									TestID:          "main-detail-screen",
+									HeaderHidden:    true,
+									StyleFunc:       func() core.Style { return core.Style{Background: app.Theme.Background()} },
+									NoPopOnBackFunc: canPopNested,
+									NoPopOnSwipeFunc: func() bool {
+										return (cx.Env().OS() == core.OSAndroid && !app.PredictiveBackEnabled()) || canPopNested()
+									},
+									OnBackPress: func() {
+										if app.ShowInspector.Get() {
+											cx.Post(func() { app.ShowInspector.Set(false) })
+											return
+										}
+										if meTabOpen.Get() && meDetailOpen.Get() && settingsRouter.CanGoBack() {
+											cx.Post(settingsRouter.Pop)
+										}
+									},
+									OnDismiss: func() {
+										if meTabOpen.Get() && meDetailOpen.Get() {
+											meDetailOpen.Set(false)
+											return
+										}
+										app.SelectedChat.Set(nil)
+									},
+									Children: []core.Node{detailNode},
 								}
-								style := core.Style{
-									Width:       core.Pt(app.CurrentSidebarWidth()),
-									Background:  app.Theme.Surface(),
-									BorderColor: borderCol,
-								}
-								if isCompact() {
-									style.Width = core.Length{}
-									style.Right = core.Pt(insetMargin)
-								}
-								return style
 							},
-							Children: sidebarChildren,
-						}
+						},
 					},
-				},
+				}
+			},
+			Else: func(cx *core.Scope) core.Node {
+				return core.View{
+					Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Overflow: core.Hidden},
+					Children: []core.Node{
+						detailNode,
+						core.Show{
+							When: func() bool { return !compactShowingDetail() },
+							Then: func(cx *core.Scope) core.Node { return sidebarNode },
+						},
+					},
+				}
 			},
 		}
 	}
