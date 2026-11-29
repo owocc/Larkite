@@ -3,8 +3,12 @@ package views
 import (
 	"encoding/json"
 	"fmt"
+	"hash/fnv"
+	"math"
 	"runtime"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/larkite/larkite/assets"
 	"github.com/larkite/larkite/internal/models"
@@ -1374,6 +1378,93 @@ func avatarSource(url string) core.ImageSource {
 	return core.Src(url)
 }
 
+var sidebarAvatarPalette = []core.Color{
+	core.RGB(0x007AFF),
+	core.RGB(0x3370FF),
+	core.RGB(0x4B9E48),
+	core.RGB(0xE4586E),
+	core.RGB(0x7B5CE6),
+	core.RGB(0xEC589D),
+	core.RGB(0x339C7B),
+	core.RGB(0x34A2F0),
+	core.RGB(0xE68A1E),
+}
+
+func sidebarAvatarSolidColor(chatID, displayName string) core.Color {
+	key := chatID
+	if key == "" {
+		key = displayName
+	}
+	if key == "" {
+		return sidebarAvatarPalette[0]
+	}
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(key))
+	return sidebarAvatarPalette[h.Sum32()%uint32(len(sidebarAvatarPalette))]
+}
+
+func singleAvatarChar(name string) string {
+	trimmed := strings.TrimSpace(name)
+	if trimmed == "" {
+		return ""
+	}
+	r, _ := utf8.DecodeRuneInString(trimmed)
+	if r == utf8.RuneError {
+		return ""
+	}
+	if unicode.IsLetter(r) {
+		r = unicode.ToUpper(r)
+	}
+	return string(r)
+}
+
+func sidebarChatAvatar(
+	chatID string,
+	displayName string,
+	avatarURL func() core.ImageSource,
+	size core.Points,
+) core.Node {
+	bg := sidebarAvatarSolidColor(chatID, displayName)
+	initial := singleAvatarChar(displayName)
+	fontSize := core.Points(math.Round(float64(size) * 0.40))
+	if fontSize < 10 {
+		fontSize = 10
+	}
+	onSolid := core.RGB(0xFFFFFF)
+
+	return base.Avatar{
+		TestID:          "chat-avatar-" + chatID,
+		SrcFunc:         avatarURL,
+		Name:            displayName,
+		Label:           displayName,
+		ImageResizeMode: core.Cover,
+		ImageStyle:      core.Style{CornerRadius: size / 2},
+		Style: core.Style{
+			Width:          core.Pt(size),
+			Height:         core.Pt(size),
+			FlexShrink:     0,
+			AlignItems:     core.AlignCenter,
+			JustifyContent: core.JustifyCenter,
+			CornerRadius:   size / 2,
+			Overflow:       core.Hidden,
+			Background:     bg,
+		},
+		FallbackStyle: core.Style{
+			AlignItems:     core.AlignCenter,
+			JustifyContent: core.JustifyCenter,
+		},
+		Fallback: core.Text{
+			Content: initial,
+			Style: core.Style{
+				FontSize:   fontSize,
+				LineHeight: fontSize + 2,
+				FontWeight: core.FontWeightSemibold,
+				Color:      onSolid,
+			},
+		},
+	}
+}
+
 func chatRow(
 	cx *core.Scope,
 	app *state.AppState,
@@ -1448,12 +1539,12 @@ func chatRow(
 			}
 		},
 		Children: []core.Node{
-			ui.Avatar{
-				Name:  displayName,
-				Image: avatarSource(c.Avatar),
-				Size:  components.SizeConfigFor(cx.Env()).SidebarChatAvatarSize,
-				Style: core.Style{Overflow: core.Hidden},
-			},
+			sidebarChatAvatar(
+				c.ChatID,
+				displayName,
+				func() core.ImageSource { return avatarSource(item().Avatar) },
+				components.SizeConfigFor(cx.Env()).SidebarChatAvatarSize,
+			),
 			core.Show{
 				When: func() bool { return !app.SidebarCollapsed.Get() },
 				Then: func(cx *core.Scope) core.Node {
