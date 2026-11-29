@@ -268,6 +268,31 @@ func EditPage(cx *core.Scope, app *state.AppState, credID string, onBack func())
 	return core.View{
 		Style: core.Style{Padding: core.All(18), Gap: 12},
 		Children: []core.Node{
+			viewcomp.CredentialTransferBar(cx, viewcomp.CredentialTransferProps{
+				Payload: func() models.SetupSharePayload {
+					return models.SetupSharePayload{
+						Brand:       draftBrand.Get(),
+						Name:        draftName.Get(),
+						AppID:       draftAppID.Get(),
+						AppSecret:   draftSecret.Get(),
+						RedirectURI: draftRedirect.Get(),
+					}
+				},
+				OnImport: func(p models.SetupSharePayload) {
+					draftBrand.Set(p.Brand)
+					if p.Name != "" {
+						draftName.Set(p.Name)
+					}
+					draftAppID.Set(p.AppID)
+					draftSecret.Set(p.AppSecret)
+					if p.RedirectURI != "" {
+						draftRedirect.Set(p.RedirectURI)
+					}
+				},
+				OnNotify: func(title, message string, kind ui.ToastType) {
+					app.Notify(title, message, kind)
+				},
+			}),
 			core.View{
 				Style: core.Style{Gap: 6},
 				Children: []core.Node{

@@ -26,6 +26,13 @@ build:
   open: false
   targets: [macos_arm64, windows_x64, ios_simulator, android_arm64, web]
 
+android:
+  permissions: [CAMERA]
+
+apple:
+  info:
+    NSCameraUsageDescription: 用于扫描配置二维码导入应用凭证
+
 licenses:
   allow:
     - modernc.org/memory

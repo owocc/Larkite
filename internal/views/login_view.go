@@ -161,11 +161,43 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 		}
 	}
 
+	credentialTransferBar := func() core.Node {
+		return components.CredentialTransferBar(cx, components.CredentialTransferProps{
+			Payload: func() models.SetupSharePayload {
+				return models.SetupSharePayload{
+					Brand:       brand.Get(),
+					AppID:       appID.Get(),
+					AppSecret:   appSecret.Get(),
+					RedirectURI: redirectURI.Get(),
+				}
+			},
+			OnImport: func(p models.SetupSharePayload) {
+				selectedCredID.Set("__custom__")
+				brand.Set(p.Brand)
+				appID.Set(p.AppID)
+				appSecret.Set(p.AppSecret)
+				if p.RedirectURI != "" {
+					redirectURI.Set(p.RedirectURI)
+				}
+			},
+			OnNotify: func(title, message string, kind ui.ToastType) {
+				app.Notify(title, message, kind)
+			},
+		})
+	}
+
 	settingsRouter := settings.NewRouter(cx)
+	windowWidth := core.NewSignal(cx, core.Points(900))
+	isCompact := func() bool { return isCompactWidth(windowWidth.Get()) }
 
 	return core.View{
 		Style:     core.Style{FlexGrow: 1, FlexShrink: 1},
 		StyleFunc: func() core.Style { return core.Style{Background: app.Theme.Background()} },
+		OnLayout: func(b core.Bounds) {
+			if b.Size.Width > 0 && b.Size.Width != windowWidth.Get() {
+				windowWidth.Set(b.Size.Width)
+			}
+		},
 		Children: []core.Node{
 			core.Show{
 				When: func() bool { return !app.ShowSettings.Get() },
@@ -174,7 +206,6 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 						Style: core.Style{FlexGrow: 1, FlexShrink: 1},
 		ContentStyle: core.Style{
 			Padding:    core.Symmetric(32, 24),
-			PaddingEnv: core.EnvAll(core.EnvSafeArea),
 			AlignItems: core.AlignCenter,
 			Gap:        20,
 		},
@@ -237,6 +268,13 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 							{Value: loginModeOAuth, Label: "OAuth 授权"},
 							{Value: loginModeTenant, Label: "自建应用"},
 							{Value: loginModeDirect, Label: "Direct Token"},
+						},
+					},
+
+					core.Show{
+						When: func() bool { return mode.Get() != loginModeDirect },
+						Then: func(cx *core.Scope) core.Node {
+							return credentialTransferBar()
 						},
 					},
 
@@ -465,11 +503,15 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 						Children: []core.Node{
 							core.View{
 								Style: core.Style{
-									Width:   core.Pt(280),
 									Borders: core.Edges{Right: 1},
 								},
 								StyleFunc: func() core.Style {
+									w := core.Points(280)
+									if isCompact() {
+										w = 160
+									}
 									return core.Style{
+										Width:       core.Pt(w),
 										Background:  app.Theme.Surface(),
 										BorderColor: app.Theme.Line(),
 									}

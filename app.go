@@ -18,6 +18,21 @@ func Root(cx *core.Scope) core.Node {
 
 	return core.View{
 		Style: core.Style{FlexGrow: 1, FlexShrink: 1},
+		StyleFunc: func() core.Style {
+			bottomEnv := core.EnvSafeArea
+			if cx.Env().KeyboardHeight() > 0 {
+				bottomEnv = core.EnvKeyboard
+			}
+			return core.Style{
+				Background: app.Theme.Background(),
+				PaddingEnv: core.EnvEdges{
+					Top:    core.EnvSafeArea,
+					Left:   core.EnvSafeArea,
+					Right:  core.EnvSafeArea,
+					Bottom: bottomEnv,
+				},
+			}
+		},
 		Children: []core.Node{
 			core.Show{
 				When: func() bool {
