@@ -965,7 +965,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 																}
 																s := core.Style{Height: core.Pt(h)}
 																if !components.IsApplePlatform(cx.Env()) {
-																	s = s.Merge(components.EdgeFadeStyle(cx.Env(), app.Theme, true))
+																	s = s.Merge(components.ChatEdgeFadeStyle(app.Theme, true))
 																}
 																return s
 															},
@@ -989,7 +989,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 															}(),
 															StyleFunc: func() core.Style {
 																if !components.IsApplePlatform(cx.Env()) {
-																	return components.EdgeFadeStyle(cx.Env(), app.Theme, false)
+																	return components.ChatEdgeFadeStyle(app.Theme, false)
 																}
 																return core.Style{}
 															},

@@ -314,6 +314,12 @@ func TestChatEdgeFadeOnNonApplePlatforms(t *testing.T) {
 				if v.Style.Effects == nil || len(v.Style.Effects.Gradients) == 0 {
 					t.Fatalf("[%s] expected %s to use gradient fade", tc.name, id)
 				}
+				stops := v.Style.Effects.Gradients[0].Stops
+				lastColor := stops[len(stops)-1].Color
+				if lastColor != appState.Theme.Background() {
+					t.Fatalf("[%s] expected %s final gradient stop to be 100%% of Background (%#08x), got %#08x",
+						tc.name, id, uint32(appState.Theme.Background()), uint32(lastColor))
+				}
 				if len(v.Style.Effects.BackdropFilters) > 0 || v.Style.Effects.Mask != nil {
 					t.Fatalf("[%s] expected %s to disable progressive blur (no BackdropFilters or Mask), got Filters=%v Mask=%v",
 						tc.name, id, v.Style.Effects.BackdropFilters, v.Style.Effects.Mask)

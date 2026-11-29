@@ -315,6 +315,27 @@ func EdgeFadeStyle(env *core.Env, colors theme.Colors, top bool) core.Style {
 	}
 }
 
+// ChatEdgeFadeStyle returns a progressive linear-gradient overlay for the chat pane
+// on non-Apple platforms, fading into 100% of the current theme background color.
+func ChatEdgeFadeStyle(colors theme.Colors, top bool) core.Style {
+	angle := float32(180)
+	if top {
+		angle = 0
+	}
+	fadeCol := colors.Background()
+	return core.Style{
+		Gradients: []core.Gradient{
+			core.LinearGradient(angle,
+				ui.Alpha(fadeCol, 0),
+				ui.Alpha(fadeCol, 0.16),
+				ui.Alpha(fadeCol, 0.50),
+				ui.Alpha(fadeCol, 0.82),
+				fadeCol,
+			),
+		},
+	}
+}
+
 // BottomEdgeFade renders a Telegram-style progressive bottom gradient mask behind
 // floating bottom chrome so scrolled list items fade smoothly underneath.
 type BottomEdgeFade struct {
