@@ -80,3 +80,37 @@ func TestEmojiPanelSearchClickableInSidebarShell(t *testing.T) {
 		t.Fatalf("expected emoji-search-input-clear after typing\n%s", app.Dump())
 	}
 }
+
+func TestEmojiPanelSystemEmojiSearchAndPick(t *testing.T) {
+	picked := ""
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		return core.View{
+			Style: core.Style{Width: core.Pt(300), Height: core.Pt(500)},
+			Children: []core.Node{
+				telegramEmojiPanel(cx, func(g string) { picked = g }),
+			},
+		}
+	}, nsgotest.Size(400, 600))
+
+	app.Press("emoji-search-input")
+	app.Type("emoji-search-input", "火")
+	if !app.Exists("emoji-cell-search-r0-0") {
+		t.Fatalf("expected emoji-cell-search-r0-0 after Chinese search\n%s", app.Dump())
+	}
+	app.Press("emoji-cell-search-r0-0")
+	if picked != "🔥" {
+		t.Fatalf("picked = %q, want %q", picked, "🔥")
+	}
+
+	app.Press("emoji-search-input-clear")
+	picked = ""
+	app.Press("emoji-search-input")
+	app.Type("emoji-search-input", "grin")
+	if !app.Exists("emoji-cell-search-r0-0") {
+		t.Fatalf("expected emoji-cell-search-r0-0 after English search\n%s", app.Dump())
+	}
+	app.Press("emoji-cell-search-r0-0")
+	if picked == "" {
+		t.Fatalf("expected non-empty emoji pick after English search")
+	}
+}

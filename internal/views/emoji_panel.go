@@ -3,33 +3,48 @@ package views
 import (
 	"fmt"
 	"slices"
+	"strings"
 
-	"github.com/larkite/larkite/internal/assets/fluentemoji"
+	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/ui"
 )
 
+const emojiGridCols = 7
+
+var emojiLangs = []string{"zh-Hans", "en"}
+
 type emojiCategory struct {
-	ID    string
-	Label string
-	Icon  func() *core.SVG
-	Group string
+	ID       string
+	Label    string
+	Icon     func() *core.SVG
+	Category base.EmojiCategory
 }
 
 var emojiCategories = []emojiCategory{
-	{ID: "recent", Label: "最近使用", Icon: lucide.Clock, Group: ""},
-	{ID: "smileys", Label: "笑脸与情绪", Icon: lucide.Sticker, Group: "Smileys & Emotion"},
-	{ID: "people", Label: "手势与人物", Icon: lucide.Hand, Group: "People & Body"},
-	{ID: "animals", Label: "动物与自然", Icon: lucide.Cat, Group: "Animals & Nature"},
-	{ID: "food", Label: "食物与饮品", Icon: lucide.Coffee, Group: "Food & Drink"},
-	{ID: "activities", Label: "活动", Icon: lucide.Trophy, Group: "Activities"},
-	{ID: "objects", Label: "物品", Icon: lucide.Lightbulb, Group: "Objects"},
-	{ID: "symbols", Label: "符号与爱心", Icon: lucide.Heart, Group: "Symbols"},
+	{ID: "recent", Label: "最近使用", Icon: lucide.Clock, Category: base.EmojiRecent},
+	{ID: "smileys", Label: "笑脸与情绪", Icon: lucide.FaceSlightlySmiling, Category: base.EmojiSmileys},
+	{ID: "people", Label: "手势与人物", Icon: lucide.Hand, Category: base.EmojiPeople},
+	{ID: "animals", Label: "动物与自然", Icon: lucide.PawPrint, Category: base.EmojiAnimals},
+	{ID: "food", Label: "食物与饮品", Icon: lucide.Utensils, Category: base.EmojiFood},
+	{ID: "travel", Label: "旅行与地点", Icon: lucide.Plane, Category: base.EmojiTravel},
+	{ID: "activities", Label: "活动", Icon: lucide.Trophy, Category: base.EmojiActivities},
+	{ID: "objects", Label: "物品", Icon: lucide.Lightbulb, Category: base.EmojiObjects},
+	{ID: "symbols", Label: "符号与爱心", Icon: lucide.Heart, Category: base.EmojiSymbols},
+	{ID: "flags", Label: "旗帜", Icon: lucide.Flag, Category: base.EmojiFlags},
 }
 
-// telegramEmojiPanel renders the Telegram-style Fluent UI 3D emoji picker
-// inside SidebarShell's shared right-side panel.
+type emojiListRow struct {
+	id       string
+	key      string
+	isHeader bool
+	title    string
+	items    []base.Emoji
+}
+
+// telegramEmojiPanel renders the Telegram-style system emoji picker
+// inside SidebarShell's shared right-side panel, backed by NSGo's CLDR catalog.
 func telegramEmojiPanel(
 	cx *core.Scope,
 	onPick func(glyph string),
@@ -38,6 +53,7 @@ func telegramEmojiPanel(
 	searchQuery := core.NewSignal(cx, "")
 	activeCat := core.NewSignal(cx, "all")
 	recentGlyphs := core.NewSignalFunc(cx, []string{"👍", "❤️", "😂", "🎉", "🔥", "👏", "🙏", "🤔"}, slices.Equal)
+	listRef := new(core.Ref)
 
 	recordAndPick := func(glyph string) {
 		recentGlyphs.Update(func(prev []string) []string {
@@ -57,6 +73,39 @@ func telegramEmojiPanel(
 			onPick(glyph)
 		}
 	}
+
+	rowsMemo := core.NewMemoFunc(cx, func() []emojiListRow {
+		if q := strings.TrimSpace(searchQuery.Get()); q != "" {
+			matches := base.SearchEmojis(q, emojiLangs...)
+			if len(matches) == 0 {
+				return nil
+			}
+			return appendEmojiSectionRows(nil, "search", fmtEmojiTitle("搜索结果", len(matches)), matches, true)
+		}
+
+		cat := activeCat.Get()
+		if cat == "recent" {
+			rec := emojisFromGlyphs(recentGlyphs.Get())
+			return appendEmojiSectionRows(nil, "recent", "最近使用", rec, true)
+		}
+
+		var rows []emojiListRow
+		if cat == "all" {
+			rec := emojisFromGlyphs(recentGlyphs.Get())
+			rows = appendEmojiSectionRows(rows, "recent", "最近使用", rec, true)
+		}
+		for _, c := range emojiCategories {
+			if c.Category == base.EmojiRecent {
+				continue
+			}
+			if cat != "all" && cat != c.ID {
+				continue
+			}
+			groupItems := base.EmojisInCategory(c.Category, emojiLangs...)
+			rows = appendEmojiSectionRows(rows, c.ID, c.Label, groupItems, false)
+		}
+		return rows
+	}, func(a, b []emojiListRow) bool { return false })
 
 	return core.View{
 		TestID: "telegram-emoji-panel",
@@ -90,7 +139,7 @@ func telegramEmojiPanel(
 						},
 					},
 					core.Text{
-						Content: "Fluent UI 3D",
+						Content: "系统表情",
 						Style:   core.Style{FontSize: 11, Color: colors.Faint()},
 					},
 				},
@@ -103,70 +152,88 @@ func telegramEmojiPanel(
 					searchInput{
 						Value:       searchQuery.Get,
 						OnChange:    searchQuery.Set,
-						Placeholder: "搜索表情 (英文关键词或分类)...",
+						Placeholder: "搜索表情 (中英文关键词)...",
 						TestID:      "emoji-search-input",
 					},
 				},
 			},
 
-			// Scrollable Fluent UI Emoji Grid
-			ui.ScrollView{
-				Style:        core.Style{FlexGrow: 1, FlexShrink: 1},
-				ContentStyle: core.Style{Padding: core.Edges{Left: 10, Right: 10, Bottom: 12}, Gap: 12},
-				Children: []core.Node{
-					core.Dynamic(func(cx *core.Scope) core.Node {
-						q := searchQuery.Get()
-						if q != "" {
-							matches := fluentemoji.Search(q)
-							if len(matches) == 0 {
-								return core.View{
-									Style: core.Style{Padding: core.All(24), AlignItems: core.AlignCenter},
-									Children: []core.Node{
-										core.Text{Content: "未找到匹配的表情", Style: core.Style{FontSize: 12, Color: colors.Muted()}},
+			// Virtualized system Emoji Grid
+			core.List{
+				Ref:           listRef,
+				EstimatedSize: 40,
+				Count:         func() int { return len(rowsMemo.Get()) },
+				Key: func(i int) any {
+					if rows := rowsMemo.GetUntracked(); i >= 0 && i < len(rows) {
+						return rows[i].key
+					}
+					return i
+				},
+				Style: core.Style{
+					FlexGrow:   1,
+					FlexShrink: 1,
+					MinHeight:  core.Pt(0),
+					Padding:    core.Edges{Left: 10, Right: 10, Bottom: 12},
+				},
+				Empty: core.View{
+					Style: core.Style{Padding: core.All(24), AlignItems: core.AlignCenter},
+					Children: []core.Node{
+						core.Text{Content: "未找到匹配的表情", Style: core.Style{FontSize: 12, Color: colors.Muted()}},
+					},
+				},
+				Row: func(cx *core.Scope, r core.ListRow) core.Node {
+					rowMemo := core.NewMemoFunc(cx, func() emojiListRow {
+						rows := rowsMemo.Get()
+						if i := r.Index(); i >= 0 && i < len(rows) {
+							return rows[i]
+						}
+						return emojiListRow{}
+					}, func(a, b emojiListRow) bool { return false })
+					isHeader := core.NewMemo(cx, func() bool { return rowMemo.Get().isHeader })
+
+					return core.Dynamic(func(cx *core.Scope) core.Node {
+						if isHeader.Get() {
+							return core.View{
+								StyleFunc: func() core.Style {
+									top := core.Points(12)
+									if r.First() {
+										top = 4
+									}
+									return core.Style{Padding: core.Edges{Top: top, Bottom: 4}}
+								},
+								Children: []core.Node{
+									core.Text{
+										ContentFunc: func() string { return rowMemo.Get().title },
+										Style:       core.Style{FontSize: 11, FontWeight: core.FontWeightSemibold, Color: colors.Muted()},
 									},
-								}
+								},
 							}
-							return emojiGridSection(cx, fmtEmojiTitle("搜索结果", len(matches)), matches, recordAndPick)
 						}
 
-						cat := activeCat.Get()
-						if cat == "recent" {
-							return core.Dynamic(func(cx *core.Scope) core.Node {
-								rec := emojisFromGlyphs(recentGlyphs.Get())
-								return emojiGridSection(cx, "最近使用", rec, recordAndPick)
+						cells := make([]core.Node, emojiGridCols)
+						for col := range emojiGridCols {
+							c := col
+							cells[c] = core.Dynamic(func(cx *core.Scope) core.Node {
+								row := rowMemo.Get()
+								if row.isHeader || c >= len(row.items) {
+									return core.View{
+										NoFocus:                     true,
+										AccessibilityElementsHidden: func() bool { return true },
+										Style:                       core.Style{FlexGrow: 1, FlexShrink: 1, FlexBasis: core.Pt(0)},
+									}
+								}
+								return emojiGridCell(cx, row.items[c], fmt.Sprintf("emoji-cell-%s-%d", row.id, c), recordAndPick)
 							})
 						}
-
-						all := fluentemoji.All()
-						var sections []core.Node
-						if cat == "all" {
-							sections = append(sections, core.Dynamic(func(cx *core.Scope) core.Node {
-								rec := emojisFromGlyphs(recentGlyphs.Get())
-								if len(rec) == 0 {
-									return nil
-								}
-								return emojiGridSection(cx, "最近使用", rec, recordAndPick)
-							}))
+						return core.View{
+							Style: core.Style{
+								Direction: core.Row,
+								Gap:       2,
+								Margin:    core.Edges{Bottom: 2},
+							},
+							Children: cells,
 						}
-						for _, c := range emojiCategories {
-							if c.Group == "" {
-								continue
-							}
-							if cat != "all" && cat != c.ID {
-								continue
-							}
-							var groupItems []fluentemoji.Emoji
-							for _, em := range all {
-								if em.Group == c.Group {
-									groupItems = append(groupItems, em)
-								}
-							}
-							if len(groupItems) > 0 {
-								sections = append(sections, emojiGridSection(cx, c.Label, groupItems, recordAndPick))
-							}
-						}
-						return core.View{Style: core.Style{Gap: 14}, Children: sections}
-					}),
+					})
 				},
 			},
 
@@ -176,29 +243,70 @@ func telegramEmojiPanel(
 					Direction:      core.Row,
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifySpaceAround,
-					Padding:        core.Symmetric(6, 6),
+					Padding:        core.Symmetric(6, 4),
 					Borders:        core.Edges{Top: 1},
 					BorderColor:    colors.Line(),
 					Background:     colors.Inset(),
 				},
-				Children: categoryBarButtons(cx, activeCat, searchQuery),
+				Children: categoryBarButtons(cx, activeCat, searchQuery, listRef),
 			},
 		},
 	}
 }
 
-func categoryBarButtons(cx *core.Scope, activeCat, searchQuery *core.Signal[string]) []core.Node {
-	colors := ui.ColorsOf(cx)
+func appendEmojiSectionRows(
+	rows []emojiListRow,
+	prefix, title string,
+	items []base.Emoji,
+	includeContentInKey bool,
+) []emojiListRow {
+	if len(items) == 0 {
+		return rows
+	}
+	rows = append(rows, emojiListRow{
+		id:       prefix + "-hdr",
+		key:      prefix + "-hdr:" + title,
+		isHeader: true,
+		title:    title,
+	})
+	for start, r := 0, 0; start < len(items); start, r = start+emojiGridCols, r+1 {
+		end := min(start+emojiGridCols, len(items))
+		chunk := items[start:end]
+		id := fmt.Sprintf("%s-r%d", prefix, r)
+		key := id
+		if includeContentInKey {
+			var b strings.Builder
+			b.WriteString(id)
+			b.WriteByte(':')
+			for idx, em := range chunk {
+				if idx > 0 {
+					b.WriteByte('|')
+				}
+				b.WriteString(em.Emoji)
+			}
+			key = b.String()
+		}
+		rows = append(rows, emojiListRow{
+			id:    id,
+			key:   key,
+			items: chunk,
+		})
+	}
+	return rows
+}
+
+func categoryBarButtons(cx *core.Scope, activeCat, searchQuery *core.Signal[string], listRef *core.Ref) []core.Node {
 	nodes := make([]core.Node, 0, len(emojiCategories)+1)
 	allBtn := ui.IconButton{
 		Icon:     lucide.LayoutGrid,
 		Label:    "全部表情",
 		Variant:  ui.IconButtonGhost,
 		Selected: func() bool { return activeCat.Get() == "all" && searchQuery.Get() == "" },
-		Size:     28,
+		Size:     24,
 		OnPress: func() {
 			searchQuery.Set("")
 			activeCat.Set("all")
+			listRef.ScrollToIndexAt(0, 0, 0, false)
 		},
 	}
 	nodes = append(nodes, allBtn)
@@ -210,63 +318,35 @@ func categoryBarButtons(cx *core.Scope, activeCat, searchQuery *core.Signal[stri
 			Label:    cat.Label,
 			Variant:  ui.IconButtonGhost,
 			Selected: func() bool { return activeCat.Get() == cat.ID && searchQuery.Get() == "" },
-			Size:     28,
+			Size:     24,
 			OnPress: func() {
 				searchQuery.Set("")
 				activeCat.Set(cat.ID)
+				listRef.ScrollToIndexAt(0, 0, 0, false)
 			},
 		})
 	}
-	_ = colors
 	return nodes
-}
-
-func emojiGridSection(
-	cx *core.Scope,
-	title string,
-	items []fluentemoji.Emoji,
-	onPick func(glyph string),
-) core.Node {
-	colors := ui.ColorsOf(cx)
-	cells := make([]core.Node, 0, len(items))
-	for _, em := range items {
-		item := em
-		pngData := fluentemoji.PNG(item.Glyph)
-		if len(pngData) == 0 {
-			continue
-		}
-		cells = append(cells, emojiGridCell(cx, item, pngData, onPick))
-	}
-	return core.View{
-		Style: core.Style{Gap: 6},
-		Children: []core.Node{
-			core.Text{
-				Content: title,
-				Style:   core.Style{FontSize: 11, FontWeight: core.FontWeightSemibold, Color: colors.Muted()},
-			},
-			core.View{
-				Style:    core.Style{Direction: core.Row, Wrap: core.Wrap, Gap: 2},
-				Children: cells,
-			},
-		},
-	}
 }
 
 func emojiGridCell(
 	cx *core.Scope,
-	em fluentemoji.Emoji,
-	pngData []byte,
+	em base.Emoji,
+	testID string,
 	onPick func(glyph string),
 ) core.Node {
 	colors := ui.ColorsOf(cx)
 	return core.View{
-		Role:  core.RoleButton,
-		Label: em.Name,
+		Role:   core.RoleButton,
+		Label:  em.Name,
+		TestID: testID,
 		OnPress: func(core.PressEvent) {
-			onPick(em.Glyph)
+			onPick(em.Emoji)
 		},
 		Style: core.Style{
-			Width:          core.Pt(38),
+			FlexGrow:       1,
+			FlexShrink:     1,
+			FlexBasis:      core.Pt(0),
 			Height:         core.Pt(38),
 			CornerRadius:   8,
 			AlignItems:     core.AlignCenter,
@@ -280,22 +360,21 @@ func emojiGridCell(
 			}
 		},
 		Children: []core.Node{
-			core.Image{
-				Source:     core.ImageSource{Data: pngData},
-				ResizeMode: core.Contain,
-				Style:      core.Style{Width: core.Pt(28), Height: core.Pt(28)},
+			core.Text{
+				Content: em.Emoji,
+				Style:   core.Style{FontSize: 22, LineHeight: 26, TextAlign: core.TextAlignCenter},
 			},
 		},
 	}
 }
 
-func emojisFromGlyphs(glyphs []string) []fluentemoji.Emoji {
-	all := fluentemoji.All()
-	var out []fluentemoji.Emoji
+func emojisFromGlyphs(glyphs []string) []base.Emoji {
+	var out []base.Emoji
 	for _, g := range glyphs {
-		idx := slices.IndexFunc(all, func(e fluentemoji.Emoji) bool { return e.Glyph == g })
-		if idx >= 0 {
-			out = append(out, all[idx])
+		if em, ok := base.EmojiByString(g, emojiLangs...); ok {
+			out = append(out, em)
+		} else if g != "" {
+			out = append(out, base.Emoji{Emoji: g, Name: g})
 		}
 	}
 	return out

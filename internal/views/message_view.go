@@ -5,7 +5,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/larkite/larkite/internal/assets/fluentemoji"
 	"github.com/larkite/larkite/internal/models"
 	"github.com/larkite/larkite/internal/services"
 	"github.com/larkite/larkite/internal/state"
@@ -98,16 +97,15 @@ func messageBubbleContent(
 			firstURL := services.ExtractFirstURL(txt)
 
 			var textNode core.Node
-			if firstURL != "" || textContainsFluentEmoji(txt) {
+			if firstURL != "" {
 				var blocks []textview.Block
 				for _, line := range strings.Split(txt, "\n") {
-					blocks = append(blocks, textview.Paragraph{Content: textWithLinksAndFluentEmojis(line)})
+					blocks = append(blocks, textview.Paragraph{Content: textWithLinks(line)})
 				}
 				textNode = textview.TextView{
 					Document:   textview.Document{Blocks: blocks},
 					Selectable: true,
 					OpenLinks:  true,
-					CustomSpan: fluentEmojiCustomSpan,
 					StyleOf:    bubbleTextViewStyleOf(cx, onAccent),
 				}
 			} else {
@@ -308,7 +306,6 @@ func renderPostRows(
 			Document:   doc,
 			Selectable: true,
 			OpenLinks:  true,
-			CustomSpan: fluentEmojiCustomSpan,
 			StyleOf:    bubbleTextViewStyleOf(cx, onAccent),
 		})
 		pendingBlocks = nil
@@ -322,7 +319,6 @@ func renderPostRows(
 				Document:   mdDoc,
 				Selectable: true,
 				OpenLinks:  true,
-				CustomSpan: fluentEmojiCustomSpan,
 				StyleOf:    bubbleTextViewStyleOf(cx, onAccent),
 			})
 			continue
@@ -373,7 +369,7 @@ func renderPostRows(
 						inlines = append(inlines, postElemToInlines(part)...)
 					} else if i > 0 && i < len(lines)-1 {
 						// Preserve explicit blank lines (e.g. "\n\n") as spacing
-						pendingBlocks = append(pendingBlocks, textview.Paragraph{Content: textWithFluentEmojis(" ")})
+						pendingBlocks = append(pendingBlocks, textview.Paragraph{Content: []textview.Inline{textview.Text{Text: " "}}})
 					}
 				}
 			default:
@@ -389,16 +385,10 @@ func renderPostRows(
 func postElemToInlines(elem models.PostElement) []textview.Inline {
 	switch elem.Tag {
 	case "text":
-		segs := textWithFluentEmojis(elem.Text)
-		out := make([]textview.Inline, 0, len(segs))
-		for _, inl := range segs {
-			if _, isCustom := inl.(textview.Custom); isCustom {
-				out = append(out, inl)
-			} else {
-				out = append(out, wrapPostStyles(inl, elem.Styles))
-			}
+		if elem.Text == "" {
+			return nil
 		}
-		return out
+		return []textview.Inline{wrapPostStyles(textview.Text{Text: elem.Text}, elem.Styles)}
 	case "a":
 		txt := elem.Text
 		if txt == "" {
@@ -423,38 +413,19 @@ func postElemToInlines(elem models.PostElement) []textview.Inline {
 		return nil
 	default:
 		if elem.Text != "" {
-			return textWithFluentEmojis(elem.Text)
+			return []textview.Inline{textview.Text{Text: elem.Text}}
 		}
 		return nil
 	}
 }
 
-func textContainsFluentEmoji(text string) bool {
-	for _, seg := range fluentemoji.SplitTextWithEmojis(text) {
-		if seg.IsEmoji {
-			return true
-		}
-	}
-	return false
-}
-
-func textWithFluentEmojis(text string) []textview.Inline {
-	segs := fluentemoji.SplitTextWithEmojis(text)
-	out := make([]textview.Inline, 0, len(segs))
-	for _, seg := range segs {
-		if seg.IsEmoji {
-			out = append(out, textview.Custom{Name: "emoji", Text: seg.Glyph})
-		} else if seg.Text != "" {
-			out = append(out, textview.Text{Text: seg.Text})
-		}
-	}
-	return out
-}
-
-func textWithLinksAndFluentEmojis(text string) []textview.Inline {
+func textWithLinks(text string) []textview.Inline {
 	urls := services.ExtractURLs(text)
 	if len(urls) == 0 {
-		return textWithFluentEmojis(text)
+		if text == "" {
+			return nil
+		}
+		return []textview.Inline{textview.Text{Text: text}}
 	}
 	var out []textview.Inline
 	rest := text
@@ -464,7 +435,7 @@ func textWithLinksAndFluentEmojis(text string) []textview.Inline {
 			continue
 		}
 		if idx > 0 {
-			out = append(out, textWithFluentEmojis(rest[:idx])...)
+			out = append(out, textview.Text{Text: rest[:idx]})
 		}
 		out = append(out, textview.Link{
 			URL:     u,
@@ -473,7 +444,7 @@ func textWithLinksAndFluentEmojis(text string) []textview.Inline {
 		rest = rest[idx+len(u):]
 	}
 	if rest != "" {
-		out = append(out, textWithFluentEmojis(rest)...)
+		out = append(out, textview.Text{Text: rest})
 	}
 	return out
 }
@@ -590,22 +561,6 @@ func linkPreviewCard(
 			Children: rowChildren,
 		}
 	})
-}
-
-func fluentEmojiCustomSpan(n textview.Custom) core.Span {
-	if n.Name == "emoji" {
-		if data := fluentemoji.PNG(n.Text); len(data) > 0 {
-			return core.Span{
-				Content: n.Text,
-				Attachment: core.Image{
-					Source:     core.ImageSource{Data: data},
-					ResizeMode: core.Contain,
-					Style:      core.Style{Width: core.Pt(18), Height: core.Pt(18), VerticalAlign: core.VerticalAlignMiddle},
-				},
-			}
-		}
-	}
-	return core.Span{Content: n.Text}
 }
 
 func wrapPostStyles(node textview.Inline, styles []string) textview.Inline {
