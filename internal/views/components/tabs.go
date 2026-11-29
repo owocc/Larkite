@@ -283,9 +283,10 @@ func (t SegmentedTabs[T]) renderFloating(cx *core.Scope) core.Node {
 		},
 	}
 
+	cfg := SizeConfigFor(env)
 	height := t.Size.Height()
 	if height <= 0 {
-		height = 36
+		height = cfg.SegmentedTabHeight
 	}
 	baseTabStyle := core.Style{
 		Direction:      core.Row,

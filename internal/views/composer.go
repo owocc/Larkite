@@ -682,6 +682,7 @@ func telegramComposer(
 		return ui.Tooltip{Text: label, Trigger: btn}
 	}
 
+	sizes := components.SizeConfigFor(cx.Env())
 	attachPill := components.FloatingPill{
 		Theme:       app.Theme,
 		Glass:       app.LiquidGlassEnabled,
@@ -691,8 +692,8 @@ func telegramComposer(
 			{Offset: core.Point{Y: 6}, Blur: 20, Color: app.Theme.ShadowMedium()},
 		},
 		Style: core.Style{
-			Width:          core.Pt(40),
-			Height:         core.Pt(40),
+			Width:          core.Pt(sizes.FloatingButtonSize),
+			Height:         core.Pt(sizes.FloatingButtonSize),
 			FlexShrink:     0,
 			AlignItems:     core.AlignCenter,
 			JustifyContent: core.JustifyCenter,
@@ -705,7 +706,7 @@ func telegramComposer(
 				Align:        core.AlignStart,
 				Label:        "添加附件",
 				TestID:       "btn-attach-menu",
-				Trigger:      components.CircleIconButton(assets.Paperclip, "", "", 40, 20, nil),
+				Trigger:      components.CircleIconButton(assets.Paperclip, "", "", sizes.FloatingButtonSize, sizes.FloatingButtonIconSize, nil),
 				Children: []core.Node{
 					core.View{
 						Style: core.Style{Gap: 2, Width: core.Pt(168)},
@@ -1175,8 +1176,8 @@ func telegramComposer(
 						Theme:    app.Theme,
 						Glass:    app.LiquidGlassEnabled,
 						Icon:     lucide.X,
-						IconSize: 18,
-						Size:     40,
+						IconSize: sizes.ToolbarButtonIconSize,
+						Size:     sizes.FloatingButtonSize,
 						Label:    "关闭",
 						TestID:   "btn-modal-close",
 						OnPress:  func() { closeExpandedModal(true) },
@@ -1187,7 +1188,7 @@ func telegramComposer(
 						CornerRadius: 999,
 						TestID:       "expanded-composer-toolbar",
 						Style: core.Style{
-							Height:         core.Pt(40),
+							Height:         core.Pt(sizes.HeaderPillHeight),
 							Direction:      core.Row,
 							AlignItems:     core.AlignCenter,
 							Padding:        core.Symmetric(0, 6),
@@ -1197,7 +1198,7 @@ func telegramComposer(
 						Children: []core.Node{
 							ui.Tooltip{
 								Text: "添加图片",
-								Trigger: components.CircleIconButton(lucide.Plus, "添加图片", "btn-modal-add-image", 32, 18, pickImages),
+								Trigger: components.CircleIconButton(lucide.Plus, "添加图片", "btn-modal-add-image", sizes.ToolbarButtonSize, sizes.ToolbarButtonIconSize, pickImages),
 							},
 							modalToolBtn(lucide.Bold, "加粗", "btn-modal-bold", "bold", "toggleBold"),
 							modalToolBtn(lucide.Italic, "斜体", "btn-modal-italic", "italic", "toggleItalic"),
@@ -1207,11 +1208,11 @@ func telegramComposer(
 							modalToolBtn(lucide.SquareCode, "代码块", "btn-modal-code", "codeBlock", "toggleCodeBlock"),
 							ui.Tooltip{
 								Text: "添加文件",
-								Trigger: components.CircleIconButton(assets.Paperclip, "添加文件", "btn-modal-attach", 32, 18, pickFiles),
+								Trigger: components.CircleIconButton(assets.Paperclip, "添加文件", "btn-modal-attach", sizes.ToolbarButtonSize, sizes.ToolbarButtonIconSize, pickFiles),
 							},
 							ui.Tooltip{
 								Text: "打开表情面板",
-								Trigger: components.CircleIconButton(assets.EmojiCircleOutline, "打开表情面板", "btn-modal-emoji", 32, 18, func() {
+								Trigger: components.CircleIconButton(assets.EmojiCircleOutline, "打开表情面板", "btn-modal-emoji", sizes.ToolbarButtonSize, sizes.ToolbarButtonIconSize, func() {
 									closeExpandedModal(true)
 									app.RightPanelMode.Set("emoji")
 									app.ShowInspector.Set(true)
@@ -1228,8 +1229,8 @@ func telegramComposer(
 							return app.IsSendingMessage.Get() || (strings.TrimSpace(modalSession.Text()) == "" && len(attachments.Get()) == 0)
 						},
 						Style: core.Style{
-							Width:          core.Pt(40),
-							Height:         core.Pt(40),
+							Width:          core.Pt(sizes.FloatingButtonSize),
+							Height:         core.Pt(sizes.FloatingButtonSize),
 							CornerRadius:   999,
 							AlignItems:     core.AlignCenter,
 							JustifyContent: core.JustifyCenter,

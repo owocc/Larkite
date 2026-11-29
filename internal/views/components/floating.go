@@ -184,11 +184,12 @@ func CircleIconButton(
 	size, iconSize core.Points,
 	onPress func(),
 ) ui.Button {
+	cfg := CurrentSizeConfig()
 	if size <= 0 {
-		size = 40
+		size = cfg.FloatingButtonSize
 	}
 	if iconSize <= 0 {
-		iconSize = 20
+		iconSize = cfg.FloatingButtonIconSize
 	}
 	return ui.Button{
 		Icon:     icon,
@@ -224,11 +225,16 @@ type FloatingIconButton struct {
 
 // Render implements core.Node.
 func (b FloatingIconButton) Render(cx *core.Scope) core.Node {
+	cfg := SizeConfigFor(cx.Env())
 	size := b.Size
 	if size <= 0 {
-		size = 40
+		size = cfg.FloatingButtonSize
 	}
-	btn := CircleIconButton(b.Icon, b.Label, b.TestID, size, b.IconSize, b.OnPress)
+	iconSize := b.IconSize
+	if iconSize <= 0 {
+		iconSize = cfg.FloatingButtonIconSize
+	}
+	btn := CircleIconButton(b.Icon, b.Label, b.TestID, size, iconSize, b.OnPress)
 	if b.Glass == nil {
 		return btn
 	}
@@ -321,9 +327,10 @@ type BottomEdgeFade struct {
 // Render implements core.Node.
 func (f BottomEdgeFade) Render(cx *core.Scope) core.Node {
 	env := cx.Env()
+	cfg := SizeConfigFor(env)
 	height := f.Height
 	if height <= 0 {
-		height = 84
+		height = cfg.EdgeFadeHeight
 	}
 	return core.View{
 		TestID:        f.TestID,

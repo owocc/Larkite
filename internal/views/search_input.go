@@ -2,6 +2,7 @@ package views
 
 import (
 	"github.com/larkite/larkite/internal/theme"
+	"github.com/larkite/larkite/internal/views/components"
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
@@ -22,6 +23,7 @@ type searchInput struct {
 // Render implements core.Node.
 func (s searchInput) Render(cx *core.Scope) core.Node {
 	colors := theme.Of(cx)
+	sizes := components.SizeConfigFor(cx.Env())
 	inputRef := &core.Ref{}
 	clearTestID := ""
 	if s.TestID != "" {
@@ -37,8 +39,8 @@ func (s searchInput) Render(cx *core.Scope) core.Node {
 				Label:  "清除搜索",
 				TestID: clearTestID,
 				Style: core.Style{
-					Width:          core.Pt(20),
-					Height:         core.Pt(20),
+					Width:          core.Pt(sizes.SearchClearButtonSize),
+					Height:         core.Pt(sizes.SearchClearButtonSize),
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifyCenter,
 					CornerRadius:   9999,
@@ -56,7 +58,7 @@ func (s searchInput) Render(cx *core.Scope) core.Node {
 					}
 				},
 				Children: []core.Node{
-					ui.Icon(lucide.X, 14, colors.Muted),
+					ui.Icon(lucide.X, sizes.SearchClearIconSize, colors.Muted),
 				},
 			}
 		},
@@ -67,7 +69,7 @@ func (s searchInput) Render(cx *core.Scope) core.Node {
 			Direction:    core.Row,
 			AlignItems:   core.AlignCenter,
 			Gap:          6,
-			Height:       core.Pt(32),
+			Height:       core.Pt(sizes.SearchInputHeight),
 			Padding:      core.Edges{Left: 14, Right: 8},
 			CornerRadius: 9999,
 			Cursor:       core.CursorText,

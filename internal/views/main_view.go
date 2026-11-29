@@ -428,7 +428,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 			Placement:    core.PlaceBottom,
 			Align:        core.AlignEnd,
 			Label:        "更多操作",
-			Trigger:      components.CircleIconButton(assets.MoreHFilled, "更多操作", "", 40, 20, nil),
+			Trigger:      components.CircleIconButton(assets.MoreHFilled, "更多操作", "", 0, 0, nil),
 			Children: []core.Node{
 				core.View{
 					Style: core.Style{Gap: 2, Width: core.Pt(156)},
@@ -609,10 +609,8 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 		sidebarChildren = append(sidebarChildren, sidebarNodes...)
 
 		isAndroid := cx.Env().OS() == core.OSAndroid
-		sidebarTabHeight := core.Points(40)
-		if isAndroid {
-			sidebarTabHeight = 46
-		}
+		sizes := components.SizeConfigFor(cx.Env())
+		sidebarTabHeight := sizes.SidebarTabHeight
 		sidebarTabLabel := func(tab sidebarTab, label string) core.Node {
 			return core.Text{
 				Content:  label,
@@ -633,11 +631,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 			}
 		}
 		sidebarTabIcon := func(tab sidebarTab, label string, svg func() *core.SVG) core.Node {
-			iconSize := core.Points(24)
-			if isAndroid {
-				iconSize = 20
-			}
-			icon := ui.Icon(svg, iconSize, func() core.Color {
+			icon := ui.Icon(svg, sizes.SidebarTabIconSize, func() core.Color {
 				if activeSidebarTab() == tab {
 					return app.Theme.Accent()
 				}
@@ -733,14 +727,10 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 									Label:  "我的",
 									TestID: "sidebar-tab-me",
 									Content: core.Dynamic(func(cx *core.Scope) core.Node {
-										avatarSize := core.Points(30)
-										if isAndroid {
-											avatarSize = 22
-										}
 										avatar := ui.Avatar{
 											Name:  currentUserName(),
 											Image: avatarSource(currentUserAvatar()),
-											Size:  avatarSize,
+											Size:  sizes.SidebarTabAvatarSize,
 										}
 										if !isAndroid {
 											return avatar
@@ -1068,8 +1058,8 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 																			Theme:    app.Theme,
 																			Glass:    app.LiquidGlassEnabled,
 																			Icon:     assets.ChevronLeft,
-																			IconSize: 18,
-																			Size:     40,
+																			IconSize: sizes.ToolbarButtonIconSize,
+																			Size:     sizes.FloatingButtonSize,
 																			Label:    "返回会话列表",
 																			TestID:   "btn-compact-back",
 																			OnPress: func() {
@@ -1090,7 +1080,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 																		Padding:    core.Edges{Top: 4, Bottom: 4, Left: 4, Right: 14},
 																		FlexShrink: 1,
 																		MinWidth:   core.Pt(0),
-																		MinHeight:  core.Pt(40),
+																		MinHeight:  core.Pt(sizes.HeaderPillHeight),
 																		Gap:        8,
 																	},
 																	Children: headerNodes,
@@ -1105,7 +1095,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 															Style: core.Style{
 																Direction:  core.Row,
 																AlignItems: core.AlignCenter,
-																Height:     core.Pt(40),
+																Height:     core.Pt(sizes.HeaderPillHeight),
 																FlexShrink: 0,
 															},
 															Children: actionsNodes,
