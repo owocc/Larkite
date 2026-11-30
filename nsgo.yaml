@@ -1,0 +1,35 @@
+name: Larkite
+id: dev.nsgo.larkite
+version: 0.1.0
+
+# macOS and iOS use assets/AppIcon.icon, or assets/AppIcon.icns on macOS; the
+# other targets, and Apple ones without those, use assets/Icon.png. An Apple
+# TV's icon is a wide layered card and an Apple Watch's is drawn in circles,
+# so each takes files of its own; name them here:
+icon:
+  apple: assets/AppIcon.icns
+  png: assets/Icon.png
+
+dev:
+  # native: this machine's backend; web: the browser; ios: a connected iPhone; ios_simulator; android: a connected device or emulator.
+  target: native
+  # true, the default, rebuilds and restarts on save; false runs once and exits with the app.
+  hot_reload: true
+
+build:
+  output: dist
+  # true opens the output directory after building.
+  open: false
+  targets: [macos_arm64, windows_x64, ios_simulator, android_arm64]
+
+android:
+  permissions: [CAMERA, POST_NOTIFICATIONS]
+
+apple:
+  info:
+    NSCameraUsageDescription: 用于扫描配置二维码导入应用凭证
+
+licenses:
+  allow:
+    - modernc.org/memory
+    - modernc.org/sqlite

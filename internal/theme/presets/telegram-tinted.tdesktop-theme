@@ -1,0 +1,35 @@
+// Telegram Desktop Official Tinted Theme
+windowBg: #17212b;
+windowFg: #f5f5f5;
+windowBgOver: #1e2c3a;
+windowBgRipple: #263646;
+windowFgOver: #ffffff;
+windowSubTextFg: #7f8b99;
+windowSubTextFgOver: #93a1b0;
+windowBoldFg: #ffffff;
+windowBgActive: #2aabee;
+windowFgActive: #ffffff;
+windowActiveTextFg: #6ab2f2;
+windowShadowFg: #00000048;
+
+activeButtonBg: #2f6ea5;
+activeButtonBgOver: #3578b3;
+activeButtonBgRipple: #275c8a;
+activeButtonFg: #ffffff;
+
+dialogsBg: #0e1621;
+dialogsBgOver: #1e2c3a;
+dialogsBgActive: #2b5278;
+
+menuBg: #17212b;
+menuBgOver: #232e3c;
+menuSeparatorFg: #242f3d;
+
+scrollBarBg: #ffffff24;
+scrollBarBgOver: #ffffff3d;
+
+msgInBg: #182533;
+msgOutBg: #2b5278;
+msgInServiceFg: #6ab2f2;
+msgOutServiceFg: #82c1f7;
+attentionButtonFg: #ec6969;

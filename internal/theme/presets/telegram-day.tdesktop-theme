@@ -1,0 +1,35 @@
+// Telegram Desktop Official Day (Classic) Theme
+windowBg: #ffffff;
+windowFg: #000000;
+windowBgOver: #f1f1f1;
+windowBgRipple: #e5e5e5;
+windowFgOver: #000000;
+windowSubTextFg: #999999;
+windowSubTextFgOver: #999999;
+windowBoldFg: #222222;
+windowBgActive: #40a7e3;
+windowFgActive: #ffffff;
+windowActiveTextFg: #168acd;
+windowShadowFg: #00000020;
+
+activeButtonBg: #40a7e3;
+activeButtonBgOver: #399ad3;
+activeButtonBgRipple: #2b88bf;
+activeButtonFg: #ffffff;
+
+dialogsBg: #ffffff;
+dialogsBgOver: #f1f1f1;
+dialogsBgActive: #419fd9;
+
+menuBg: #ffffff;
+menuBgOver: #f1f1f1;
+menuSeparatorFg: #e6e6e6;
+
+scrollBarBg: #00000038;
+scrollBarBgOver: #0000005c;
+
+msgInBg: #ffffff;
+msgOutBg: #effdde;
+msgInServiceFg: #168acd;
+msgOutServiceFg: #3a8e26;
+attentionButtonFg: #d14e4e;
