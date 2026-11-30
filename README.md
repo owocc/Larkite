@@ -1,86 +1,110 @@
 ![Larkite](./images/banner.png)
 
-# Larkite 🐦 `v1.0.0-alpha.2`
+# Larkite 🐦 `v0.1.0`
 
-> **极简 · 现代 · 高性能 macOS 原生飞书客户端**  
-> 基于 Swift 6 + SwiftUI 构建，专为 macOS 设计的极简飞书客户端。
+> **极简 · 现代 · 跨平台原生飞书 / Lark 客户端**  
+> 基于 **Go + [NSGo](https://github.com/nsgo-dev/nsgo)** 构建，一套代码原生编译至 **macOS / Windows / Linux / iOS / Android / Web**。
 
 ## 🌟 核心特性
 
-- 🚀 **极简极速**：纯原生 Swift / SwiftUI 打造，超低内存占用，秒级冷启动。
-- 🔐 **多模式登录认证**：
-  - **飞书网页授权登录 (OAuth 2.0)**：内置本地 Loopback HTTP 回调服务（`http://127.0.0.1:8989/callback`），一键在浏览器授权并自动捕获 Token，完成身份交换。
-  - **自建应用免登录 (Tenant Access Token)**：配置 `App ID` 与 `App Secret` 即可直接以机器人身份连接。
-  - **Direct Access Token**：支持直接粘贴现有 `user_access_token` 或 `tenant_access_token` 快速调试体验。
-  - **安全存储**：基于 macOS Keychain 对应用密钥与 Session Token 进行安全加密持久化。
-- 💬 **群组与会话列表**：
-  - 调用飞书 `GET /open-apis/im/v1/chats` 官方接口，支持实时分页拉取与加载更多。
-  - 内部群 / 外部群分类过滤与状态徽章（正常 / 已解散 / 外部群）。
-  - 全局搜索：支持按群名称、群介绍或 Chat ID 实时搜索过滤。
-  - 群详情检查器：查看群 ID、群主信息、Tenant Key、描述，一键复制字段，并附带原始 OpenAPI JSON 载荷解析查看器。
-- 🛠️ **OpenAPI 调试台**：
-  - 内置 API 调试器，可携带当前登录凭证直接测试飞书任意 OpenAPI 端点，查看 HTTP 状态、延迟与格式化 JSON 返回。
+- 🚀 **跨平台原生架构**：基于 Go 与 NSGo 原生渲染引擎构建，支持桌面端（macOS、Windows、Linux）与移动端（iOS、Android）自适应布局（桌面分栏 / 移动端单栏导航），并在支持的 Apple 平台上启用 Liquid Glass 材质效果。
+- 🔐 **多模式与多账号认证**：
+  - **飞书 / Lark 网页授权登录 (OAuth 2.0)**：内置本地 Loopback HTTP 回调服务（`http://127.0.0.1:8989/callback`），浏览器授权后自动捕获 Code 并完成 Token 交换与刷新。
+  - **自建应用免登录 (`tenant_access_token`)**：配置 `App ID` 与 `App Secret` 即可直接以应用/机器人身份连接。
+  - **Direct Access Token**：支持直接输入现有 `user_access_token` 或 `tenant_access_token` 快速调试。
+  - **多账号与凭证导入导出**：支持多账号独立会话与缓存隔离，支持通过配置链接 / 二维码跨设备导入凭证。
+- 💬 **会话、消息与富媒体**：
+  - 会话列表、未读计数与实时搜索过滤，支持后台轮询拉取更新。
+  - 富消息气泡渲染：支持文本、富文本（Post）、交互卡片（Interactive Card）、回复引用、@提及、链接预览、图片、视频、文件与贴纸。
+  - 消息输入框（Composer）：支持附件、图片粘贴、草稿保存与系统 Emoji 面板，内置媒体全屏预览与本地缓存。
+  - 基于 `modernc.org/sqlite` 的纯 Go 本地结构化缓存与媒体磁盘配额管理。
+- 🎨 **主题与外观定制**：
+  - 支持浅色 / 深色 / 跟随系统模式、自定义强调色（Accent）与材质切换（Liquid Glass / Blur / Solid）。
+  - 支持内置壁纸与自定义壁纸，兼容 Telegram `.tdesktop-theme` / `.attheme` 主题预设导入。
+- 🛠️ **设置中心与开发者工具**：
+  - 提供通用、账号、凭证、外观、通知、数据与存储、网络代理、轮询、省电及开发者选项（OpenAPI 实时调试台等）。
 
 ---
 
 ## 📁 目录架构
 
-```
+```text
 Larkite/
-├── Package.swift               # SPM 配置
-├── build_app.sh                # 原生 macOS .app 打包脚本
-├── build_dmg.sh                # 制作官方拖拽安装包 .dmg 脚本
-├── Larkite.dmg                 # 生成的 macOS 安装镜像包
-├── Larkite.app/                # 编译生成的 macOS 应用包
-    │   ├── LarkiteApp.swift    # 应用入口
-    │   └── AppState.swift      # 全局响应式状态管理 (Auth & Chat)
-    │   ├── AuthModels.swift    # OAuth / Token / Session 数据结构
-    │   ├── UserModels.swift    # 飞书用户与个人资料模型
-    │   └── ChatModels.swift    # 群组 / 会话数据结构
-    ├── Services/
-    │   ├── FeishuAPIClient.swift # 飞书 OpenAPI & OAuth 网络客户端
-    │   ├── OAuthServer.swift   # 本地 Loopback 回调服务 (Network NWListener)
-    │   ├── KeychainHelper.swift # macOS Keychain 加密存储
-    │   └── ConfigManager.swift # 凭证配置持久化管理器
-    └── Views/
-        ├── MainView.swift      # 主窗口分栏布局 (Sidebar + Content)
-        ├── LoginView.swift     # 多模式登录授权视图
-        ├── SidebarView.swift   # 现代化侧边栏与用户卡片
-        ├── ChatListView.swift  # 群列表、搜索栏与分类过滤器
-        ├── ChatRowView.swift   # 单条群会话单元格
-        ├── ChatDetailView.swift# 群属性详情面板与 JSON 预览
-        ├── SettingsView.swift  # 凭证与 Scope 设置中心
-        ├── DebugView.swift     # OpenAPI 实时调试器
-        └── Components/
-            ├── GlassCard.swift # 毛玻璃磨砂卡片与渐变按钮
-            ├── AvatarView.swift# 异步头像与渐变首字母备用头像
-            └── StatusBadge.swift # 状态与权限徽章
+├── app.go                      # 应用入口与 Root 组件
+├── app_test.go                 # 集成测试
+├── nsgo.yaml                   # NSGo 项目与跨平台打包配置
+├── go.mod / go.sum             # Go 依赖与 nsgo tool 声明
+├── assets/                     # 应用图标与 SVG 图标资源
+├── images/                     # README 展示资源
+├── .github/workflows/          # CI 验证与跨平台 Release 工作流
+│   ├── ci.yml
+│   └── release.yml
+└── internal/
+    ├── assets/wallpapers/      # 内置聊天壁纸资源
+    ├── models/                 # 认证、会话、消息、设置与共享配置模型
+    ├── services/               # 飞书 OpenAPI 客户端、OAuth 回调、SQLite 缓存、通知等
+    ├── state/                  # 全局与模块响应式状态管理
+    ├── theme/                  # 主题引擎与 Telegram 主题预设解析
+    └── views/                  # 登录、主界面、消息列表、输入框及设置页面视图
 ```
 
 ---
 
-## ⚙️ 快速上手与编译
+## ⚙️ 快速上手与跨平台编译
 
-### 1. 编译并运行
+### 环境要求
+
+- **Go**：`1.27.3` 及以上（详见 [go.mod](go.mod)）
+- **NSGo**：通过 `go.mod` 中的 `tool github.com/nsgo-dev/nsgo/cmd/nsgo` 管理，无需额外全局安装
+- **Xcode**：仅编译/打包 `macos_*`（DMG）或 `ios` / `ios_simulator` 时需要在 macOS 上安装
+
+### 1. 检查、测试与本地运行
 
 ```bash
-cd LarkNative
+# 检查运行环境与可用目标平台
+go tool nsgo doctor
 
-# 1. 快速编译原生 App (默认 Apple Silicon arm64，或传入 x86_64)
-./build_app.sh arm64 14.0
-open Larkite.app
+# 静态检查（支持指定跨平台目标）
+go tool nsgo check
 
-# 2. 按芯片架构分别打包独立 DMG (无冗余二进制，体积极小):
-./build_dmg.sh Larkite-arm64.dmg arm64 14.0     # 适用于 Apple Silicon (M1/M2/M3/M4/M5)
-./build_dmg.sh Larkite-x86_64.dmg x86_64 13.0   # 适用于 Intel Mac (x86_64)
+# 运行单元测试
+go tool nsgo test
+
+# 启动开发模式（默认使用 nsgo.yaml 中的 dev.target: native）
+go tool nsgo dev
+
+# 指定其他开发目标（如 web / ios_simulator / android）
+go tool nsgo dev -target web
 ```
+
+### 2. 跨平台编译打包
+
+默认构建目标配置在 [nsgo.yaml](nsgo.yaml) 中（`macos_arm64`、`windows_x64`、`ios_simulator`、`android_arm64`），输出目录为 `dist/` 与 `dist/releases/`：
+
+```bash
+# 按 nsgo.yaml 默认目标构建
+go tool nsgo build
+
+# 在 Linux / macOS 上交叉编译桌面端与移动端安装包
+go tool nsgo build -target linux_x64,linux_arm64,windows_x64,windows_arm64,android_arm64,web
+
+# 在 macOS 上构建 Apple 平台（.app / .dmg / iOS Simulator）
+go tool nsgo build -target macos_arm64,macos_x64,ios_simulator
+```
+
+---
+
+## 🔑 飞书开放平台配置
+
+1. 在 [飞书开放平台](https://open.feishu.cn/)（或 Lark Open Platform）创建企业自建应用。
 2. 在 **开发配置 -> 安全设置 -> 重定向 URL** 中添加：
-   ```
+   ```text
    http://127.0.0.1:8989/callback
    ```
-3. 在 **开发配置 -> 权限管理** 中申请以下权限：
-   - 获取群信息: `im:chat:readonly` 或 `im:chat`
-   - 获取用户基本信息: `contact:user.base:readonly`
-   - 获取离线刷新 Token: `offline_access`
+3. 在 **开发配置 -> 权限管理** 中按需申请以下权限：
+   - 获取群信息：`im:chat:readonly` 或 `im:chat`
+   - 读取/发送消息：`im:message`、`im:message:send_as_bot` 等
+   - 获取用户基本信息：`contact:user.base:readonly`
+   - 获取离线刷新 Token：`offline_access`
 4. 在 **添加能力** 中添加「机器人」能力并发布版本。
-5. 在应用中输入 `App ID` 和 `App Secret`，点击「启动飞书授权登录」即可！
+5. 在应用中输入 `App ID` 和 `App Secret`，点击「飞书授权登录」或使用 Tenant Token 模式即可开始使用。
