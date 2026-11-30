@@ -1,4 +1,4 @@
-name: CI Build Verification
+name: CI
 
 on:
   push:
@@ -7,44 +7,118 @@ on:
   pull_request:
     branches:
       - main
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
 
 jobs:
-  build-verification:
-    name: Verify macOS Build
-    runs-on: macos-26
-
+  check:
+    name: Format & Cross-Platform Vet
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
-      - name: Setup Node.js 24
-        uses: actions/setup-node@v4
+      - name: Setup Go
+        uses: actions/setup-go@v5
         with:
-          node-version: 24
+          go-version-file: go.mod
+          cache: true
 
-      - name: Verify macOS 26 build toolchain
+      - name: Check Go Formatting
+        run: |
+          unformatted=$(git ls-files -z -- '*.go' | xargs -0 -r gofmt -l)
+          if [ -n "$unformatted" ]; then
+            echo "::warning::Unformatted Go files detected:"
+            printf '%s\n' "$unformatted"
+          fi
+
+      - name: Vet Non-Xcode Targets
+        run: go tool nsgo check -target macos_arm64,macos_x64,windows_arm64,windows_x64,linux_arm64,linux_x64,android_arm64,web
+
+  test:
+    name: Unit Tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Run NSGo Tests
+        run: go tool nsgo test
+
+  build-cross-platform:
+    name: Build (Linux, Windows, Android, Web)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Build Cross-Platform Targets
+        run: go tool nsgo build -target linux_x64,linux_arm64,windows_x64,windows_arm64,android_arm64,web
+
+      - name: List Build Outputs
+        run: ls -lh dist/ dist/releases/
+
+      - name: Upload Cross-Platform Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: larkite-linux-windows-android-web
+          path: dist/releases/
+          retention-days: 7
+
+  build-apple:
+    name: Build (macOS & iOS Simulator)
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Verify Xcode Toolchain
         run: |
           xcodebuild -version
-          swift --version
-          SDK_VERSION="$(xcrun --sdk macosx --show-sdk-version)"
-          echo "Using macOS SDK ${SDK_VERSION}"
-          case "${SDK_VERSION}" in
-            26.*|27.*) ;;
-            *) echo "error: Liquid Glass builds require macOS SDK 26 or newer" >&2; exit 1 ;;
-          esac
+          xcrun --sdk macosx --show-sdk-version
 
-      - name: Build Larkite App Bundle
-        run: |
-          chmod +x ./build_app.sh
-          ./build_app.sh "arm64" "14.0"
+      - name: Vet Apple Mobile Targets
+        run: go tool nsgo check -target ios,ios_simulator
 
-      - name: Verify Bundle & Liquid Glass SDK Linkage
-        run: |
-          test -f "Larkite.app/Contents/MacOS/Larkite"
-          test -f "Larkite.app/Contents/Info.plist"
-          test -f "Larkite.app/Contents/Resources/AppIcon.icns"
-          file "Larkite.app/Contents/MacOS/Larkite" | grep -q "arm64"
-          vtool -show-build "Larkite.app/Contents/MacOS/Larkite" | grep -Eq 'sdk (26|27)\.'
-          echo "==> Larkite.app arm64 bundle linked against a macOS 26+ SDK successfully verified!"
+      - name: Build macOS & iOS Simulator Targets
+        run: go tool nsgo build -target macos_arm64,macos_x64,ios_simulator
+
+      - name: List Build Outputs
+        run: ls -lh dist/ dist/releases/
+
+      - name: Upload Apple Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: larkite-apple
+          path: |
+            dist/releases/
+            dist/*-ios_simulator*
+          retention-days: 7
