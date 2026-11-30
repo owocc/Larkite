@@ -169,6 +169,7 @@ jobs:
           fi
 
           gh release create "$TAG" \
+            --repo "${{ github.repository }}" \
             --title "Larkite ${VERSION}" \
             --generate-notes \
             $PRERELEASE_FLAG \
