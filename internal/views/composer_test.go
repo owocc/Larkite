@@ -1,7 +1,10 @@
 package views
 
 import (
+	"bytes"
 	"encoding/json"
+	"image"
+	"image/png"
 	"testing"
 
 	"github.com/larkite/larkite/internal/models"
@@ -231,12 +234,13 @@ func TestComposerAttachMenuUsesNativeMenu(t *testing.T) {
 	desktopApp.Press("btn-attach-menu")
 	desktopApp.Settle()
 
-	if len(desktopApp.PopupMenu) != 2 ||
+	if len(desktopApp.PopupMenu) != 3 ||
 		desktopApp.PopupMenu[0].Label != "发送图片" ||
-		desktopApp.PopupMenu[1].Label != "发送文件" {
-		t.Fatalf("expected native desktop PopupMenu with 发送图片 & 发送文件, got %+v", desktopApp.PopupMenu)
+		desktopApp.PopupMenu[1].Label != "发送文件" ||
+		desktopApp.PopupMenu[2].Label != "粘贴剪贴板" {
+		t.Fatalf("expected native desktop PopupMenu with 发送图片, 发送文件 & 粘贴剪贴板, got %+v", desktopApp.PopupMenu)
 	}
-	if desktopApp.PopupMenu[0].Icon.Empty() || desktopApp.PopupMenu[1].Icon.Empty() {
+	if desktopApp.PopupMenu[0].Icon.Empty() || desktopApp.PopupMenu[1].Icon.Empty() || desktopApp.PopupMenu[2].Icon.Empty() {
 		t.Fatalf("expected attach native menu items to have icons")
 	}
 	desktopApp.ClosePopup()
@@ -344,5 +348,40 @@ func TestComposerReplyBarHasNoExtraBackground(t *testing.T) {
 	if replyBar.Style.Background != 0 || replyBar.Style.Borders != (core.Edges{}) {
 		t.Fatalf("expected composer-reply-bar to have no extra background or border, got bg=%#08x borders=%+v",
 			uint32(replyBar.Style.Background), replyBar.Style.Borders)
+	}
+}
+
+func TestComposerPasteClipboardImage(t *testing.T) {
+	var pngBuf bytes.Buffer
+	_ = png.Encode(&pngBuf, image.NewRGBA(image.Rect(0, 0, 120, 80)))
+
+	var rootScope *core.Scope
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		rootScope = cx
+		appState := state.NewAppState(cx)
+		chat := models.ChatItem{ChatID: "oc_paste", Name: "Paste Chat", ChatMode: "group"}
+		appState.Chats.Set([]models.ChatItem{chat})
+		appState.SelectedChat.Set(&chat)
+		return MainView(cx, appState)
+	}, nsgotest.Environment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop}))
+
+	app.Resize(900, 640)
+	app.Settle()
+
+	// Put a screenshot PNG on the system clipboard, then trigger "粘贴剪贴板" from the attach menu.
+	rootScope.SetClipboardImage(pngBuf.Bytes())
+	app.Settle()
+
+	app.Press("btn-attach-menu")
+	app.Settle()
+	if len(app.PopupMenu) < 3 {
+		t.Fatalf("expected 3 attach menu items, got %d", len(app.PopupMenu))
+	}
+	app.ChoosePopup("粘贴剪贴板")
+	app.Settle()
+
+	// Verify attachment chip and send button appear.
+	if app.Find("btn-send-message") == nil {
+		t.Fatal("expected btn-send-message to appear after pasting clipboard image")
 	}
 }

@@ -49,7 +49,7 @@ func (s *AppState) UpdateCacheConfig(cfg models.CacheConfig) {
 
 // RefreshCacheStats recalculates disk and SQLite cache usage across accounts.
 func (s *AppState) RefreshCacheStats() {
-	if s == nil || s.Cache == nil {
+	if s == nil || s.Cache == nil || s.disposed.Load() {
 		return
 	}
 	var knownIDs []string
@@ -62,8 +62,17 @@ func (s *AppState) RefreshCacheStats() {
 		knownIDs = append(knownIDs, active)
 	}
 	go func() {
+		if s.disposed.Load() {
+			return
+		}
 		stats := s.Cache.Stats(knownIDs...)
+		if s.disposed.Load() {
+			return
+		}
 		s.RootScope.Post(func() {
+			if s.disposed.Load() {
+				return
+			}
 			s.CacheStats.Set(stats)
 		})
 	}()

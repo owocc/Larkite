@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/larkite/larkite/internal/models"
@@ -136,6 +137,7 @@ type AppState struct {
 	seenNotifiedMu    sync.Mutex
 	seenNotifiedIDs   map[string]struct{}
 
+	disposed    atomic.Bool
 	oauthCancel context.CancelFunc
 }
 
@@ -344,6 +346,7 @@ func NewAppState(cx *core.Scope) *AppState {
 	})
 
 	cx.Cleanup(func() {
+		s.disposed.Store(true)
 		s.StopPolling()
 		if s.Notifier != nil {
 			s.Notifier.Close()

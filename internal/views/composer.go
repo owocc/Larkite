@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"mime"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -509,6 +510,80 @@ func telegramComposer(
 		})
 	}
 
+	appendClipboardImage := func(pngData []byte) {
+		if len(pngData) == 0 {
+			return
+		}
+		att := state.PendingAttachment{
+			ID:      fmt.Sprintf("att-%d", attachSeq.Add(1)),
+			Name:    fmt.Sprintf("screenshot-%s.png", time.Now().Format("150405")),
+			MIME:    "image/png",
+			Size:    int64(len(pngData)),
+			Data:    pngData,
+			IsImage: true,
+		}
+		attachments.Update(func(prev []state.PendingAttachment) []state.PendingAttachment {
+			return append(append([]state.PendingAttachment(nil), prev...), att)
+		})
+	}
+
+	pasteFromClipboard := func(allowTextFallback bool) {
+		attachMenuOpen.Set(false)
+		cx.ReadClipboardFiles(func(uris []string) {
+			if len(uris) > 0 {
+				var files []core.File
+				for _, u := range uris {
+					if f, err := core.FileFromURL(u); err == nil {
+						files = append(files, f)
+					}
+				}
+				if len(files) > 0 {
+					addFiles(files)
+					return
+				}
+			}
+			cx.ReadClipboardImage(func(img core.ClipboardImage, ok bool, err error) {
+				if err != nil {
+					app.Notify("读取剪贴板图片失败", err.Error(), ui.ToastWarning)
+					return
+				}
+				if ok && len(img.PNG) > 0 {
+					appendClipboardImage(img.PNG)
+					return
+				}
+				if !allowTextFallback {
+					return
+				}
+				cx.ReadClipboard(func(text string) {
+					if text == "" {
+						app.Notify("剪贴板为空", "未检测到可粘贴的图片、文件或文本", ui.ToastInfo)
+						return
+					}
+					if expandedModalOpen.Get() && modalSession != nil {
+						modalSession.TypeText(text, nil)
+						modalRef.Focus()
+					} else if session != nil {
+						session.TypeText(text, nil)
+						ref.Focus()
+					}
+				})
+			})
+		})
+	}
+
+	var lastPasteHandledAt time.Time
+	cx.OnKey("mod+v", func() {
+		if !focused.Get() && !expandedModalOpen.Get() {
+			return
+		}
+		cx.Post(func() {
+			if time.Since(lastPasteHandledAt) < 250*time.Millisecond {
+				return
+			}
+			pasteFromClipboard(false)
+		})
+	})
+
 	pickFiles := func() {
 		attachMenuOpen.Set(false)
 		cx.PickFiles(core.PickFilesOptions{Multiple: true, Title: "选择要发送的文件或图片"}, func(files []core.File, err error) {
@@ -521,13 +596,46 @@ func telegramComposer(
 	}
 
 	handleFileURIs := func(uris []string) {
+		lastPasteHandledAt = time.Now()
 		var files []core.File
+		var localAdded []state.PendingAttachment
+		needClipboardFallback := false
+
 		for _, u := range uris {
 			if f, err := core.FileFromURL(u); err == nil {
 				files = append(files, f)
+				continue
 			}
+			if info, err := os.Stat(u); err == nil && !info.IsDir() {
+				if data, rErr := os.ReadFile(u); rErr == nil && len(data) > 0 {
+					name := filepath.Base(u)
+					mt := mime.TypeByExtension(strings.ToLower(filepath.Ext(name)))
+					localAdded = append(localAdded, state.PendingAttachment{
+						ID:      fmt.Sprintf("att-%d", attachSeq.Add(1)),
+						Name:    name,
+						MIME:    mt,
+						Size:    int64(len(data)),
+						Data:    data,
+						IsImage: strings.HasPrefix(mt, "image/"),
+					})
+					continue
+				}
+			}
+			// Non-URL names (e.g. "image.png" emitted by richeditor for in-memory PasteEvent.Files)
+			// are resolved directly via ReadClipboardFiles / ReadClipboardImage.
+			needClipboardFallback = true
 		}
-		addFiles(files)
+		if len(files) > 0 {
+			addFiles(files)
+		}
+		if len(localAdded) > 0 {
+			attachments.Update(func(prev []state.PendingAttachment) []state.PendingAttachment {
+				return append(append([]state.PendingAttachment(nil), prev...), localAdded...)
+			})
+		}
+		if needClipboardFallback && len(files) == 0 && len(localAdded) == 0 {
+			pasteFromClipboard(false)
+		}
 	}
 
 	editorView := uirich.View{
@@ -699,6 +807,11 @@ func telegramComposer(
 				Icon:     core.MenuIcon{SVG: lucide.FileText(), Template: true},
 				OnSelect: pickFiles,
 			},
+			{
+				Label:    "粘贴剪贴板",
+				Icon:     core.MenuIcon{SVG: lucide.ClipboardPaste(), Template: true},
+				OnSelect: func() { pasteFromClipboard(true) },
+			},
 		}
 		if hasAttachClickPos {
 			at := attachClickPos
@@ -758,6 +871,7 @@ func telegramComposer(
 							Children: []core.Node{
 								components.MenuActionButton("发送图片", lucide.Image, pickImages),
 								components.MenuActionButton("发送文件", lucide.FileText, pickFiles),
+								components.MenuActionButton("粘贴剪贴板", lucide.ClipboardPaste, func() { pasteFromClipboard(true) }),
 							},
 						},
 					},
@@ -1220,6 +1334,10 @@ func telegramComposer(
 							ui.Tooltip{
 								Text: "添加文件",
 								Trigger: components.CircleIconButton(assets.Paperclip, "添加文件", "btn-modal-attach", sizes.ToolbarButtonSize, sizes.ToolbarButtonIconSize, pickFiles),
+							},
+							ui.Tooltip{
+								Text: "粘贴剪贴板",
+								Trigger: components.CircleIconButton(lucide.ClipboardPaste, "粘贴剪贴板", "btn-modal-paste-clipboard", sizes.ToolbarButtonSize, sizes.ToolbarButtonIconSize, func() { pasteFromClipboard(true) }),
 							},
 							ui.Tooltip{
 								Text: "打开表情面板",
