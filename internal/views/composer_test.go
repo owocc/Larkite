@@ -6,6 +6,7 @@ import (
 	"image"
 	"image/png"
 	"testing"
+	"time"
 
 	"github.com/larkite/larkite/internal/models"
 	"github.com/larkite/larkite/internal/state"
@@ -383,5 +384,49 @@ func TestComposerPasteClipboardImage(t *testing.T) {
 	// Verify attachment chip and send button appear.
 	if app.Find("btn-send-message") == nil {
 		t.Fatal("expected btn-send-message to appear after pasting clipboard image")
+	}
+}
+
+func TestComposerEmojiButtonHoverPopoverAndClickPanel(t *testing.T) {
+	var appState *state.AppState
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		appState = state.NewAppState(cx)
+		chat := models.ChatItem{ChatID: "oc_emoji_hover", Name: "Emoji Hover", ChatMode: "group"}
+		appState.Chats.Set([]models.ChatItem{chat})
+		appState.SelectedChat.Set(&chat)
+		return MainView(cx, appState)
+	}, nsgotest.Environment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop}))
+
+	app.Resize(1024, 680)
+	app.Settle()
+
+	if app.Exists("telegram-emoji-panel") {
+		t.Fatalf("expected telegram-emoji-panel to be closed initially")
+	}
+
+	// Hovering over the emoji button opens the hover popover after OpenDelay (250ms).
+	app.Hover("btn-emoji-picker")
+	app.Advance(300 * time.Millisecond)
+	app.Settle()
+
+	if !app.Exists("telegram-emoji-panel") {
+		t.Fatalf("expected telegram-emoji-panel inside hover popover after hovering btn-emoji-picker\n%s", app.Dump())
+	}
+	if panel := app.Find("telegram-emoji-panel"); panel == nil || panel.Frame.Size.Width != 306 {
+		t.Fatalf("expected hover popover container to have no padding (panel width=306 inside 1pt border), got %v", panel.Frame.Size.Width)
+	}
+
+	// Picking an emoji in the hover popover inserts it into the composer.
+	app.Press("emoji-cell-recent-r0-0")
+	app.Settle()
+	if app.Find("btn-send-message") == nil {
+		t.Fatalf("expected btn-send-message to appear after picking emoji from hover popover")
+	}
+
+	// Clicking btn-emoji-picker closes the hover popover and opens the right-side emoji panel.
+	app.Press("btn-emoji-picker")
+	app.Settle()
+	if !appState.ShowInspector.Get() || appState.RightPanelMode.Get() != "emoji" {
+		t.Fatalf("expected ShowInspector=true and RightPanelMode=emoji after clicking btn-emoji-picker")
 	}
 }

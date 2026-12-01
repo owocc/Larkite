@@ -153,3 +153,43 @@ func TestEmojiPanelNoSystemLabelAndScrollableCategories(t *testing.T) {
 		t.Fatalf("expected flags emoji grid after pressing 旗帜 category\n%s", app.Dump())
 	}
 }
+
+func TestEmojiPanelAdaptiveHeight(t *testing.T) {
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		return core.View{
+			Style: core.Style{Width: core.Pt(308), AlignItems: core.AlignStretch},
+			Children: []core.Node{
+				telegramEmojiPanelWithOptions(cx, emojiPanelOptions{
+					AdaptiveHeight: true,
+					MaxListHeight:  280,
+				}, nil),
+			},
+		}
+	}, nsgotest.Size(400, 700))
+
+	panel := app.Find("telegram-emoji-panel")
+	if panel == nil {
+		t.Fatalf("expected telegram-emoji-panel to mount\n%s", app.Dump())
+	}
+	fullHeight := panel.Frame.Size.Height
+	if fullHeight <= 280 {
+		t.Fatalf("expected full adaptive emoji panel height > 280, got %v", fullHeight)
+	}
+
+	// Narrow search ("火" -> 1 header + 1 row) should shrink the panel height.
+	app.Press("emoji-search-input")
+	app.Type("emoji-search-input", "火")
+	app.Settle()
+
+	panel = app.Find("telegram-emoji-panel")
+	if panel == nil {
+		t.Fatalf("expected telegram-emoji-panel after search")
+	}
+	searchHeight := panel.Frame.Size.Height
+	if searchHeight >= fullHeight {
+		t.Fatalf("expected adaptive panel height to shrink for narrow search (%v >= %v)", searchHeight, fullHeight)
+	}
+	if searchHeight <= 0 {
+		t.Fatalf("expected positive adaptive panel height, got %v", searchHeight)
+	}
+}

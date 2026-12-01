@@ -43,12 +43,29 @@ type emojiListRow struct {
 	items    []base.Emoji
 }
 
+type emojiPanelOptions struct {
+	AdaptiveHeight bool
+	MaxListHeight  core.Points
+}
+
 // telegramEmojiPanel renders the Telegram-style system emoji picker
 // inside SidebarShell's shared right-side panel, backed by NSGo's CLDR catalog.
 func telegramEmojiPanel(
 	cx *core.Scope,
 	onPick func(glyph string),
 ) core.Node {
+	return telegramEmojiPanelWithOptions(cx, emojiPanelOptions{}, onPick)
+}
+
+func telegramEmojiPanelWithOptions(
+	cx *core.Scope,
+	opts emojiPanelOptions,
+	onPick func(glyph string),
+) core.Node {
+	maxListHeight := opts.MaxListHeight
+	if maxListHeight <= 0 {
+		maxListHeight = 280
+	}
 	colors := ui.ColorsOf(cx)
 	searchQuery := core.NewSignal(cx, "")
 	activeCat := core.NewSignal(cx, "all")
@@ -164,11 +181,19 @@ func telegramEmojiPanel(
 					}
 					return i
 				},
-				Style: core.Style{
-					FlexGrow:   1,
-					FlexShrink: core.Shrink(1),
-					MinHeight:  core.Pt(0),
-					Padding:    core.Edges{Left: 10, Right: 10, Bottom: 12},
+				StyleFunc: func() core.Style {
+					s := core.Style{
+						Padding: core.Edges{Left: 10, Right: 10, Bottom: 12},
+					}
+					if !opts.AdaptiveHeight {
+						s.FlexGrow = 1
+						s.FlexShrink = core.Shrink(1)
+						s.MinHeight = core.Pt(0)
+						return s
+					}
+					s.Height = core.Pt(estimateEmojiListHeight(rowsMemo.Get(), maxListHeight))
+					s.FlexShrink = core.NoShrink
+					return s
 				},
 				Empty: core.View{
 					Style: core.Style{Padding: core.All(24), AlignItems: core.AlignCenter},
@@ -235,10 +260,7 @@ func telegramEmojiPanel(
 			// Bottom Category Bar (Telegram-style, horizontally scrollable)
 			core.View{
 				Style: core.Style{
-					Borders:     core.Edges{Top: 1},
-					BorderColor: colors.Line(),
-					Background:  colors.Inset(),
-					FlexShrink:  core.NoShrink,
+					FlexShrink: core.NoShrink,
 				},
 				Children: []core.Node{
 					core.Scroll{
@@ -387,4 +409,26 @@ func emojisFromGlyphs(glyphs []string) []base.Emoji {
 
 func fmtEmojiTitle(prefix string, count int) string {
 	return fmt.Sprintf("%s (%d)", prefix, count)
+}
+
+func estimateEmojiListHeight(rows []emojiListRow, maxHeight core.Points) core.Points {
+	if len(rows) == 0 {
+		return min(core.Points(72), maxHeight)
+	}
+	total := core.Points(12)
+	for i, row := range rows {
+		if row.isHeader {
+			if i == 0 {
+				total += 22
+			} else {
+				total += 30
+			}
+		} else {
+			total += 40
+		}
+		if total >= maxHeight {
+			return maxHeight
+		}
+	}
+	return total
 }

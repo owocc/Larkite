@@ -358,12 +358,14 @@ func telegramComposer(
 		expandedModalOpen.Set(false)
 		sendComposer()
 	}
-	if setEmojiInserter != nil {
-		setEmojiInserter(func(glyph string) {
-			session.TypeText(glyph, nil)
-			ref.Focus()
-		})
+	insertEmoji := func(glyph string) {
+		session.TypeText(glyph, nil)
+		ref.Focus()
 	}
+	if setEmojiInserter != nil {
+		setEmojiInserter(insertEmoji)
+	}
+	emojiHoverOpen := core.NewSignal(cx, false)
 
 	hasContent := func() bool {
 		rev.Get()
@@ -1025,21 +1027,57 @@ func telegramComposer(
 									Animated:   &core.AnimatedStyle{TranslateX: iconsSlideX},
 								},
 								Children: []core.Node{
-									composerIconBtn(
-										assets.EmojiCircleOutline,
-										"打开表情面板",
-										"btn-emoji-picker",
-										32,
-										func() bool { return app.ShowInspector.Get() && app.RightPanelMode.Get() == "emoji" },
-										func() {
-											if app.ShowInspector.Get() && app.RightPanelMode.Get() == "emoji" {
-												app.ShowInspector.Set(false)
+									base.HoverCard{
+										Open:       emojiHoverOpen.Get,
+										OpenDelay:  250 * time.Millisecond,
+										CloseDelay: 300 * time.Millisecond,
+										Placement:  core.PlaceTop,
+										Align:      core.AlignEnd,
+										Offset:     6,
+										Margin:     8,
+										TestID:     "emoji-hover-popover",
+										OnOpenChange: func(open bool, _ base.Reason) {
+											if open && app.ShowInspector.Get() && app.RightPanelMode.Get() == "emoji" {
 												return
 											}
-											app.RightPanelMode.Set("emoji")
-											app.ShowInspector.Set(true)
+											emojiHoverOpen.Set(open)
 										},
-									),
+										PopupStyle: core.Style{
+											Width:    core.Pt(308),
+											Overflow: core.Hidden,
+										},
+										PopupStyleFunc: func() core.Style {
+											return ui.FinOf(cx).Menu().Over(core.Style{
+												CornerRadius: ui.RadiusCard,
+												BorderWidth:  1,
+												Color:        ui.ColorsOf(cx).Text(),
+											})
+										},
+										StartingStyle: core.Style{Opacity: core.Alpha(0)},
+										EndingStyle:   core.Style{Opacity: core.Alpha(0)},
+										Trigger: composerIconBtn(
+											assets.EmojiCircleOutline,
+											"打开表情面板",
+											"btn-emoji-picker",
+											32,
+											func() bool { return app.ShowInspector.Get() && app.RightPanelMode.Get() == "emoji" },
+											func() {
+												emojiHoverOpen.Set(false)
+												if app.ShowInspector.Get() && app.RightPanelMode.Get() == "emoji" {
+													app.ShowInspector.Set(false)
+													return
+												}
+												app.RightPanelMode.Set("emoji")
+												app.ShowInspector.Set(true)
+											},
+										),
+										Children: []core.Node{
+											telegramEmojiPanelWithOptions(cx, emojiPanelOptions{
+												AdaptiveHeight: true,
+												MaxListHeight:  280,
+											}, insertEmoji),
+										},
+									},
 								},
 							},
 							core.View{
