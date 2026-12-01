@@ -1985,15 +1985,28 @@ func chatDetailContent(
 									return i
 								},
 								Row: func(cx *core.Scope, row core.ListRow) core.Node {
-									item := func() models.MessageItem {
+									rowID := core.NewMemo(cx, func() string {
 										msgs := app.Messages.Get()
 										idx := row.Index()
 										if idx >= 0 && idx < len(msgs) {
-											return msgs[idx]
+											return msgs[idx].MessageID
 										}
-										return models.MessageItem{}
-									}
-									return messageBubble(cx, app, item, row.Index, currentUserID)
+										return ""
+									})
+									return core.Dynamic(func(cx *core.Scope) core.Node {
+										if rowID.Get() == "" {
+											return nil
+										}
+										item := func() models.MessageItem {
+											msgs := app.Messages.Get()
+											idx := row.Index()
+											if idx >= 0 && idx < len(msgs) {
+												return msgs[idx]
+											}
+											return models.MessageItem{}
+										}
+										return messageBubble(cx, app, item, row.Index, currentUserID)
+									})
 								},
 								OnLoadMoreAtStart: func() {
 									if !app.HasMoreMessages.Get() || app.IsLoadingMessages.Get() {

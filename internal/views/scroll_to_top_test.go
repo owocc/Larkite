@@ -209,3 +209,61 @@ func TestChatMessagePaneAutoScrollsToBottomOnLoadAndSwitch(t *testing.T) {
 		t.Fatalf("expected scroll-to-bottom button to be hidden at bottom after chat switch")
 	}
 }
+
+func TestChatMessageListCellRecyclingRebuildsBubble(t *testing.T) {
+	base := time.Date(2026, 12, 1, 12, 10, 10, 0, time.Local)
+
+	var appState *state.AppState
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		appState = state.NewAppState(cx)
+		appState.SelectedChat.Set(&models.ChatItem{ChatID: "c1", Name: "Group 1", ChatMode: "group"})
+		appState.Messages.Set([]models.MessageItem{
+			testMessage("m_self", "self", "my sent message", base),
+		})
+		return core.View{
+			Style: core.Style{Width: core.Pt(420), Height: core.Pt(400)},
+			Children: []core.Node{
+				chatDetailContent(cx, appState, func() string { return "self" }, func() bool { return false }),
+			},
+		}
+	})
+
+	selfBubble := app.Find("msg-bubble-m_self")
+	if selfBubble == nil {
+		t.Fatalf("expected msg-bubble-m_self to exist")
+	}
+	selfLeft := selfBubble.Bounds().Origin.X
+
+	// Switch to another chat where row 0 is a bot message (cell is recycled)
+	appState.SelectedChat.Set(&models.ChatItem{ChatID: "c2", Name: "Group 2", ChatMode: "group"})
+	appState.Messages.Set([]models.MessageItem{
+		{
+			MessageID:  "m_bot",
+			ChatID:     "c2",
+			MsgType:    "text",
+			CreateTime: fmt.Sprintf("%d", base.Add(time.Minute).UnixMilli()),
+			Sender: &models.MessageSender{
+				ID:         "cli_c08abc1da138d00f",
+				IDType:     "app_id",
+				SenderType: "app",
+				SenderName: "自定义机器人",
+			},
+			Body: &models.MessageBody{Content: `{"text":"bot reply"}`},
+		},
+	})
+	app.Settle()
+
+	if app.Exists("msg-bubble-m_self") {
+		t.Fatalf("expected old self bubble to be replaced after chat switch")
+	}
+	botBubble := app.Find("msg-bubble-m_bot")
+	if botBubble == nil {
+		t.Fatalf("expected msg-bubble-m_bot to be rendered")
+	}
+	if !app.Exists("msg-sender-m_bot") {
+		t.Fatalf("expected bot sender label msg-sender-m_bot to be rendered (isSelf must be false)")
+	}
+	if botBubble.Bounds().Origin.X >= selfLeft {
+		t.Fatalf("expected bot bubble to be left-aligned (%v) rather than self right-aligned (%v)", botBubble.Bounds().Origin.X, selfLeft)
+	}
+}

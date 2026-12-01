@@ -432,6 +432,7 @@ func OpenAccountCache(accountID, dir string) (*AccountCache, error) {
 			raw_json TEXT NOT NULL DEFAULT ''
 		);
 		CREATE INDEX IF NOT EXISTS idx_chats_order ON chats(last_message_time DESC, sort_order ASC);
+		CREATE INDEX IF NOT EXISTS idx_chats_p2p ON chats(p2p_target_id);
 
 		CREATE TABLE IF NOT EXISTS messages (
 			message_id TEXT PRIMARY KEY,
@@ -452,6 +453,8 @@ func OpenAccountCache(accountID, dir string) (*AccountCache, error) {
 			raw_json TEXT NOT NULL DEFAULT ''
 		);
 		CREATE INDEX IF NOT EXISTS idx_messages_chat_time ON messages(chat_id, create_time_ms DESC);
+		CREATE INDEX IF NOT EXISTS idx_messages_sender_time ON messages(sender_id, create_time_ms DESC);
+		CREATE INDEX IF NOT EXISTS idx_messages_root ON messages(root_id);
 
 		CREATE TABLE IF NOT EXISTS chat_members (
 			chat_id TEXT NOT NULL,
@@ -462,6 +465,7 @@ func OpenAccountCache(accountID, dir string) (*AccountCache, error) {
 			updated_at INTEGER NOT NULL DEFAULT 0,
 			PRIMARY KEY (chat_id, member_id)
 		);
+		CREATE INDEX IF NOT EXISTS idx_chat_members_member ON chat_members(member_id);
 
 		CREATE TABLE IF NOT EXISTS users (
 			open_id TEXT PRIMARY KEY,

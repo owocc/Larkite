@@ -92,6 +92,9 @@ func (s *AppState) ClearCache(accountID string, cats []models.MediaCategory, cle
 	if clearAllInMemoryMedia {
 		s.clearInMemoryResources()
 	}
+	if clearStructuredDB {
+		s.clearAccountMessagesCache(accountID)
+	}
 	if clearLinkPreviews {
 		s.linkPreviewMu.Lock()
 		s.linkPreviewCache = make(map[string]*services.LinkPreview)

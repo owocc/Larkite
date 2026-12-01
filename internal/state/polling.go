@@ -332,6 +332,9 @@ func (s *AppState) pollChatIncremental(
 			s.LastMessages.Set(lm)
 		}
 
+		// Always keep per-account in-memory message cache warm for polled chats.
+		cachedMerged := s.mergeAccountMessagesCache(accountID, targetChatID, fetched)
+
 		// Merge into active message view if still viewing this chat.
 		sel := s.SelectedChat.Get()
 		currentlySelected := sel != nil && sel.ChatID == targetChatID
@@ -342,6 +345,8 @@ func (s *AppState) pollChatIncremental(
 				s.Messages.Set(merged)
 				s.Store.SaveChatMessagesCache(accountID, targetChatID, merged)
 			}
+		} else if len(cachedMerged) > 0 {
+			s.Store.SaveChatMessagesCache(accountID, targetChatID, cachedMerged)
 		}
 
 		// Dispatch unread counts & OS notifications for genuinely new non-self messages.

@@ -97,6 +97,9 @@ type AppState struct {
 	IsSendingMessage  *core.Signal[bool]
 	ReplyingTo        *core.Signal[*models.MessageItem]
 	LastMessages      *core.Signal[map[string]models.MessageItem]
+	msgCacheMu        sync.RWMutex
+	msgCache          map[string]map[string][]models.MessageItem
+	messageLoadSeq    atomic.Uint64
 
 	// Members & User Search
 	ChatMembers      *core.Signal[[]models.ChatMemberItem]
@@ -322,6 +325,7 @@ func NewAppState(cx *core.Scope) *AppState {
 		IsSendingMessage:       core.NewSignal(cx, false),
 		ReplyingTo:             core.NewSignal[*models.MessageItem](cx, nil),
 		LastMessages:           core.NewSignalFunc(cx, map[string]models.MessageItem{}, nil),
+		msgCache:               make(map[string]map[string][]models.MessageItem),
 		ChatMembers:            core.NewSignalFunc(cx, []models.ChatMemberItem(nil), nil),
 		ChatMemberTotal:        core.NewSignal(cx, 0),
 		IsLoadingMembers:       core.NewSignal(cx, false),
@@ -1600,6 +1604,7 @@ func (s *AppState) LogoutCurrentAccount() {
 	s.Messages.Set(nil)
 	s.UnreadCounts.Set(map[string]int{})
 	s.syncAppBadge()
+	s.clearAccountMessagesCache(activeID)
 	s.clearInMemoryResources()
 
 	if len(remaining) > 0 {
@@ -2026,13 +2031,17 @@ func (s *AppState) SelectChat(chat *models.ChatItem) {
 	s.ClearUnreadForChat(c.ChatID)
 	if prev == nil || prev.ChatID != c.ChatID {
 		s.ReplyingTo.Set(nil)
+		s.MessagePageToken.Set("")
+		s.HasMoreMessages.Set(false)
+		s.MessageError.Set("")
 		s.LoadMessages(c.ChatID, true)
 		s.LoadChatMembers(c.ChatID)
 	}
 }
 
-// LoadMessages fetches messages for the given chatID using SQLite structured cache first,
-// then incremental start_time sync (reset=true) or local-first older pagination (reset=false).
+// LoadMessages fetches messages for the given chatID using per-account in-memory cache
+// and SQLite structured cache first, then incremental start_time sync (reset=true) or
+// local-first older pagination (reset=false).
 func (s *AppState) LoadMessages(chatID string, reset bool) {
 	sess := s.Session.Get()
 	if sess == nil || sess.AccessToken == "" || chatID == "" {
@@ -2042,7 +2051,11 @@ func (s *AppState) LoadMessages(chatID string, reset bool) {
 	accountID := s.ActiveAccountID.Get()
 	useSQLite := s.structuredCacheEnabled()
 	pageToken := ""
-	if !reset {
+	var loadSeq uint64
+	if reset {
+		loadSeq = s.messageLoadSeq.Add(1)
+	} else {
+		loadSeq = s.messageLoadSeq.Load()
 		pageToken = s.MessagePageToken.Get()
 	}
 
@@ -2050,18 +2063,33 @@ func (s *AppState) LoadMessages(chatID string, reset bool) {
 	var latestCachedMs int64
 	if reset {
 		s.MessageError.Set("")
-		if useSQLite {
+		s.MessagePageToken.Set("")
+		s.HasMoreMessages.Set(false)
+
+		cachedMsgs = s.getAccountMessagesCache(accountID, chatID)
+		if len(cachedMsgs) == 0 && useSQLite {
 			if ac := s.activeAccountCache(); ac != nil {
 				if msgs, err := ac.LoadMessages(chatID, 40); err == nil && len(msgs) > 0 {
 					cachedMsgs = msgs
-					latestCachedMs, _, _ = ac.LatestMessageTimeMs(chatID)
+					s.setAccountMessagesCache(accountID, chatID, cachedMsgs)
 				}
 			}
 		}
 		if len(cachedMsgs) == 0 {
-			cachedMsgs = s.Store.LoadChatMessagesCache(accountID, chatID)
+			if legacy := s.Store.LoadChatMessagesCache(accountID, chatID); len(legacy) > 0 {
+				cachedMsgs = legacy
+				s.setAccountMessagesCache(accountID, chatID, cachedMsgs)
+			}
 		}
 		if len(cachedMsgs) > 0 {
+			if useSQLite {
+				if ac := s.activeAccountCache(); ac != nil {
+					latestCachedMs, _, _ = ac.LatestMessageTimeMs(chatID)
+				}
+			}
+			if latestCachedMs == 0 {
+				latestCachedMs = parseCreateTimeMs(cachedMsgs[len(cachedMsgs)-1].CreateTime)
+			}
 			s.Messages.Set(cachedMsgs)
 		} else {
 			s.Messages.Set(nil)
@@ -2076,12 +2104,21 @@ func (s *AppState) LoadMessages(chatID string, reset bool) {
 					if older, err := ac.LoadMessagesBefore(chatID, oldestMs, 40); err == nil && len(older) > 0 {
 						merged, changed := mergeMessagesByID(existing, older)
 						if changed {
+							s.setAccountMessagesCache(accountID, chatID, merged)
 							s.Messages.Set(merged)
 							return
 						}
 					}
 				}
 			}
+		}
+	}
+
+	var oldestMsForPage int64
+	if !reset {
+		existing := s.Messages.Get()
+		if len(existing) > 0 {
+			oldestMsForPage = parseCreateTimeMs(existing[0].CreateTime)
 		}
 	}
 
@@ -2098,7 +2135,7 @@ func (s *AppState) LoadMessages(chatID string, reset bool) {
 			}
 		}
 
-		// Incremental fetch when reset=true and we already have structured cached messages.
+		// Incremental fetch when reset=true and we already have cached messages.
 		var data *models.MessageListData
 		var err error
 		incremental := false
@@ -2106,12 +2143,18 @@ func (s *AppState) LoadMessages(chatID string, reset bool) {
 			startSec := max(1, (latestCachedMs/1000)-2)
 			data, err = s.Client.FetchChatMessagesInRange(ctx, token, targetChatID, "ByCreateTimeDesc", "", 20, startSec, 0)
 			incremental = true
+		} else if !reset && pageToken == "" && oldestMsForPage > 0 {
+			endSec := max(1, oldestMsForPage/1000)
+			data, err = s.Client.FetchChatMessagesInRange(ctx, token, targetChatID, "ByCreateTimeDesc", "", 40, 0, endSec)
 		} else {
 			data, err = s.Client.FetchChatMessages(ctx, token, targetChatID, "ByCreateTimeDesc", pageToken, 40)
 		}
 		if err != nil {
 			log.Printf("[Larkite][IM] LoadMessages(%s) failed: %v", targetChatID, err)
 			s.RootScope.Post(func() {
+				if !s.isActiveMessageRequest(accountID, chatID, targetChatID, reset, loadSeq) {
+					return
+				}
 				s.MessageError.Set(err.Error())
 				s.IsLoadingMessages.Set(false)
 			})
@@ -2129,22 +2172,51 @@ func (s *AppState) LoadMessages(chatID string, reset bool) {
 			}
 		}
 
+		var updatedCache []models.MessageItem
+		if reset && !incremental {
+			s.setAccountMessagesCache(accountID, targetChatID, batch)
+			if chatID != targetChatID {
+				s.setAccountMessagesCache(accountID, chatID, batch)
+			}
+			updatedCache = batch
+		} else {
+			updatedCache = s.mergeAccountMessagesCache(accountID, targetChatID, batch)
+			if chatID != targetChatID {
+				s.mergeAccountMessagesCache(accountID, chatID, batch)
+			}
+		}
+
 		s.RootScope.Post(func() {
+			if s.ActiveAccountID.Get() != accountID {
+				return
+			}
+			if len(updatedCache) > 0 {
+				s.Store.SaveChatMessagesCache(accountID, targetChatID, updatedCache)
+			}
 			if len(batch) > 0 {
 				s.mergeSenderNames(batch)
+				lm := cloneLastMessages(s.LastMessages.Get())
+				latest := batch[len(batch)-1]
+				if prev, ok := lm[targetChatID]; !ok || parseCreateTimeMs(latest.CreateTime) >= parseCreateTimeMs(prev.CreateTime) {
+					lm[targetChatID] = latest
+					s.LastMessages.Set(lm)
+					s.saveChatCache(time.Time{})
+				}
 			}
+
+			if !s.isActiveMessageRequest(accountID, chatID, targetChatID, reset, loadSeq) {
+				return
+			}
+
 			if reset {
-				if incremental && len(cachedMsgs) > 0 {
-					merged, _ := mergeMessagesByID(cachedMsgs, batch)
+				if incremental {
+					merged, _ := mergeMessagesByID(s.Messages.Get(), batch)
 					s.Messages.Set(merged)
-					s.Store.SaveChatMessagesCache(accountID, targetChatID, merged)
 				} else {
 					s.Messages.Set(batch)
-					s.Store.SaveChatMessagesCache(accountID, targetChatID, batch)
 				}
 			} else {
-				existing := s.Messages.Get()
-				merged, _ := mergeMessagesByID(existing, batch)
+				merged, _ := mergeMessagesByID(s.Messages.Get(), batch)
 				s.Messages.Set(merged)
 			}
 			if !incremental {
@@ -2154,16 +2226,6 @@ func (s *AppState) LoadMessages(chatID string, reset bool) {
 				s.HasMoreMessages.Set(true)
 			}
 			s.IsLoadingMessages.Set(false)
-
-			if len(batch) > 0 {
-				lm := cloneLastMessages(s.LastMessages.Get())
-				latest := batch[len(batch)-1]
-				if prev, ok := lm[targetChatID]; !ok || parseCreateTimeMs(latest.CreateTime) >= parseCreateTimeMs(prev.CreateTime) {
-					lm[targetChatID] = latest
-					s.LastMessages.Set(lm)
-					s.saveChatCache(time.Time{})
-				}
-			}
 		})
 	}()
 }
@@ -2370,6 +2432,7 @@ func (s *AppState) SendComposerMessage(
 			}
 		}
 
+		accountID := s.ActiveAccountID.Get()
 		s.RootScope.Post(func() {
 			s.IsSendingMessage.Set(false)
 			if err != nil {
@@ -2379,10 +2442,11 @@ func (s *AppState) SendComposerMessage(
 				}
 				return
 			}
-			if sent != nil {
-				msgs, _ := mergeMessagesByID(s.Messages.Get(), []models.MessageItem{*sent})
-				s.Messages.Set(msgs)
-				s.ReplyingTo.Set(nil)
+			if sent != nil && s.ActiveAccountID.Get() == accountID {
+				updated := s.mergeAccountMessagesCache(accountID, chatID, []models.MessageItem{*sent})
+				if len(updated) > 0 {
+					s.Store.SaveChatMessagesCache(accountID, chatID, updated)
+				}
 				if s.structuredCacheEnabled() {
 					if ac := s.activeAccountCache(); ac != nil {
 						_ = ac.UpsertMessages(chatID, []models.MessageItem{*sent})
@@ -2391,6 +2455,12 @@ func (s *AppState) SendComposerMessage(
 				lm := cloneLastMessages(s.LastMessages.Get())
 				lm[chatID] = *sent
 				s.LastMessages.Set(lm)
+
+				if sel := s.SelectedChat.Get(); sel != nil && sel.ChatID == chatID {
+					msgs, _ := mergeMessagesByID(s.Messages.Get(), []models.MessageItem{*sent})
+					s.Messages.Set(msgs)
+					s.ReplyingTo.Set(nil)
+				}
 			}
 			if onDone != nil {
 				onDone(nil)
@@ -2594,6 +2664,7 @@ func (s *AppState) RecallMessage(messageID string) {
 		return
 	}
 	token := sess.AccessToken
+	accountID := s.ActiveAccountID.Get()
 
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -2604,14 +2675,23 @@ func (s *AppState) RecallMessage(messageID string) {
 				s.Notify("撤回失败", err.Error(), ui.ToastError)
 				return
 			}
-			msgs := append([]models.MessageItem(nil), s.Messages.Get()...)
+			if s.ActiveAccountID.Get() != accountID {
+				return
+			}
+			s.markAccountMessageDeleted(accountID, messageID)
+			cur := s.Messages.Get()
+			changed := false
+			msgs := append([]models.MessageItem(nil), cur...)
 			for i := range msgs {
 				if msgs[i].MessageID == messageID {
 					msgs[i].Deleted = true
+					changed = true
 					break
 				}
 			}
-			s.Messages.Set(msgs)
+			if changed {
+				s.Messages.Set(msgs)
+			}
 			if s.structuredCacheEnabled() {
 				if ac := s.activeAccountCache(); ac != nil {
 					_ = ac.MarkMessageDeleted(messageID)
@@ -2627,6 +2707,7 @@ func (s *AppState) DeleteLocalMessage(messageID string) {
 	if messageID == "" {
 		return
 	}
+	s.removeAccountMessage(s.ActiveAccountID.Get(), messageID)
 	msgs := s.Messages.Get()
 	filtered := make([]models.MessageItem, 0, len(msgs))
 	for _, m := range msgs {
