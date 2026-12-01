@@ -3,7 +3,6 @@ package state
 import (
 	"context"
 	"fmt"
-	"log"
 	"strings"
 	"time"
 
@@ -24,7 +23,7 @@ func (s *AppState) activeAccountCache() *services.AccountCache {
 	}
 	ac, err := s.Cache.Account(accountID)
 	if err != nil {
-		log.Printf("[Larkite][Cache] open account cache (%s) failed: %v", accountID, err)
+		s.LogAction("[Larkite][Cache] open account cache (%s) failed: %v", accountID, err)
 		return nil
 	}
 	return ac

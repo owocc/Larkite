@@ -36,14 +36,15 @@ func (e *APIError) Error() string {
 
 // FeishuClient is a cross-platform HTTP client for Feishu/Lark OpenAPI and OAuth.
 type FeishuClient struct {
-	mu         sync.RWMutex
-	httpClient *http.Client
-	networkCfg models.NetworkConfig
-	brand      models.LarkBrand
-	baseURL    string
-	authURL    string
-	reqSeq     atomic.Uint64
-	logf       func(format string, args ...any)
+	mu                sync.RWMutex
+	httpClient        *http.Client
+	networkCfg        models.NetworkConfig
+	brand             models.LarkBrand
+	baseURL           string
+	authURL           string
+	reqSeq            atomic.Uint64
+	networkLogEnabled bool
+	logf              func(format string, args ...any)
 }
 
 // NewFeishuClient creates a FeishuClient with sensible defaults.
@@ -56,7 +57,22 @@ func NewFeishuClient() *FeishuClient {
 		logf:    log.Printf,
 	}
 	_ = c.UpdateNetworkConfig(models.DefaultNetworkConfig())
+	c.networkLogEnabled = true
 	return c
+}
+
+// SetNetworkLogEnabled controls whether HTTP network logs are emitted.
+func (c *FeishuClient) SetNetworkLogEnabled(enabled bool) {
+	c.mu.Lock()
+	c.networkLogEnabled = enabled
+	c.mu.Unlock()
+}
+
+// NetworkLogEnabled reports whether HTTP network logs are enabled.
+func (c *FeishuClient) NetworkLogEnabled() bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.networkLogEnabled
 }
 
 // SetBrand switches the client's OpenAPI and OAuth base URLs to match the given brand.
@@ -68,13 +84,9 @@ func (c *FeishuClient) SetBrand(brand models.LarkBrand) {
 	c.brand = normalized
 	c.baseURL = ep.Open
 	c.authURL = ep.Accounts
-	logf := c.logf
 	c.mu.Unlock()
 	if changed {
-		if logf == nil {
-			logf = log.Printf
-		}
-		logf("[Larkite][HTTP] switched brand=%s base_url=%s auth_url=%s", normalized, ep.Open, ep.Accounts)
+		c.logger()("[Larkite][HTTP] switched brand=%s base_url=%s auth_url=%s", normalized, ep.Open, ep.Accounts)
 	}
 }
 
@@ -136,12 +148,8 @@ func (c *FeishuClient) UpdateNetworkConfig(cfg models.NetworkConfig) error {
 		Timeout:   timeout,
 		Transport: tr,
 	}
-	logf := c.logf
 	c.mu.Unlock()
-	if logf == nil {
-		logf = log.Printf
-	}
-	logf("[Larkite][HTTP] network config updated: proxy_mode=%s timeout=%s", cfg.ProxyMode, timeout)
+	c.logger()("[Larkite][HTTP] network config updated: proxy_mode=%s timeout=%s", cfg.ProxyMode, timeout)
 	return nil
 }
 
@@ -154,8 +162,12 @@ func (c *FeishuClient) NetworkConfig() models.NetworkConfig {
 
 func (c *FeishuClient) logger() func(format string, args ...any) {
 	c.mu.RLock()
+	enabled := c.networkLogEnabled
 	logf := c.logf
 	c.mu.RUnlock()
+	if !enabled {
+		return func(string, ...any) {}
+	}
 	if logf == nil {
 		return log.Printf
 	}

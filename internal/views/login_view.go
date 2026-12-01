@@ -2,7 +2,6 @@ package views
 
 import (
 	"fmt"
-	"log"
 	"strings"
 
 	"github.com/larkite/larkite/internal/models"
@@ -230,7 +229,7 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 														Icon:    lucide.Settings,
 														TestID:  "btn-open-settings",
 														OnPress: func() {
-															log.Printf("[Larkite] LoginView settings button pressed")
+															app.LogAction("[Larkite] LoginView settings button pressed")
 															app.ShowSettings.Set(true)
 														},
 													},

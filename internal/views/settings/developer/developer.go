@@ -50,6 +50,7 @@ func Page(cx *core.Scope, app *state.AppState, onOpenConsole ...func()) core.Nod
 						"启用开发者模式后，可在会话详情等页面使用「复制原始 JSON」等调试功能",
 						"switch-dev-mode-enabled",
 						true,
+						nil,
 						func() bool { return app.DeveloperConfig.Get().Enabled },
 						func(v bool) {
 							cfg := app.DeveloperConfig.Get()
@@ -64,10 +65,65 @@ func Page(cx *core.Scope, app *state.AppState, onOpenConsole ...func()) core.Nod
 						"在消息右键菜单中显示「复制原始内容」，用于获取完整消息 JSON 以扩展样式",
 						"switch-dev-copy-raw-message",
 						false,
+						nil,
 						func() bool { return app.DeveloperConfig.Get().CopyRawMessageEnabled },
 						func(v bool) {
 							cfg := app.DeveloperConfig.Get()
 							cfg.CopyRawMessageEnabled = v
+							app.UpdateDeveloperConfig(cfg)
+						},
+					),
+				},
+			},
+			core.Text{
+				Content:   "日志控制",
+				Style:     core.Style{FontSize: 12, FontWeight: core.FontWeightMedium, Margin: core.Edges{Top: 4}},
+				StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
+			},
+			core.View{
+				Style: core.Style{
+					CornerRadius: 16,
+					Overflow:     core.Hidden,
+				},
+				StyleFunc: func() core.Style {
+					return core.Style{
+						Background: app.Theme.Inset(),
+					}
+				},
+				Children: []core.Node{
+					toggleRow(
+						app,
+						lucide.Globe,
+						"输出网络日志",
+						"需先开启开发者模式，开启后在控制台输出 HTTP 请求与响应日志",
+						"switch-dev-network-log",
+						true,
+						func() bool { return !app.DeveloperModeEnabled() },
+						func() bool { return app.NetworkLogEnabled() },
+						func(v bool) {
+							cfg := app.DeveloperConfig.Get()
+							if !cfg.Enabled {
+								return
+							}
+							cfg.NetworkLogEnabled = v
+							app.UpdateDeveloperConfig(cfg)
+						},
+					),
+					toggleRow(
+						app,
+						lucide.ScrollText,
+						"输出操作日志",
+						"需先开启开发者模式，开启后在控制台输出状态与用户操作日志",
+						"switch-dev-action-log",
+						false,
+						func() bool { return !app.DeveloperModeEnabled() },
+						func() bool { return app.ActionLogEnabled() },
+						func(v bool) {
+							cfg := app.DeveloperConfig.Get()
+							if !cfg.Enabled {
+								return
+							}
+							cfg.ActionLogEnabled = v
 							app.UpdateDeveloperConfig(cfg)
 						},
 					),
@@ -103,6 +159,7 @@ func toggleRow(
 	icon func() *core.SVG,
 	title, desc, testID string,
 	bottomBorder bool,
+	disabled func() bool,
 	checked func() bool,
 	onChange func(bool),
 ) core.Node {
@@ -141,6 +198,7 @@ func toggleRow(
 				},
 			},
 			ui.Switch{
+				Disabled: disabled,
 				Checked:  checked,
 				OnChange: onChange,
 				Variant:  components.SwitchVariant(app),

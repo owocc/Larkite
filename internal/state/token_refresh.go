@@ -3,7 +3,6 @@ package state
 import (
 	"context"
 	"errors"
-	"log"
 	"time"
 
 	"github.com/larkite/larkite/internal/models"
@@ -52,7 +51,7 @@ func (s *AppState) RestartTokenRefresh(refreshImmediately bool) {
 func (s *AppState) runTokenRefreshLoop(ctx context.Context, interval time.Duration, refreshImmediately bool) {
 	if refreshImmediately {
 		if err := s.RefreshActiveToken(ctx); err != nil && ctx.Err() == nil {
-			log.Printf("[Larkite][Auth] startup token refresh failed: %v", err)
+			s.LogAction("[Larkite][Auth] startup token refresh failed: %v", err)
 		}
 	}
 
@@ -68,7 +67,7 @@ func (s *AppState) runTokenRefreshLoop(ctx context.Context, interval time.Durati
 			return
 		case <-ticker.C:
 			if err := s.RefreshActiveToken(ctx); err != nil && ctx.Err() == nil {
-				log.Printf("[Larkite][Auth] periodic token refresh failed: %v", err)
+				s.LogAction("[Larkite][Auth] periodic token refresh failed: %v", err)
 			}
 		}
 	}
@@ -223,7 +222,7 @@ func (s *AppState) RefreshActiveToken(ctx context.Context) error {
 			}
 		}
 		s.PollError.Set("")
-		log.Printf("[Larkite][Auth] token refreshed for account=%s type=%s", snap.accountID, updated.TokenType)
+		s.LogAction("[Larkite][Auth] token refreshed for account=%s type=%s", snap.accountID, updated.TokenType)
 	})
 
 	select {

@@ -3,7 +3,6 @@ package state
 import (
 	"context"
 	"errors"
-	"log"
 	"sort"
 	"strconv"
 	"strings"
@@ -560,7 +559,7 @@ func (s *AppState) pollChatListAndInactive(
 			break
 		}
 		if err := s.pollChatIncremental(ctx, ac, token, accountID, currentUserID, c, false, appActive); err != nil {
-			log.Printf("[Larkite][Poll] incremental poll chat=%s failed: %v", c.ChatID, err)
+			s.LogAction("[Larkite][Poll] incremental poll chat=%s failed: %v", c.ChatID, err)
 		}
 	}
 	return nil

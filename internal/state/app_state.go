@@ -98,6 +98,7 @@ type AppState struct {
 	ReplyingTo        *core.Signal[*models.MessageItem]
 	LastMessages      *core.Signal[map[string]models.MessageItem]
 	msgCacheMu        sync.RWMutex
+	actionLogf        func(format string, args ...any)
 	msgCache          map[string]map[string][]models.MessageItem
 	messageLoadSeq    atomic.Uint64
 
@@ -228,6 +229,7 @@ func NewAppState(cx *core.Scope) *AppState {
 	}
 
 	client := services.NewFeishuClient()
+	client.SetNetworkLogEnabled(developerConfig.Enabled && developerConfig.NetworkLogEnabled)
 	_ = client.UpdateNetworkConfig(netCfg)
 
 	initialBrand := cfg.EffectiveBrand()
@@ -694,6 +696,9 @@ func (s *AppState) InsetLayout() bool {
 func (s *AppState) UpdateDeveloperConfig(cfg models.DeveloperConfig) {
 	s.DeveloperConfig.Set(cfg)
 	s.Store.SaveDeveloperConfig(cfg)
+	if s.Client != nil {
+		s.Client.SetNetworkLogEnabled(cfg.Enabled && cfg.NetworkLogEnabled)
+	}
 }
 
 // DeveloperModeEnabled reports whether developer mode is enabled in settings.
@@ -704,6 +709,35 @@ func (s *AppState) DeveloperModeEnabled() bool {
 // CopyRawMessageEnabled reports whether copying raw message JSON from the context menu is enabled.
 func (s *AppState) CopyRawMessageEnabled() bool {
 	return s.DeveloperConfig.Get().CopyRawMessageEnabled
+}
+
+// NetworkLogEnabled reports whether network logging is enabled (requires developer mode).
+func (s *AppState) NetworkLogEnabled() bool {
+	cfg := s.DeveloperConfig.Get()
+	return cfg.Enabled && cfg.NetworkLogEnabled
+}
+
+// ActionLogEnabled reports whether operation/action logging is enabled (requires developer mode).
+func (s *AppState) ActionLogEnabled() bool {
+	cfg := s.DeveloperConfig.Get()
+	return cfg.Enabled && cfg.ActionLogEnabled
+}
+
+// SetActionLogger overrides the sink used by LogAction (primarily for testing).
+func (s *AppState) SetActionLogger(fn func(format string, args ...any)) {
+	s.actionLogf = fn
+}
+
+// LogAction emits an operation log line when developer mode and action logging are enabled.
+func (s *AppState) LogAction(format string, args ...any) {
+	if !s.ActionLogEnabled() {
+		return
+	}
+	logf := s.actionLogf
+	if logf == nil {
+		logf = log.Printf
+	}
+	logf(format, args...)
 }
 
 func (s *AppState) ApplyTheme(mode services.ThemeMode) {
@@ -1660,7 +1694,7 @@ func (s *AppState) restoreChatsOrLoad() {
 					if sec, pErr := strconv.ParseInt(rawTs, 10, 64); pErr == nil && sec > 0 {
 						age := time.Since(time.Unix(sec, 0))
 						if age < chatCacheTTL {
-							log.Printf("[Larkite][SQLiteCache] restored %d chats from sqlite (age=%s), skipping full refresh", len(snap.Chats), age.Round(time.Second))
+							s.LogAction("[Larkite][SQLiteCache] restored %d chats from sqlite (age=%s), skipping full refresh", len(snap.Chats), age.Round(time.Second))
 							return
 						}
 					}
@@ -1694,10 +1728,10 @@ func (s *AppState) restoreChatsOrLoad() {
 		}
 		age := time.Since(cache.UpdatedAt)
 		if !cache.UpdatedAt.IsZero() && age < chatCacheTTL {
-			log.Printf("[Larkite][Cache] restored %d chats from cache (age=%s), skipping network refresh", len(cache.Chats), age.Round(time.Second))
+			s.LogAction("[Larkite][Cache] restored %d chats from cache (age=%s), skipping network refresh", len(cache.Chats), age.Round(time.Second))
 			return
 		}
-		log.Printf("[Larkite][Cache] restored %d chats from cache (expired, age=%s), refreshing in background", len(cache.Chats), age.Round(time.Second))
+		s.LogAction("[Larkite][Cache] restored %d chats from cache (expired, age=%s), refreshing in background", len(cache.Chats), age.Round(time.Second))
 	}
 	s.LoadChats(true)
 }
@@ -1996,7 +2030,7 @@ func (s *AppState) OpenP2PUserChat(u models.SearchedUser) {
 		defer cancel()
 		resolvedID, err := s.Client.ResolveP2PChatID(ctx, token, u.OpenID)
 		if err != nil {
-			log.Printf("[Larkite][IM] ResolveP2PChatID(%s) failed: %v", u.OpenID, err)
+			s.LogAction("[Larkite][IM] ResolveP2PChatID(%s) failed: %v", u.OpenID, err)
 			resolvedID = u.OpenID
 		}
 		s.RootScope.Post(func() {
@@ -2030,6 +2064,7 @@ func (s *AppState) SelectChat(chat *models.ChatItem) {
 	s.SelectedChat.Set(&c)
 	s.ClearUnreadForChat(c.ChatID)
 	if prev == nil || prev.ChatID != c.ChatID {
+		s.LogAction("[Larkite][Action] select chat=%s mode=%s", c.ChatID, c.ChatMode)
 		if s.ShowInspector.Get() && s.RightPanelMode.Get() == "inspector" {
 			s.ShowInspector.Set(false)
 		}
@@ -2153,7 +2188,7 @@ func (s *AppState) LoadMessages(chatID string, reset bool) {
 			data, err = s.Client.FetchChatMessages(ctx, token, targetChatID, "ByCreateTimeDesc", pageToken, 40)
 		}
 		if err != nil {
-			log.Printf("[Larkite][IM] LoadMessages(%s) failed: %v", targetChatID, err)
+			s.LogAction("[Larkite][IM] LoadMessages(%s) failed: %v", targetChatID, err)
 			s.RootScope.Post(func() {
 				if !s.isActiveMessageRequest(accountID, chatID, targetChatID, reset, loadSeq) {
 					return
