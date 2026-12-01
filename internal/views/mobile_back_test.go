@@ -109,17 +109,13 @@ func TestMobileChatTopSafePadding(t *testing.T) {
 	app.Settle()
 
 	header := app.Find("chat-header")
-	content := app.Find("chat-message-content")
-	if header == nil || content == nil {
-		t.Fatalf("expected chat-header (%v) and chat-message-content (%v) to exist", header != nil, content != nil)
+	firstMsg := app.Find("msg-row-om_1")
+	if header == nil || firstMsg == nil {
+		t.Fatalf("expected chat-header (%v) and msg-row-om_1 (%v) to exist", header != nil, firstMsg != nil)
 	}
 	headerBottom := header.Frame.Origin.Y + header.Frame.Size.Height
-	if len(content.Children) == 0 {
-		t.Fatalf("expected message child inside chat-message-content")
-	}
-	firstMsg := content.Children[len(content.Children)-1]
-	if firstMsg.Frame.Origin.Y < headerBottom+12 {
+	if firstMsg.Bounds().Origin.Y < headerBottom+12 {
 		t.Fatalf("expected first message Origin.Y (%v) >= headerBottom+12 (%v)",
-			firstMsg.Frame.Origin.Y, headerBottom+12)
+			firstMsg.Bounds().Origin.Y, headerBottom+12)
 	}
 }

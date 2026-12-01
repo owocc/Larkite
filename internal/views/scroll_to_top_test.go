@@ -183,16 +183,14 @@ func TestChatMessagePaneAutoScrollsToBottomOnLoadAndSwitch(t *testing.T) {
 	app.Settle()
 
 	scroll := app.Find("chat-message-scroll")
-	content := app.Find("chat-message-content")
-	if scroll == nil || content == nil {
-		t.Fatalf("expected chat-message-scroll and chat-message-content to be mounted")
+	if scroll == nil {
+		t.Fatalf("expected chat-message-scroll to be mounted")
 	}
-	maxY := content.Bounds().Size.Height - scroll.Bounds().Size.Height
-	if maxY <= 0 {
-		t.Fatalf("expected scrollable content height > viewport height, got maxY=%v", maxY)
+	if scroll.Offset.Y <= 0 {
+		t.Fatalf("expected initial load to scroll to bottom (scroll.Offset.Y=%v > 0)", scroll.Offset.Y)
 	}
-	if scroll.Offset.Y < maxY-2 {
-		t.Fatalf("expected initial load to scroll to bottom (scroll.Offset.Y=%v, want >= %v)", scroll.Offset.Y, maxY-2)
+	if app.Exists("btn-msg-list-scroll-bottom") {
+		t.Fatalf("expected scroll-to-bottom button to be hidden at bottom after initial load")
 	}
 
 	// Scroll up, then switch to another chat with more messages -> should scroll to new bottom
@@ -204,9 +202,10 @@ func TestChatMessagePaneAutoScrollsToBottomOnLoadAndSwitch(t *testing.T) {
 	app.Settle()
 
 	scroll = app.Find("chat-message-scroll")
-	content = app.Find("chat-message-content")
-	maxY2 := content.Bounds().Size.Height - scroll.Bounds().Size.Height
-	if scroll.Offset.Y < maxY2-2 {
-		t.Fatalf("expected chat switch to scroll to bottom (scroll.Offset.Y=%v, want >= %v)", scroll.Offset.Y, maxY2-2)
+	if scroll.Offset.Y <= 0 {
+		t.Fatalf("expected chat switch to scroll to bottom (scroll.Offset.Y=%v > 0)", scroll.Offset.Y)
+	}
+	if app.Exists("btn-msg-list-scroll-bottom") {
+		t.Fatalf("expected scroll-to-bottom button to be hidden at bottom after chat switch")
 	}
 }

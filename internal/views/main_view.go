@@ -1878,7 +1878,6 @@ func chatDetailContent(
 	lastChatID := ""
 	lastTailID := ""
 	wasEmpty := true
-	pendingScrollToBottom := true
 
 	scrollToBottomNow := func() {
 		if len(app.Messages.Get()) == 0 {
@@ -1894,7 +1893,6 @@ func chatDetailContent(
 		loading := app.IsLoadingMessages.Get()
 		if chat == nil || len(msgs) == 0 {
 			wasEmpty = true
-			pendingScrollToBottom = true
 			showMsgScrollBottom.Set(false)
 			return
 		}
@@ -1906,44 +1904,41 @@ func chatDetailContent(
 			lastChatID = chat.ChatID
 			lastTailID = tailID
 			wasEmpty = false
-			pendingScrollToBottom = true
 			scrollToBottomNow()
 		}
 	})
 
-	scrollChildren := []core.Node{
-		core.Show{
-			When: app.HasMoreMessages.Get,
-			Then: func(cx *core.Scope) core.Node {
-				return core.View{
-					Style: core.Style{AlignItems: core.AlignCenter},
-					Children: []core.Node{
-						ui.Button{
-							Text:    "加载更早消息",
-							Variant: ui.ButtonSecondary,
-							Size:    ui.SizeSmall,
-							Busy:    app.IsLoadingMessages.Get,
-							OnPress: func() {
-								if c := app.SelectedChat.Get(); c != nil {
-									app.LoadMessages(c.ChatID, false)
-								}
+	listHeader := core.View{
+		Style: core.Style{Gap: 6},
+		Children: []core.Node{
+			core.Show{
+				When: func() bool { return app.IsLoadingMessages.Get() && app.HasMoreMessages.Get() },
+				Then: func(cx *core.Scope) core.Node {
+					return core.View{
+						Style: core.Style{
+							Direction:      core.Row,
+							AlignItems:     core.AlignCenter,
+							JustifyContent: core.JustifyCenter,
+							Padding:        core.Symmetric(6, 0),
+							Gap:            6,
+						},
+						Children: []core.Node{
+							ui.Spinner{Label: "正在加载更早消息"},
+							core.Text{
+								Content: "正在加载更早消息...",
+								Style:   core.Style{FontSize: 12, Color: colors.Muted()},
 							},
 						},
-					},
-				}
+					}
+				},
+			},
+			core.Show{
+				When: func() bool { return app.MessageError.Get() != "" },
+				Then: func(cx *core.Scope) core.Node {
+					return core.Text{ContentFunc: app.MessageError.Get, Style: core.Style{FontSize: 12, Color: colors.Danger()}}
+				},
 			},
 		},
-		core.Show{
-			When: func() bool { return app.MessageError.Get() != "" },
-			Then: func(cx *core.Scope) core.Node {
-				return core.Text{ContentFunc: app.MessageError.Get, Style: core.Style{FontSize: 12, Color: colors.Danger()}}
-			},
-		},
-		core.Each(app.Messages.Get, func(m models.MessageItem) string { return m.MessageID },
-			func(cx *core.Scope, item func() models.MessageItem, index func() int) core.Node {
-				return messageBubble(cx, app, item, index, currentUserID)
-			},
-		),
 	}
 
 	onMsgScroll := func(ev core.ScrollEvent) {
@@ -1972,36 +1967,58 @@ func chatDetailContent(
 					return core.View{
 						Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 						Children: []core.Node{
-							core.Scroll{
-								Ref:      &msgScrollRef,
-								TestID:   "chat-message-scroll",
-								Style:    core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1)},
-								OnScroll: onMsgScroll,
-								Children: []core.Node{
-									core.View{
-										TestID: "chat-message-content",
-										Style:  core.Style{Gap: 4},
-										OnLayout: func(core.Bounds) {
-											if pendingScrollToBottom && len(app.Messages.Get()) > 0 {
-												pendingScrollToBottom = false
-												scrollToBottomNow()
-											}
+							core.List{
+								Ref:           &msgScrollRef,
+								TestID:        "chat-message-scroll",
+								EstimatedSize: 64,
+								Gap:           4,
+								Alignment:     core.ListAlignEnd,
+								Header:        listHeader,
+								Count: func() int {
+									return len(app.Messages.Get())
+								},
+								Key: func(i int) any {
+									msgs := app.Messages.Get()
+									if i >= 0 && i < len(msgs) {
+										return msgs[i].MessageID
+									}
+									return i
+								},
+								Row: func(cx *core.Scope, row core.ListRow) core.Node {
+									item := func() models.MessageItem {
+										msgs := app.Messages.Get()
+										idx := row.Index()
+										if idx >= 0 && idx < len(msgs) {
+											return msgs[idx]
+										}
+										return models.MessageItem{}
+									}
+									return messageBubble(cx, app, item, row.Index, currentUserID)
+								},
+								OnLoadMoreAtStart: func() {
+									if !app.HasMoreMessages.Get() || app.IsLoadingMessages.Get() {
+										return
+									}
+									if c := app.SelectedChat.Get(); c != nil {
+										app.LoadMessages(c.ChatID, false)
+									}
+								},
+								LoadMoreAtStartThreshold: 0.15,
+								OnScroll:                 onMsgScroll,
+								StyleFunc: func() core.Style {
+									sizes := components.SizeConfigFor(cx.Env())
+									headerHeight := max(sizes.HeaderPillHeight, max(40, ui.ShellHeaderHeight(cx)-8))
+									topPad := chatHeaderTop(cx, isCompact) + headerHeight + 12
+									return core.Style{
+										FlexGrow:   1,
+										FlexShrink: core.Shrink(1),
+										Padding: core.Edges{
+											Top:    topPad,
+											Left:   16,
+											Right:  16,
+											Bottom: 84,
 										},
-										StyleFunc: func() core.Style {
-											sizes := components.SizeConfigFor(cx.Env())
-											headerHeight := max(sizes.HeaderPillHeight, max(40, ui.ShellHeaderHeight(cx)-8))
-											topPad := chatHeaderTop(cx, isCompact) + headerHeight + 12
-											return core.Style{
-												Padding: core.Edges{
-													Top:    topPad,
-													Left:   16,
-													Right:  16,
-													Bottom: 84,
-												},
-											}
-										},
-										Children: scrollChildren,
-									},
+									}
 								},
 							},
 							floatingScrollButtonAt(
