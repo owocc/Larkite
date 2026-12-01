@@ -14,7 +14,7 @@ import (
 
 const (
 	blurMaxDimension = 320
-	blurBoxRadius    = 7
+	blurBoxRadius    = 10
 	blurBoxPasses    = 3
 )
 

@@ -1,6 +1,8 @@
 package state
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"os"
@@ -167,6 +169,9 @@ func (s *AppState) DeleteCustomWallpaper(id string) {
 	if removedPath != "" {
 		_ = os.Remove(removedPath)
 	}
+	if cachePath, err := wallpaperBlurCachePath(id); err == nil {
+		_ = os.Remove(cachePath)
+	}
 
 	s.wallpaperMu.Lock()
 	delete(s.wallpaperDataCache, id)
@@ -211,7 +216,8 @@ func (s *AppState) WallpaperBytes(item models.WallpaperItem) ([]byte, bool) {
 }
 
 // WallpaperBlurredBytes returns a pre-blurred, downscaled PNG version of a
-// raster wallpaper, computed once and cached to avoid per-frame blur shaders.
+// raster wallpaper, computed once and cached in memory and as a temporary cache
+// file on disk to avoid per-frame blur shaders and repeated recomputation.
 func (s *AppState) WallpaperBlurredBytes(item models.WallpaperItem) ([]byte, bool) {
 	if item.Format == "svg" {
 		return nil, false
@@ -223,6 +229,16 @@ func (s *AppState) WallpaperBlurredBytes(item models.WallpaperItem) ([]byte, boo
 	}
 	s.wallpaperMu.RUnlock()
 
+	cachePath, cacheErr := wallpaperBlurCachePath(item.ID)
+	if cacheErr == nil {
+		if cached, err := os.ReadFile(cachePath); err == nil && len(cached) > 0 {
+			s.wallpaperMu.Lock()
+			s.wallpaperBlurredCache[item.ID] = cached
+			s.wallpaperMu.Unlock()
+			return cached, true
+		}
+	}
+
 	raw, ok := s.WallpaperBytes(item)
 	if !ok {
 		return nil, false
@@ -230,6 +246,10 @@ func (s *AppState) WallpaperBlurredBytes(item models.WallpaperItem) ([]byte, boo
 	blurred, err := preblurImageToPNG(raw)
 	if err != nil {
 		return raw, true
+	}
+
+	if cacheErr == nil {
+		_ = os.WriteFile(cachePath, blurred, 0o644)
 	}
 
 	s.wallpaperMu.Lock()
@@ -278,6 +298,19 @@ func wallpaperStorageDir() (string, error) {
 		return "", fmt.Errorf("创建背景目录失败: %w", err)
 	}
 	return dir, nil
+}
+
+func wallpaperBlurCachePath(id string) (string, error) {
+	baseDir, err := os.UserCacheDir()
+	if err != nil || baseDir == "" {
+		baseDir = os.TempDir()
+	}
+	dir := filepath.Join(baseDir, "Larkite", "wallpaper_blur")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256([]byte(id))
+	return filepath.Join(dir, hex.EncodeToString(sum[:16])+".png"), nil
 }
 
 func readPickedFileBytes(file core.File) ([]byte, error) {

@@ -174,9 +174,9 @@ func ContentPanel(cx *core.Scope, app *state.AppState, router *Router, onClose f
 								When: func() bool { return router.Current().Page == pageAppearance },
 								Then: func(cx *core.Scope) core.Node {
 									return appearance.Page(cx, app, func() {
-										router.Push(pageWallpaperGallery, "选择背景", "")
-									}, func() {
 										router.Push(pageAppearanceLayout, "布局", "")
+									}, func() {
+										router.Push(pageChatWallpaper, "聊天背景", "")
 									})
 								},
 							},
@@ -184,6 +184,14 @@ func ContentPanel(cx *core.Scope, app *state.AppState, router *Router, onClose f
 								When: func() bool { return router.Current().Page == pageAppearanceLayout },
 								Then: func(cx *core.Scope) core.Node {
 									return appearance.LayoutPage(cx, app)
+								},
+							},
+							core.Show{
+								When: func() bool { return router.Current().Page == pageChatWallpaper },
+								Then: func(cx *core.Scope) core.Node {
+									return appearance.WallpaperPage(cx, app, func() {
+										router.Push(pageWallpaperGallery, "选择背景", "")
+									})
 								},
 							},
 							core.Show{

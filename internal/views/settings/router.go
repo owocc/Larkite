@@ -11,6 +11,7 @@ const (
 	pageGeneral          pageID = "general"
 	pageAppearance       pageID = "appearance"
 	pageAppearanceLayout pageID = "appearance_layout"
+	pageChatWallpaper    pageID = "chat_wallpaper"
 	pageWallpaperGallery pageID = "wallpaper_gallery"
 	pagePowerSaving      pageID = "power_saving"
 	pageNetwork          pageID = "network"

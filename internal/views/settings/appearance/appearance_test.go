@@ -15,6 +15,7 @@ func TestAppearancePageControlsAndPreview(t *testing.T) {
 	var appState *state.AppState
 
 	layoutOpened := false
+	wallpaperOpened := false
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		appState = state.NewAppState(cx)
 		return core.View{
@@ -23,7 +24,7 @@ func TestAppearancePageControlsAndPreview(t *testing.T) {
 				ui.ScrollView{
 					Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 					Children: []core.Node{
-						Page(cx, appState, nil, func() { layoutOpened = true }),
+						Page(cx, appState, func() { layoutOpened = true }, func() { wallpaperOpened = true }),
 					},
 				},
 			},
@@ -90,6 +91,19 @@ func TestAppearancePageControlsAndPreview(t *testing.T) {
 	app.Settle()
 	if !layoutOpened {
 		t.Fatalf("expected pressing nav-appearance-layout to invoke onOpenLayout")
+	}
+
+	// Wallpaper navigation row opens the Chat Wallpaper subpage; inline controls are moved out
+	if app.Exists("slider-wallpaper-opacity") || app.Exists("switch-wallpaper-blur") {
+		t.Fatalf("expected wallpaper controls to live on the dedicated wallpaper subpage, not on appearance.Page")
+	}
+	if !app.Exists("nav-appearance-wallpaper") {
+		t.Fatalf("expected nav-appearance-wallpaper to exist")
+	}
+	app.Press("nav-appearance-wallpaper")
+	app.Settle()
+	if !wallpaperOpened {
+		t.Fatalf("expected pressing nav-appearance-wallpaper to invoke onOpenWallpaper")
 	}
 
 	// Theme preset + primary accent color independence
@@ -267,7 +281,7 @@ func TestAppearanceMaterialSelectOptionsByPlatform(t *testing.T) {
 			var appState *state.AppState
 			app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 				appState = state.NewAppState(cx)
-				return Page(cx, appState, func() {})
+				return Page(cx, appState, func() {}, func() {})
 			}, nsgotest.Environment(tc.env))
 			app.Resize(600, 800)
 			app.Settle()
@@ -330,7 +344,7 @@ func TestAppearanceSidebarTabLabelsDefaultAndToggle(t *testing.T) {
 			var appState *state.AppState
 			app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 				appState = state.NewAppState(cx)
-				return Page(cx, appState, func() {})
+				return Page(cx, appState, func() {}, func() {})
 			}, nsgotest.Environment(tc.env))
 			app.Resize(600, 800)
 			app.Settle()
@@ -356,5 +370,120 @@ func TestAppearanceSidebarTabLabelsDefaultAndToggle(t *testing.T) {
 				t.Fatalf("[%s] expected persisted EffectiveSidebarTabLabels=%v, got %v", tc.name, !tc.wantDefault, got)
 			}
 		})
+	}
+}
+
+func TestWallpaperPageControls(t *testing.T) {
+	var appState *state.AppState
+	galleryOpened := false
+
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		appState = state.NewAppState(cx)
+		return core.View{
+			Style: core.Style{Width: core.Pt(420), Height: core.Pt(680)},
+			Children: []core.Node{
+				WallpaperPage(cx, appState, func() { galleryOpened = true }),
+			},
+		}
+	})
+	app.Settle()
+
+	if !app.Exists("settings-appearance-wallpaper-page") {
+		t.Fatalf("expected settings-appearance-wallpaper-page to exist")
+	}
+	if !app.Exists("btn-wallpaper-gallery") {
+		t.Fatalf("expected btn-wallpaper-gallery to exist")
+	}
+	if !app.Exists("btn-wallpaper-file") {
+		t.Fatalf("expected btn-wallpaper-file to exist")
+	}
+	if !app.Exists("slider-wallpaper-opacity") {
+		t.Fatalf("expected slider-wallpaper-opacity to exist")
+	}
+	if !app.Exists("switch-wallpaper-blur") {
+		t.Fatalf("expected switch-wallpaper-blur to exist")
+	}
+
+	app.Press("btn-wallpaper-gallery")
+	app.Settle()
+	if !galleryOpened {
+		t.Fatalf("expected pressing btn-wallpaper-gallery to invoke onOpenGallery")
+	}
+
+	initialBlur := appState.WallpaperConfig.Get().Blur
+	app.Press("switch-wallpaper-blur")
+	app.Settle()
+	if got := appState.WallpaperConfig.Get().Blur; got == initialBlur {
+		t.Fatalf("expected switch-wallpaper-blur to toggle Blur from %v", initialBlur)
+	}
+
+	appState.SelectWallpaper("pattern-dots")
+	app.Settle()
+	if !app.Exists("btn-wallpaper-clear") {
+		t.Fatalf("expected btn-wallpaper-clear to appear when a wallpaper is active")
+	}
+	app.Press("btn-wallpaper-clear")
+	app.Settle()
+	if got := appState.ActiveWallpaperID.Get(); got != "" {
+		t.Fatalf("expected ActiveWallpaperID to clear after pressing btn-wallpaper-clear, got %q", got)
+	}
+}
+
+func TestRenderWallpaperLayerBlurOnLinux(t *testing.T) {
+	var appState *state.AppState
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		appState = state.NewAppState(cx)
+		return core.View{
+			Style: core.Style{Width: core.Pt(400), Height: core.Pt(600)},
+			Children: []core.Node{
+				core.Dynamic(func(cx *core.Scope) core.Node {
+					wp := appState.ActiveWallpaper()
+					if wp == nil {
+						return nil
+					}
+					return RenderWallpaperLayer(cx, appState, *wp, false)
+				}),
+			},
+		}
+	}, nsgotest.Environment(core.Environment{OS: core.OSLinux, Idiom: core.IdiomDesktop}))
+
+	// Raster wallpaper (PNG): uses pre-blurred cached PNG bytes without real-time BlurRadius shaders.
+	appState.SelectWallpaper("builtin:flowers_cutout.png")
+	appState.SetWallpaperBlur(false)
+	app.Settle()
+
+	unblurredNode := RenderWallpaperLayer(nil, appState, *appState.ActiveWallpaper(), false)
+	imgUnblurred, ok := unblurredNode.(core.Image)
+	if !ok {
+		t.Fatalf("expected core.Image for PNG wallpaper, got %T", unblurredNode)
+	}
+	if imgUnblurred.BlurRadius != 0 {
+		t.Fatalf("expected BlurRadius=0 when Blur is off, got %v", imgUnblurred.BlurRadius)
+	}
+
+	appState.SetWallpaperBlur(true)
+	app.Settle()
+	blurredNode := RenderWallpaperLayer(nil, appState, *appState.ActiveWallpaper(), false)
+	imgBlurred, ok := blurredNode.(core.Image)
+	if !ok {
+		t.Fatalf("expected core.Image for PNG wallpaper, got %T", blurredNode)
+	}
+	if imgBlurred.BlurRadius != 0 {
+		t.Fatalf("expected BlurRadius=0 (pre-blurred, no real-time shader), got %v", imgBlurred.BlurRadius)
+	}
+	if len(imgBlurred.Source.Data) == 0 || len(imgBlurred.Source.Data) == len(imgUnblurred.Source.Data) {
+		t.Fatalf("expected pre-blurred PNG bytes to differ from raw bytes (blurred=%d raw=%d)", len(imgBlurred.Source.Data), len(imgUnblurred.Source.Data))
+	}
+
+	// SVG wallpaper: softens opacity without real-time blur Filters.
+	appState.SelectWallpaper("builtin:pattern-1.svg")
+	app.Settle()
+	svgNode := RenderWallpaperLayer(nil, appState, *appState.ActiveWallpaper(), false)
+	svgBlurred, ok := svgNode.(core.SVGView)
+	if !ok {
+		t.Fatalf("expected core.SVGView for SVG wallpaper, got %T", svgNode)
+	}
+	if len(svgBlurred.Style.Filters) != 0 {
+		t.Fatalf("expected SVGView to avoid real-time blur Filters, got %+v", svgBlurred.Style.Filters)
 	}
 }
