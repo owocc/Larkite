@@ -711,3 +711,34 @@ func TestThreeColumnCardLayoutsIndependent(t *testing.T) {
 		t.Fatalf("expected settings-center-area with CornerRadius 0 when CenterInsetLayout is false")
 	}
 }
+
+func TestSwitchingChatClosesChatDetailOverlay(t *testing.T) {
+	var appState *state.AppState
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		appState = state.NewAppState(cx)
+		chat1 := models.ChatItem{ChatID: "oc_detail_1", Name: "Chat One", ChatMode: "group"}
+		chat2 := models.ChatItem{ChatID: "oc_detail_2", Name: "Chat Two", ChatMode: "group"}
+		appState.Chats.Set([]models.ChatItem{chat1, chat2})
+		appState.SelectedChat.Set(&chat1)
+		return MainView(cx, appState)
+	}, nsgotest.Environment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop}))
+
+	app.Resize(900, 640)
+	app.Settle()
+
+	app.Press("chat-header-title")
+	app.Settle()
+	if !appState.ShowInspector.Get() || !app.Exists("chat-detail-overlay") {
+		t.Fatalf("expected chat-detail-overlay to be open after pressing chat-header-title")
+	}
+
+	app.Press("chat-row-oc_detail_2")
+	app.Settle()
+
+	if appState.ShowInspector.Get() || app.Exists("chat-detail-overlay") {
+		t.Fatalf("expected chat-detail-overlay to close after switching to another chat item in sidebar")
+	}
+	if sel := appState.SelectedChat.Get(); sel == nil || sel.ChatID != "oc_detail_2" {
+		t.Fatalf("expected SelectedChat to switch to oc_detail_2, got %+v", sel)
+	}
+}

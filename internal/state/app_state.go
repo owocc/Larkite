@@ -2030,6 +2030,9 @@ func (s *AppState) SelectChat(chat *models.ChatItem) {
 	s.SelectedChat.Set(&c)
 	s.ClearUnreadForChat(c.ChatID)
 	if prev == nil || prev.ChatID != c.ChatID {
+		if s.ShowInspector.Get() && s.RightPanelMode.Get() == "inspector" {
+			s.ShowInspector.Set(false)
+		}
 		s.ReplyingTo.Set(nil)
 		s.MessagePageToken.Set("")
 		s.HasMoreMessages.Set(false)
