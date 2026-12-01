@@ -1975,7 +1975,9 @@ func chatDetailOverlay(
 		}
 	}
 	return core.View{
-		TestID: "chat-detail-overlay",
+		TestID:  "chat-detail-overlay",
+		Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOff},
+		OnPress: func(core.PressEvent) {},
 		Style: core.Style{
 			Position: core.Absolute,
 			Top:      core.Pt(0),

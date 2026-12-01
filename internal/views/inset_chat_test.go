@@ -510,6 +510,9 @@ func TestChatHeaderMoreMenuUsesNativeMenu(t *testing.T) {
 	if !desktopState.ShowInspector.Get() || !desktopApp.Exists("chat-detail-overlay") {
 		t.Fatalf("expected choosing 查看详情 in native PopupMenu to open chat-detail-overlay")
 	}
+	if overlay := desktopApp.Find("chat-detail-overlay"); overlay == nil || overlay.Props.WindowDrag != core.WindowDragOff {
+		t.Fatalf("expected chat-detail-overlay to set WindowDragOff so underlying chat-header WindowDragOn does not swallow back button clicks, got %+v", overlay)
+	}
 
 	// Clicking back button on overlay returns to chat.
 	desktopApp.Press("btn-chat-detail-back")

@@ -885,6 +885,10 @@ func telegramComposer(
 		Glass:    app.LiquidGlassEnabled,
 		Material: app.SurfaceMaterial,
 		TestID:   "chat-composer",
+		Desktop:  core.DesktopViewProps{WindowDrag: core.WindowDragOff},
+		OnPress: func() {
+			ref.Focus()
+		},
 		CornerRadiusFn: func() core.Points {
 			mounted.Get()
 			rev.Get()
