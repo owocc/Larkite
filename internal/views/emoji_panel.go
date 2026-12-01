@@ -117,12 +117,11 @@ func telegramEmojiPanel(
 			// Subheader: Telegram-style "Emoji" tab indicator
 			core.View{
 				Style: core.Style{
-					Direction:      core.Row,
-					AlignItems:     core.AlignCenter,
-					JustifyContent: core.JustifySpaceBetween,
-					Padding:        core.Edges{Top: 4, Left: 12, Right: 12, Bottom: 0},
-					Borders:        core.Edges{Bottom: 1},
-					BorderColor:    colors.Line(),
+					Direction:   core.Row,
+					AlignItems:  core.AlignCenter,
+					Padding:     core.Edges{Top: 4, Left: 12, Right: 12, Bottom: 0},
+					Borders:     core.Edges{Bottom: 1},
+					BorderColor: colors.Line(),
 				},
 				Children: []core.Node{
 					core.View{
@@ -137,10 +136,6 @@ func telegramEmojiPanel(
 								Style:   core.Style{FontSize: 13, FontWeight: core.FontWeightSemibold, Color: colors.Accent()},
 							},
 						},
-					},
-					core.Text{
-						Content: "系统表情",
-						Style:   core.Style{FontSize: 11, Color: colors.Faint()},
 					},
 				},
 			},
@@ -237,18 +232,28 @@ func telegramEmojiPanel(
 				},
 			},
 
-			// Bottom Category Bar (Telegram-style)
+			// Bottom Category Bar (Telegram-style, horizontally scrollable)
 			core.View{
 				Style: core.Style{
-					Direction:      core.Row,
-					AlignItems:     core.AlignCenter,
-					JustifyContent: core.JustifySpaceAround,
-					Padding:        core.Symmetric(6, 4),
-					Borders:        core.Edges{Top: 1},
-					BorderColor:    colors.Line(),
-					Background:     colors.Inset(),
+					Borders:     core.Edges{Top: 1},
+					BorderColor: colors.Line(),
+					Background:  colors.Inset(),
+					FlexShrink:  core.NoShrink,
 				},
-				Children: categoryBarButtons(cx, activeCat, searchQuery, listRef),
+				Children: []core.Node{
+					core.Scroll{
+						TestID:        "emoji-category-scroll",
+						Horizontal:    true,
+						HideIndicator: true,
+						Style: core.Style{
+							Direction:  core.Row,
+							AlignItems: core.AlignCenter,
+							Gap:        4,
+							Padding:    core.Symmetric(6, 8),
+						},
+						Children: categoryBarButtons(cx, activeCat, searchQuery, listRef),
+					},
+				},
 			},
 		},
 	}

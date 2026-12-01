@@ -1,6 +1,7 @@
 package views
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/nsgo-dev/nsgo/core"
@@ -115,5 +116,40 @@ func TestEmojiPanelSystemEmojiSearchAndPick(t *testing.T) {
 	app.Press("emoji-cell-search-r0-0")
 	if picked == "" {
 		t.Fatalf("expected non-empty emoji pick after English search")
+	}
+}
+
+func TestEmojiPanelNoSystemLabelAndScrollableCategories(t *testing.T) {
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		return core.View{
+			Style: core.Style{Width: core.Pt(220), Height: core.Pt(480)},
+			Children: []core.Node{
+				telegramEmojiPanel(cx, nil),
+			},
+		}
+	}, nsgotest.Size(300, 600))
+
+	if strings.Contains(app.Dump(), "系统表情") {
+		t.Fatalf("expected 系统表情 text to be removed from emoji panel\n%s", app.Dump())
+	}
+
+	scrollNode := app.Find("emoji-category-scroll")
+	if scrollNode == nil {
+		t.Fatalf("expected emoji-category-scroll to mount\n%s", app.Dump())
+	}
+	if scrollNode.Frame.Size.Width <= 0 || scrollNode.Frame.Size.Width > 220 {
+		t.Fatalf("expected emoji-category-scroll width to fit container <=220, got %v", scrollNode.Frame.Size.Width)
+	}
+
+	// Verify category bar can scroll horizontally and last category ("旗帜") is reachable.
+	app.Scroll("emoji-category-scroll", 200)
+	app.Settle()
+	if flagBtn := app.Find("旗帜"); flagBtn == nil {
+		t.Fatalf("expected 旗帜 category button in scrollable category bar\n%s", app.Dump())
+	}
+	app.Press("旗帜")
+	app.Settle()
+	if !app.Exists("emoji-cell-flags-r0-0") {
+		t.Fatalf("expected flags emoji grid after pressing 旗帜 category\n%s", app.Dump())
 	}
 }

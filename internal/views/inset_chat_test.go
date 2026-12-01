@@ -638,6 +638,13 @@ func TestThreeColumnCardLayoutsIndependent(t *testing.T) {
 	plainSidebar := app.Find("plain-sidebar-card")
 	centerCard := app.Find("chat-message-card")
 	plainRight := app.Find("plain-right-panel-card")
+	emojiPanel := app.Find("telegram-emoji-panel")
+	if emojiPanel == nil {
+		t.Fatalf("expected telegram-emoji-panel inside right panel")
+	}
+	if emojiPanel.Frame.Origin.Y != plainRight.Frame.Origin.Y {
+		t.Fatalf("expected right panel to have no top title bar (emojiPanel Y=%v, plainRight Y=%v)", emojiPanel.Frame.Origin.Y, plainRight.Frame.Origin.Y)
+	}
 	if plainSidebar == nil || plainSidebar.Style.CornerRadius != 0 || plainSidebar.Style.BorderWidth != 0 || plainSidebar.Style.Borders != (core.Edges{}) {
 		t.Fatalf("expected plain-sidebar-card with CornerRadius 0 and hidden borders when center card is enabled")
 	}

@@ -610,18 +610,6 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 		},
 	}
 
-	rightHeaderNodes := []core.Node{
-		core.Text{
-			ContentFunc: func() string {
-				if app.RightPanelMode.Get() == "emoji" {
-					return "表情"
-				}
-				return "会话详情"
-			},
-			Style: core.Style{FontSize: 14, FontWeight: core.FontWeightSemibold},
-		},
-	}
-
 	rightNodes := []core.Node{
 		core.Dynamic(func(cx *core.Scope) core.Node {
 			if app.RightPanelMode.Get() == "emoji" {
@@ -1402,19 +1390,6 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 														return style
 													},
 													Children: []core.Node{
-														core.View{
-															Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOn},
-															Style: core.Style{
-																Direction:      core.Row,
-																AlignItems:     core.AlignCenter,
-																JustifyContent: core.JustifySpaceBetween,
-																Height:         core.Pt(44),
-																Padding:        core.Symmetric(0, 14),
-																Borders:        core.Edges{Bottom: 1},
-															},
-															StyleFunc: func() core.Style { return core.Style{BorderColor: app.Theme.Line()} },
-															Children:  rightHeaderNodes,
-														},
 														core.View{
 															Style:    core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 															Children: rightNodes,
