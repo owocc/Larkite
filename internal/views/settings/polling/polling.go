@@ -78,7 +78,7 @@ func Page(cx *core.Scope, app *state.AppState) core.Node {
 					},
 					Children: []core.Node{
 						core.View{
-							Style: core.Style{Gap: 2, FlexShrink: 1},
+							Style: core.Style{Gap: 2, FlexShrink: core.Shrink(1)},
 							Children: []core.Node{
 								core.Text{
 									ContentFunc: func() string {

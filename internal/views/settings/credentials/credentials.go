@@ -59,7 +59,7 @@ func ListPage(
 				Children: []core.Node{
 					core.Text{
 						Content:   "管理多个应用凭证，账号将与凭证 ID 不可变绑定",
-						Style:     core.Style{FontSize: 12, FlexShrink: 1},
+						Style:     core.Style{FontSize: 12, FlexShrink: core.Shrink(1)},
 						StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
 					},
 					ui.Button{
@@ -97,12 +97,12 @@ func ListPage(
 												Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifySpaceBetween, Gap: 8},
 												Children: []core.Node{
 													core.View{
-														Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, FlexShrink: 1},
+														Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, FlexShrink: core.Shrink(1)},
 														Children: []core.Node{
 															core.Text{
 																Content:   cred.DisplayName(),
 																MaxLines:  1,
-																Style:     core.Style{FontSize: 13, FontWeight: core.FontWeightSemibold, FlexShrink: 1},
+																Style:     core.Style{FontSize: 13, FontWeight: core.FontWeightSemibold, FlexShrink: core.Shrink(1)},
 																StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Text()} },
 															},
 															func() core.Node {

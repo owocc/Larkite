@@ -69,8 +69,8 @@ type AppState struct {
 	ShowAddChatDialog  *core.Signal[bool]
 	ActiveMediaPreview *core.Signal[*models.MediaPreview]
 	SidebarOpen        *core.Signal[bool]
-	SidebarWidth      *core.Signal[core.Points]
-	SidebarCollapsed  *core.Signal[bool]
+	SidebarWidth       *core.Signal[core.Points]
+	SidebarCollapsed   *core.Signal[bool]
 
 	// Chats
 	Chats         *core.Signal[[]models.ChatItem]

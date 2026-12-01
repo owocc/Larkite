@@ -110,7 +110,7 @@ func Page(cx *core.Scope, app *state.AppState, onClose func()) core.Node {
 										},
 										Children: []core.Node{
 											core.View{
-												Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10, FlexShrink: 1},
+												Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10, FlexShrink: core.Shrink(1)},
 												Children: []core.Node{
 													ui.Avatar{
 														Name:  acc.DisplayName(),
@@ -119,7 +119,7 @@ func Page(cx *core.Scope, app *state.AppState, onClose func()) core.Node {
 														Style: core.Style{Overflow: core.Hidden},
 													},
 													core.View{
-														Style: core.Style{Gap: 2, FlexShrink: 1},
+														Style: core.Style{Gap: 2, FlexShrink: core.Shrink(1)},
 														Children: []core.Node{
 															core.Text{
 																Content:   acc.DisplayName(),

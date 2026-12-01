@@ -227,13 +227,13 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 
 	sidebarNodes := []core.Node{
 		core.View{
-			Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), ZIndex: 1},
+			Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), ZIndex: 1},
 			Children: []core.Node{
 				core.Show{
 					When: func() bool { return !meTabOpen.Get() },
 					Then: func(cx *core.Scope) core.Node {
 						return core.View{
-							Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+							Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 							Children: []core.Node{
 								// Search header (hidden in icon-only collapsed mode)
 								core.Show{
@@ -282,11 +282,11 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 											},
 											Else: func(cx *core.Scope) core.Node {
 												return core.View{
-													Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+													Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 													Children: []core.Node{
 														ui.ScrollView{
 															Ref:          &chatScrollRef,
-															Style:        core.Style{FlexGrow: 1, FlexShrink: 1},
+															Style:        core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1)},
 															ContentStyle: core.Style{Gap: 2, Padding: core.Edges{Top: 4, Left: 8, Right: 8, Bottom: 68}},
 															OnScroll: func(ev core.ScrollEvent) {
 																if !ev.Stale {
@@ -362,7 +362,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 					Style: core.Style{
 						Direction:  core.Row,
 						AlignItems: core.AlignCenter,
-						FlexShrink: 1,
+						FlexShrink: core.Shrink(1),
 						MinWidth:   core.Pt(0),
 						Gap:        8,
 					},
@@ -378,12 +378,12 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 								Image:  avatarSource(c.Avatar),
 								Size:   avatarSize,
 								TestID: "chat-header-avatar",
-								Style:  core.Style{Overflow: core.Hidden, FlexShrink: 0},
+								Style:  core.Style{Overflow: core.Hidden, FlexShrink: core.NoShrink},
 							}
 						}),
 						core.View{
 							Style: core.Style{
-								FlexShrink: 1,
+								FlexShrink: core.Shrink(1),
 								MinWidth:   core.Pt(0),
 								Gap:        1,
 							},
@@ -577,7 +577,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 	}
 
 	chatBodyNode := core.View{
-		Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+		Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 		Children: []core.Node{
 			core.Show{
 				When: func() bool { return app.SelectedChat.Get() == nil },
@@ -656,7 +656,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 				}
 				return core.Style{
 					Height:         core.Pt(headerHeight),
-					FlexShrink:     0,
+					FlexShrink:     core.NoShrink,
 					Direction:      core.Row,
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifyEnd,
@@ -991,7 +991,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 		}
 
 		detailNode := core.View{
-			Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Overflow: core.Hidden},
+			Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Overflow: core.Hidden},
 			Children: []core.Node{
 				core.Show{
 					When: func() bool { return meTabOpen.Get() && (!isCompact() || meDetailOpen.Get()) },
@@ -1025,7 +1025,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 							When: func() bool { return !compactShowingList() },
 							Then: func(cx *core.Scope) core.Node {
 								return core.View{
-									Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+									Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 									Children: []core.Node{
 										// Layer 1: Background wallpaper
 										wallpaperNode,
@@ -1036,7 +1036,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 											Style: core.Style{
 												Direction:  core.Row,
 												FlexGrow:   1,
-												FlexShrink: 1,
+												FlexShrink: core.Shrink(1),
 												MinHeight:  core.Pt(0),
 												ZIndex:     2,
 											},
@@ -1052,7 +1052,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 											Children: []core.Node{
 												core.View{
 													TestID: "chat-pane",
-													Style:  core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), MinHeight: core.Pt(0)},
+													Style:  core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), MinHeight: core.Pt(0)},
 													Children: []core.Node{
 														chatBodyNode,
 													},
@@ -1176,7 +1176,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 															Style: core.Style{
 																Direction:  core.Row,
 																AlignItems: core.AlignCenter,
-																FlexShrink: 1,
+																FlexShrink: core.Shrink(1),
 																MinWidth:   core.Pt(0),
 																Gap:        8,
 															},
@@ -1216,7 +1216,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 																		Direction:  core.Row,
 																		AlignItems: core.AlignCenter,
 																		Padding:    core.Edges{Top: 4, Bottom: 4, Left: 4, Right: 14},
-																		FlexShrink: 1,
+																		FlexShrink: core.Shrink(1),
 																		MinWidth:   core.Pt(0),
 																		MinHeight:  core.Pt(sizes.HeaderPillHeight),
 																		Gap:        8,
@@ -1241,7 +1241,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 																Direction:  core.Row,
 																AlignItems: core.AlignCenter,
 																Height:     core.Pt(sizes.HeaderPillHeight),
-																FlexShrink: 0,
+																FlexShrink: core.NoShrink,
 															},
 															Children: actionsNodes,
 														},
@@ -1296,7 +1296,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 															Children:  rightHeaderNodes,
 														},
 														core.View{
-															Style:    core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+															Style:    core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 															Children: rightNodes,
 														},
 													},
@@ -1352,7 +1352,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 					return app.ShowInspector.Get() || (meTabOpen.Get() && meDetailOpen.Get() && settingsRouter.CanGoBack())
 				}
 				return core.Stack{
-					Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+					Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 					Children: []core.Node{
 						core.Screen{
 							TestID:       "main-sidebar-screen",
@@ -1396,7 +1396,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 			},
 			Else: func(cx *core.Scope) core.Node {
 				return core.View{
-					Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Overflow: core.Hidden},
+					Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Overflow: core.Hidden},
 					Children: []core.Node{
 						detailNode,
 						core.Show{
@@ -1424,7 +1424,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 	}
 
 	return core.View{
-		Style: core.Style{FlexGrow: 1, FlexShrink: 1},
+		Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1)},
 		OnLayout: func(b core.Bounds) {
 			if b.Size.Width > 0 && b.Size.Width != windowWidth.Get() {
 				windowWidth.Set(b.Size.Width)
@@ -1454,7 +1454,7 @@ func sidebarMeView(
 	}
 	return ui.ScrollView{
 		TestID:       "sidebar-me-view",
-		Style:        core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+		Style:        core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 		ContentStyle: core.Style{Padding: core.Edges{Top: topPad, Bottom: 72}},
 		Children: []core.Node{
 			settings.Menu(
@@ -1538,7 +1538,7 @@ func sidebarChatAvatar(
 		Style: core.Style{
 			Width:          core.Pt(size),
 			Height:         core.Pt(size),
-			FlexShrink:     0,
+			FlexShrink:     core.NoShrink,
 			AlignItems:     core.AlignCenter,
 			JustifyContent: core.JustifyCenter,
 			CornerRadius:   size / 2,
@@ -1645,7 +1645,7 @@ func chatRow(
 				When: func() bool { return !app.SidebarCollapsed.Get() },
 				Then: func(cx *core.Scope) core.Node {
 					return core.View{
-						Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Overflow: core.Hidden, Gap: 3},
+						Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Overflow: core.Hidden, Gap: 3},
 						Children: []core.Node{
 							core.View{
 								Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifySpaceBetween, Gap: 6},
@@ -1663,7 +1663,7 @@ func chatRow(
 												weight = core.FontWeightSemibold
 												col = app.Theme.SidebarSelectedText()
 											}
-											return core.Style{FontSize: 13, FontWeight: weight, Color: col, FlexShrink: 1, MinWidth: core.Pt(0)}
+											return core.Style{FontSize: 13, FontWeight: weight, Color: col, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}
 										},
 									},
 									core.Show{
@@ -1671,7 +1671,7 @@ func chatRow(
 										Then: func(cx *core.Scope) core.Node {
 											return core.Text{
 												ContentFunc: lastMsgTime,
-												Style:       core.Style{FontSize: 11, FlexShrink: 0},
+												Style:       core.Style{FontSize: 11, FlexShrink: core.NoShrink},
 												StyleFunc: func() core.Style {
 													if isSelected() {
 														return core.Style{Color: app.Theme.SidebarSelectedMuted()}
@@ -1690,7 +1690,7 @@ func chatRow(
 										ContentFunc:   preview,
 										MaxLines:      1,
 										EllipsizeMode: core.EllipsizeTail,
-										Style:         core.Style{FontSize: 12, FlexShrink: 1, MinWidth: core.Pt(0)},
+										Style:         core.Style{FontSize: 12, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 										StyleFunc: func() core.Style {
 											if isSelected() {
 												return core.Style{Color: app.Theme.SidebarSelectedMuted()}
@@ -1710,7 +1710,7 @@ func chatRow(
 													CornerRadius:   9,
 													AlignItems:     core.AlignCenter,
 													JustifyContent: core.JustifyCenter,
-													FlexShrink:     0,
+													FlexShrink:     core.NoShrink,
 												},
 												StyleFunc: func() core.Style {
 													return core.Style{Background: app.Theme.Accent()}
@@ -1826,7 +1826,7 @@ func chatDetailContent(
 	}
 
 	return core.View{
-		Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+		Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 		Children: []core.Node{
 			// Messages Area
 			core.Show{
@@ -1842,12 +1842,12 @@ func chatDetailContent(
 				},
 				Else: func(cx *core.Scope) core.Node {
 					return core.View{
-						Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+						Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 						Children: []core.Node{
 							core.Scroll{
 								Ref:      &msgScrollRef,
 								TestID:   "chat-message-scroll",
-								Style:    core.Style{FlexGrow: 1, FlexShrink: 1},
+								Style:    core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1)},
 								OnScroll: onMsgScroll,
 								Children: []core.Node{
 									core.View{
@@ -2018,7 +2018,7 @@ func chatDetailOverlay(
 			},
 			// Scrollable profile-style detail body
 			core.Scroll{
-				Style: core.Style{FlexGrow: 1, FlexShrink: 1},
+				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1)},
 				Children: []core.Node{
 					core.View{
 						Style: core.Style{AlignItems: core.AlignCenter},
@@ -2210,7 +2210,7 @@ func chatDetailOverlay(
 func inspectorPanel(cx *core.Scope, app *state.AppState, currentUserName, currentUserID func() string) core.Node {
 	colors := ui.ColorsOf(cx)
 	return ui.ScrollView{
-		Style:        core.Style{FlexGrow: 1, FlexShrink: 1},
+		Style:        core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1)},
 		ContentStyle: core.Style{Padding: core.All(14), Gap: 14},
 		Children: []core.Node{
 			core.Show{
@@ -2305,7 +2305,7 @@ func addChatDialog(
 								OnChange:    chatIDInput.Set,
 								OnSubmit:    func(string) { app.SearchUsers(chatIDInput.Get()) },
 								Placeholder: "输入姓名搜索用户，或输入 oc_... Chat ID",
-								Style:       core.Style{FlexGrow: 1, FlexShrink: 1},
+								Style:       core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1)},
 							},
 							ui.Button{
 								Text:    "搜用户",

@@ -191,7 +191,7 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 	isCompact := func() bool { return isCompactWidth(windowWidth.Get()) }
 
 	return core.View{
-		Style:     core.Style{FlexGrow: 1, FlexShrink: 1},
+		Style:     core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1)},
 		StyleFunc: func() core.Style { return core.Style{Background: app.Theme.Background()} },
 		OnLayout: func(b core.Bounds) {
 			if b.Size.Width > 0 && b.Size.Width != windowWidth.Get() {
@@ -200,7 +200,7 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 		},
 		Children: []core.Node{
 			core.Stack{
-				Style: core.Style{FlexGrow: 1, FlexShrink: 1},
+				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1)},
 				Children: []core.Node{
 					core.Screen{
 						TestID:       "login-root-screen",
@@ -208,7 +208,7 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 						StyleFunc:    func() core.Style { return core.Style{Background: app.Theme.Background()} },
 						Children: []core.Node{
 							ui.ScrollView{
-								Style: core.Style{FlexGrow: 1, FlexShrink: 1},
+								Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1)},
 								ContentStyle: core.Style{
 									Padding:    core.Symmetric(32, 24),
 									PaddingEnv: core.EnvEdges{Top: core.EnvSafeArea},
@@ -356,7 +356,7 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 																				Value:       manualCode.Get,
 																				OnChange:    manualCode.Set,
 																				Placeholder: "http://127.0.0.1:8989/callback?code=...",
-																				Style:       core.Style{FlexGrow: 1, FlexShrink: 1},
+																				Style:       core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1)},
 																			},
 																			ui.Button{
 																				Text:    "提交",
@@ -528,7 +528,7 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 										Style: core.Style{
 											Direction:  core.Row,
 											FlexGrow:   1,
-											FlexShrink: 1,
+											FlexShrink: core.Shrink(1),
 											MinHeight:  core.Pt(0),
 											PaddingEnv: core.EnvEdges{Top: core.EnvSafeArea},
 										},
@@ -568,7 +568,7 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 														},
 													},
 													ui.ScrollView{
-														Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+														Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 														Children: []core.Node{
 															settings.Menu(cx, app, settingsRouter, func() { app.ShowSettings.Set(false) }),
 														},
@@ -576,7 +576,7 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 												},
 											},
 											core.View{
-												Style:     core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), MinHeight: core.Pt(0)},
+												Style:     core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), MinHeight: core.Pt(0)},
 												StyleFunc: func() core.Style { return core.Style{Background: app.Theme.Surface()} },
 												Children: []core.Node{
 													settings.ContentPanel(cx, app, settingsRouter, func() { app.ShowSettings.Set(false) }),

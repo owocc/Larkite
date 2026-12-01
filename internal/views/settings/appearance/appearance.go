@@ -163,7 +163,7 @@ func Page(cx *core.Scope, app *state.AppState, onOpenGallery func()) core.Node {
 											Overflow:       core.Hidden,
 											AlignItems:     core.AlignCenter,
 											JustifyContent: core.JustifyCenter,
-											FlexShrink:     0,
+											FlexShrink:     core.NoShrink,
 										},
 										StyleFunc: func() core.Style {
 											return core.Style{
@@ -185,7 +185,7 @@ func Page(cx *core.Scope, app *state.AppState, onOpenGallery func()) core.Node {
 									},
 									// Actions: Choose from gallery / Choose from file / Reset
 									core.View{
-										Style: core.Style{FlexGrow: 1, FlexShrink: 1, Gap: 6},
+										Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), Gap: 6},
 										Children: []core.Node{
 											wallpaperOptionRow(cx, app, lucide.Images, "从相册选择", "btn-wallpaper-gallery", func() {
 												if onOpenGallery != nil {
@@ -259,7 +259,7 @@ func Page(cx *core.Scope, app *state.AppState, onOpenGallery func()) core.Node {
 								},
 								Children: []core.Node{
 									core.View{
-										Style: core.Style{Gap: 2, FlexShrink: 1},
+										Style: core.Style{Gap: 2, FlexShrink: core.Shrink(1)},
 										Children: []core.Node{
 											core.Text{
 												Content:   "模糊效果",
@@ -328,7 +328,7 @@ func switchSettingRow(
 		},
 		Children: []core.Node{
 			core.View{
-				Style: core.Style{Gap: 2, FlexShrink: 1},
+				Style: core.Style{Gap: 2, FlexShrink: core.Shrink(1)},
 				Children: []core.Node{
 					core.Text{
 						Content:   title,
@@ -437,7 +437,7 @@ func previewMessageRow(
 					CornerRadius:   11,
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifyCenter,
-					FlexShrink:     0,
+					FlexShrink:     core.NoShrink,
 				},
 				StyleFunc: func() core.Style {
 					return core.Style{Background: ui.Alpha(app.Theme.Accent(), 0.22)}
@@ -470,7 +470,7 @@ func themePresetStrip(cx *core.Scope, app *state.AppState) core.Node {
 	return ui.ScrollView{
 		Horizontal:   true,
 		EdgeColor:    func() core.Color { return app.Theme.Inset() },
-		Style:        core.Style{Height: core.Pt(92), FlexShrink: 0},
+		Style:        core.Style{Height: core.Pt(92), FlexShrink: core.NoShrink},
 		ContentStyle: core.Style{Direction: core.Row, AlignItems: core.AlignStart, Gap: 10, Padding: core.Symmetric(12, 14)},
 		Children:     cards,
 	}
@@ -516,7 +516,7 @@ func themePresetCard(cx *core.Scope, app *state.AppState, preset theme.Preset) c
 			AlignItems: core.AlignCenter,
 			Gap:        5,
 			Width:      core.Pt(80),
-			FlexShrink: 0,
+			FlexShrink: core.NoShrink,
 		},
 		Children: []core.Node{
 			core.View{
@@ -604,7 +604,7 @@ func accentColorStrip(cx *core.Scope, app *state.AppState) core.Node {
 	return ui.ScrollView{
 		Horizontal:   true,
 		EdgeColor:    func() core.Color { return app.Theme.Inset() },
-		Style:        core.Style{Height: core.Pt(56), FlexShrink: 0},
+		Style:        core.Style{Height: core.Pt(56), FlexShrink: core.NoShrink},
 		ContentStyle: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10, Padding: core.Symmetric(12, 14)},
 		Children:     swatches,
 	}
@@ -634,7 +634,7 @@ func accentDefaultSwatch(cx *core.Scope, app *state.AppState) core.Node {
 			CornerRadius:   16,
 			AlignItems:     core.AlignCenter,
 			JustifyContent: core.JustifyCenter,
-			FlexShrink:     0,
+			FlexShrink:     core.NoShrink,
 		},
 		StyleFunc: func() core.Style {
 			if isSelected() {
@@ -694,7 +694,7 @@ func accentColorSwatch(cx *core.Scope, app *state.AppState, preset theme.AccentP
 			CornerRadius:   16,
 			AlignItems:     core.AlignCenter,
 			JustifyContent: core.JustifyCenter,
-			FlexShrink:     0,
+			FlexShrink:     core.NoShrink,
 		},
 		StyleFunc: func() core.Style {
 			if isSelected() {
@@ -770,7 +770,7 @@ func appearanceModeSegmented(cx *core.Scope, app *state.AppState) core.Node {
 			},
 			Style: core.Style{
 				FlexGrow:       1,
-				FlexShrink:     1,
+				FlexShrink:     core.Shrink(1),
 				FlexBasis:      core.Pt(0),
 				Padding:        core.Symmetric(7, 10),
 				CornerRadius:   9,
@@ -866,7 +866,7 @@ func materialSelectRow(cx *core.Scope, app *state.AppState) core.Node {
 		},
 		Children: []core.Node{
 			core.View{
-				Style: core.Style{FlexShrink: 1, MinWidth: core.Pt(0), Gap: 2},
+				Style: core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 2},
 				Children: []core.Node{
 					core.Text{
 						Content:   "材质",
@@ -882,7 +882,7 @@ func materialSelectRow(cx *core.Scope, app *state.AppState) core.Node {
 			},
 			ui.Select[models.SurfaceMaterial]{
 				TestID:   "select-appearance-material",
-				Style:    core.Style{Width: core.Pt(120), FlexShrink: 0},
+				Style:    core.Style{Width: core.Pt(120), FlexShrink: core.NoShrink},
 				Value:    func() models.SurfaceMaterial { return app.GeneralConfig.Get().EffectiveMaterial(isApple) },
 				OnChange: app.SetSurfaceMaterial,
 				Options:  materialSelectOptions(isApple),

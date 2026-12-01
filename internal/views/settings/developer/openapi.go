@@ -103,7 +103,7 @@ func OpenAPIPage(cx *core.Scope, app *state.AppState) core.Node {
 						Value:       endpoint.Get,
 						OnChange:    endpoint.Set,
 						Placeholder: baseURL + "/open-apis/...",
-						Style:       core.Style{FlexGrow: 1, FlexShrink: 1},
+						Style:       core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1)},
 					},
 					ui.Button{
 						Text:      "发送",
@@ -173,7 +173,7 @@ func OpenAPIPage(cx *core.Scope, app *state.AppState) core.Node {
 				},
 				Children: []core.Node{
 					ui.ScrollView{
-						Style:        core.Style{FlexGrow: 1, FlexShrink: 1},
+						Style:        core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1)},
 						ContentStyle: core.Style{Padding: core.All(12)},
 						Children: []core.Node{
 							core.Text{

@@ -29,15 +29,15 @@ var segmentedTabsLift = core.Transition{
 // between macOS 26 Liquid Glass and a flat solid surface, and supports horizontal
 // dragging across tabs to switch selection.
 type SegmentedTabs[T comparable] struct {
-	Theme     theme.Colors
-	Glass     func() bool
-	Material  func() models.SurfaceMaterial
-	Options   []ui.Option[T]
-	Value     func() T
-	OnChange  func(T)
-	Size      ui.Size
-	Label     string
-	LabelFunc func() string
+	Theme        theme.Colors
+	Glass        func() bool
+	Material     func() models.SurfaceMaterial
+	Options      []ui.Option[T]
+	Value        func() T
+	OnChange     func(T)
+	Size         ui.Size
+	Label        string
+	LabelFunc    func() string
 	TestID       string
 	TabStyle     core.Style
 	TabStyleFunc func() core.Style

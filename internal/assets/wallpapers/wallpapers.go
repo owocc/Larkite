@@ -48,8 +48,8 @@ func ReadBuiltin(idOrFilename string) ([]byte, bool) {
 }
 
 var (
-	svgOpenTagRe       = regexp.MustCompile(`(?is)<svg\b([^>]*)>`)
-	preserveAspectRe   = regexp.MustCompile(`(?is)\s+preserveAspectRatio\s*=\s*(?:"[^"]*"|'[^']*')`)
+	svgOpenTagRe     = regexp.MustCompile(`(?is)<svg\b([^>]*)>`)
+	preserveAspectRe = regexp.MustCompile(`(?is)\s+preserveAspectRatio\s*=\s*(?:"[^"]*"|'[^']*')`)
 )
 
 // EnsureSVGCover sets preserveAspectRatio="xMidYMid slice" on the root <svg>

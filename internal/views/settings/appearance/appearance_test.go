@@ -20,7 +20,7 @@ func TestAppearancePageControlsAndPreview(t *testing.T) {
 			Style: core.Style{Width: core.Pt(380), Height: core.Pt(840)},
 			Children: []core.Node{
 				ui.ScrollView{
-					Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+					Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 					Children: []core.Node{
 						Page(cx, appState, nil),
 					},

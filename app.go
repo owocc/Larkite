@@ -43,7 +43,7 @@ func Root(cx *core.Scope) core.Node {
 	})
 
 	return core.View{
-		Style: core.Style{FlexGrow: 1, FlexShrink: 1},
+		Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1)},
 		StyleFunc: func() core.Style {
 			bottomEnv := core.EnvSafeArea
 			if cx.Env().KeyboardHeight() > 0 {

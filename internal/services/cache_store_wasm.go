@@ -344,7 +344,9 @@ func (a *AccountCache) PutMedia(cacheKey string, cat models.MediaCategory, _, _ 
 	return "", nil
 }
 
-func (a *AccountCache) GetMediaPath(_ string, _ models.MediaCategory) (string, bool) { return "", false }
+func (a *AccountCache) GetMediaPath(_ string, _ models.MediaCategory) (string, bool) {
+	return "", false
+}
 
 func (a *AccountCache) GetMedia(cacheKey string, cat models.MediaCategory) ([]byte, string, bool) {
 	a.mu.Lock()

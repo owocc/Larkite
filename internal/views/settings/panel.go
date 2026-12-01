@@ -58,9 +58,9 @@ func ContentPanel(cx *core.Scope, app *state.AppState, router *Router, onClose f
 							Glass:    app.LiquidGlassEnabled,
 							Material: app.SurfaceMaterial,
 							Icon:     assets.ChevronLeft,
-							Label:   "返回",
-							TestID:  "btn-settings-back",
-							OnPress: router.GoBack,
+							Label:    "返回",
+							TestID:   "btn-settings-back",
+							OnPress:  router.GoBack,
 						}
 					},
 				},
@@ -76,7 +76,7 @@ func ContentPanel(cx *core.Scope, app *state.AppState, router *Router, onClose f
 
 	return core.View{
 		TestID: "settings-right-panel",
-		Style:  core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+		Style:  core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 		Children: []core.Node{
 			// Sticky Header Bar
 			core.View{
@@ -93,7 +93,7 @@ func ContentPanel(cx *core.Scope, app *state.AppState, router *Router, onClose f
 					return core.Style{
 						Background: bg,
 						Padding:    core.Edges{Top: topPad},
-						FlexShrink: 0,
+						FlexShrink: core.NoShrink,
 					}
 				},
 				Children: []core.Node{
@@ -113,7 +113,7 @@ func ContentPanel(cx *core.Scope, app *state.AppState, router *Router, onClose f
 
 			// Scrollable Settings Body
 			ui.ScrollView{
-				Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 				Children: []core.Node{
 					core.View{
 						Style: core.Style{
@@ -306,7 +306,7 @@ func Menu(cx *core.Scope, app *state.AppState, router *Router, onClose func(), q
 			},
 			Children: []core.Node{
 				core.View{
-					Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12, FlexShrink: 1},
+					Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12, FlexShrink: core.Shrink(1)},
 					Children: []core.Node{
 						core.Dynamic(func(cx *core.Scope) core.Node {
 							return ui.Avatar{
@@ -320,7 +320,7 @@ func Menu(cx *core.Scope, app *state.AppState, router *Router, onClose func(), q
 							When: func() bool { return !app.SidebarCollapsed.Get() },
 							Then: func(cx *core.Scope) core.Node {
 								return core.View{
-									Style: core.Style{Gap: 2, FlexShrink: 1},
+									Style: core.Style{Gap: 2, FlexShrink: core.Shrink(1)},
 									Children: []core.Node{
 										core.Text{
 											ContentFunc: userName,

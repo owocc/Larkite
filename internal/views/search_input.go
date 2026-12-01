@@ -44,7 +44,7 @@ func (s searchInput) Render(cx *core.Scope) core.Node {
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifyCenter,
 					CornerRadius:   9999,
-					FlexShrink:     0,
+					FlexShrink:     core.NoShrink,
 				},
 				StyleFunc: func() core.Style {
 					return core.Style{
@@ -95,7 +95,7 @@ func (s searchInput) Render(cx *core.Scope) core.Node {
 				TestID:      s.TestID,
 				Style: core.Style{
 					FlexGrow:          1,
-					FlexShrink:        1,
+					FlexShrink:        core.Shrink(1),
 					MinWidth:          core.Pt(0),
 					Height:            core.Pct(100),
 					TextAlignVertical: core.TextAlignVerticalCenter,

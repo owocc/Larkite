@@ -130,15 +130,15 @@ func (s AccountCacheStats) TotalBytes() int64 {
 
 // TotalCacheStats aggregates cache statistics across all accounts plus shared caches.
 type TotalCacheStats struct {
-	RootDir          string
-	LinkPreviewBytes int64
-	Accounts         []AccountCacheStats
-	TotalImageBytes  int64
-	TotalVideoBytes  int64
+	RootDir           string
+	LinkPreviewBytes  int64
+	Accounts          []AccountCacheStats
+	TotalImageBytes   int64
+	TotalVideoBytes   int64
 	TotalStickerBytes int64
-	TotalFileBytes   int64
-	TotalDBBytes     int64
-	TotalChatCount   int
+	TotalFileBytes    int64
+	TotalDBBytes      int64
+	TotalChatCount    int
 	TotalMessageCount int
 }
 

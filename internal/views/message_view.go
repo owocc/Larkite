@@ -548,7 +548,7 @@ func linkPreviewCard(
 
 		rowChildren := []core.Node{
 			core.View{
-				Style:    core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 2, Overflow: core.Hidden},
+				Style:    core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 2, Overflow: core.Hidden},
 				Children: textNodes,
 			},
 		}
@@ -557,7 +557,7 @@ func linkPreviewCard(
 				TestID:     "msg-link-preview-img-" + messageID,
 				Source:     core.ImageSource{Data: p.ImageData},
 				ResizeMode: core.Cover,
-				Style:      core.Style{Width: core.Pt(64), Height: core.Pt(64), CornerRadius: 6, FlexShrink: 0},
+				Style:      core.Style{Width: core.Pt(64), Height: core.Pt(64), CornerRadius: 6, FlexShrink: core.NoShrink},
 			})
 		}
 
@@ -650,7 +650,7 @@ func bubbleTextViewStyleOf(cx *core.Scope, onAccent func() bool) func(textview.P
 			textview.PartList:            {Gap: 2},
 			textview.PartListItem:        {Direction: core.Row, Gap: 6},
 			textview.PartListMarker:      {Color: quoteCol, MinWidth: core.Pt(12)},
-			textview.PartListItemContent: {FlexGrow: 1, FlexShrink: 1, Gap: 2},
+			textview.PartListItemContent: {FlexGrow: 1, FlexShrink: core.Shrink(1), Gap: 2},
 			textview.PartRule:            {Height: core.Pt(1), Background: ruleCol, Margin: core.Symmetric(3, 0)},
 		}
 	})
@@ -1120,7 +1120,7 @@ func messageFileCard(
 					CornerRadius:   8,
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifyCenter,
-					FlexShrink:     0,
+					FlexShrink:     core.NoShrink,
 				},
 				StyleFunc: func() core.Style {
 					return core.Style{Background: ui.Alpha(iconCol(), 0.14)}
@@ -1134,7 +1134,7 @@ func messageFileCard(
 				},
 			},
 			core.View{
-				Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 2},
+				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 2},
 				Children: []core.Node{
 					core.Text{
 						Content:       fileName,
@@ -1492,7 +1492,7 @@ func messageBubble(
 			Style:  core.Style{Position: core.Relative, MaxWidth: core.Pct(100), MinWidth: core.Pt(0)},
 			StyleFunc: func() core.Style {
 				if !app.BubbleMode() {
-					return core.Style{FlexGrow: 1, FlexShrink: 1}
+					return core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1)}
 				}
 				return core.Style{}
 			},

@@ -218,7 +218,7 @@ func TestFloatingPlatformAndAccessibilityFallbacks(t *testing.T) {
 
 	t.Run("macOS 26 uses native GlassRegular", func(t *testing.T) {
 		app, tabs := renderTabs(t, core.Environment{
-			OS:      core.OSMacOS,
+			OS:        core.OSMacOS,
 			OSVersion: core.OSVersion{Major: 26, Minor: 0},
 		})
 		pill := app.Find("env-pill")
@@ -250,7 +250,7 @@ func TestFloatingPlatformAndAccessibilityFallbacks(t *testing.T) {
 
 	t.Run("macOS 15 degrades to blur without GlassClear", func(t *testing.T) {
 		app, tabs := renderTabs(t, core.Environment{
-			OS:      core.OSMacOS,
+			OS:        core.OSMacOS,
 			OSVersion: core.OSVersion{Major: 15, Minor: 2},
 		})
 		pill := app.Find("env-pill")

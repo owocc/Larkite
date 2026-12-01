@@ -234,7 +234,7 @@ func Page(cx *core.Scope, app *state.AppState, onOpenPolling func()) core.Node {
 			},
 			Children: []core.Node{
 				core.View{
-					Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10, FlexShrink: 1},
+					Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10, FlexShrink: core.Shrink(1)},
 					Children: []core.Node{
 						ui.Checkbox{
 							Checked:  checked,
@@ -248,11 +248,11 @@ func Page(cx *core.Scope, app *state.AppState, onOpenPolling func()) core.Node {
 								Height:       core.Pt(10),
 								CornerRadius: 5,
 								Background:   dotColor,
-								FlexShrink:   0,
+								FlexShrink:   core.NoShrink,
 							},
 						},
 						core.View{
-							Style: core.Style{Gap: 1, FlexShrink: 1},
+							Style: core.Style{Gap: 1, FlexShrink: core.Shrink(1)},
 							Children: []core.Node{
 								core.Text{
 									Content:   title,
@@ -270,7 +270,7 @@ func Page(cx *core.Scope, app *state.AppState, onOpenPolling func()) core.Node {
 				},
 				core.Text{
 					ContentFunc: sizeText,
-					Style:       core.Style{FontSize: 12, FontWeight: core.FontWeightMedium, FlexShrink: 0},
+					Style:       core.Style{FontSize: 12, FontWeight: core.FontWeightMedium, FlexShrink: core.NoShrink},
 					StyleFunc:   func() core.Style { return core.Style{Color: app.Theme.Accent()} },
 				},
 			},
@@ -310,7 +310,7 @@ func Page(cx *core.Scope, app *state.AppState, onOpenPolling func()) core.Node {
 										Position:       core.Relative,
 										AlignItems:     core.AlignCenter,
 										JustifyContent: core.JustifyCenter,
-										FlexShrink:     0,
+										FlexShrink:     core.NoShrink,
 									},
 									Children: []core.Node{
 										core.Canvas{
@@ -359,7 +359,7 @@ func Page(cx *core.Scope, app *state.AppState, onOpenPolling func()) core.Node {
 								},
 								// Summary stats & quick buttons
 								core.View{
-									Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 6},
+									Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 6},
 									Children: []core.Node{
 										core.Text{
 											ContentFunc: func() string {
@@ -588,7 +588,7 @@ func Page(cx *core.Scope, app *state.AppState, onOpenPolling func()) core.Node {
 							},
 							Children: []core.Node{
 								core.View{
-									Style: core.Style{Gap: 2, FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)},
+									Style: core.Style{Gap: 2, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 									Children: []core.Node{
 										core.View{
 											Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6},
@@ -622,7 +622,7 @@ func Page(cx *core.Scope, app *state.AppState, onOpenPolling func()) core.Node {
 									},
 								},
 								core.View{
-									Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4, FlexShrink: 0},
+									Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4, FlexShrink: core.NoShrink},
 									Children: []core.Node{
 										ui.Button{
 											Icon:    lucide.FolderOpen,

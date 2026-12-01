@@ -11,17 +11,17 @@ import (
 
 // Custom Palette.Colors role keys registered on NSGo's core.Palette.
 const (
-	roleBrand         = "larkite.brand"
-	roleOnBrand       = "larkite.onBrand"
-	roleScrim         = "larkite.scrim"
-	roleOverlay       = "larkite.overlay"
-	roleOverlayStrong = "larkite.overlayStrong"
-	roleOnOverlay     = "larkite.onOverlay"
-	roleShadowSubtle  = "larkite.shadowSubtle"
-	roleShadowMedium  = "larkite.shadowMedium"
-	roleShadowStrong  = "larkite.shadowStrong"
-	roleGlassSurface  = "larkite.glassSurface"
-	roleGlassHeader   = "larkite.glassHeader"
+	roleBrand               = "larkite.brand"
+	roleOnBrand             = "larkite.onBrand"
+	roleScrim               = "larkite.scrim"
+	roleOverlay             = "larkite.overlay"
+	roleOverlayStrong       = "larkite.overlayStrong"
+	roleOnOverlay           = "larkite.onOverlay"
+	roleShadowSubtle        = "larkite.shadowSubtle"
+	roleShadowMedium        = "larkite.shadowMedium"
+	roleShadowStrong        = "larkite.shadowStrong"
+	roleGlassSurface        = "larkite.glassSurface"
+	roleGlassHeader         = "larkite.glassHeader"
 	roleAccentTint          = "larkite.accentTint"
 	roleFocusRing           = "larkite.focusRing"
 	roleTrackMuted          = "larkite.trackMuted"
@@ -69,17 +69,17 @@ type Palette struct {
 	Down        core.Color
 
 	// Larkite semantic tokens
-	Brand         core.Color // Feishu/Lark brand badge fill
-	OnBrand       core.Color // Icon/text on brand badge
-	Scrim         core.Color // Dimmed backdrop behind drawers/modals
-	Overlay       core.Color // Media/thumbnail label overlay
-	OverlayStrong core.Color // Media/thumbnail action button overlay
-	OnOverlay     core.Color // Text/icon on dark media overlay
-	ShadowSubtle  core.Color // Subtle card shadow
-	ShadowMedium  core.Color // Medium card shadow
-	ShadowStrong  core.Color // Drawer/modal elevation shadow
-	GlassSurface  core.Color // Translucent dialog surface
-	GlassHeader   core.Color // Translucent sticky header surface
+	Brand               core.Color // Feishu/Lark brand badge fill
+	OnBrand             core.Color // Icon/text on brand badge
+	Scrim               core.Color // Dimmed backdrop behind drawers/modals
+	Overlay             core.Color // Media/thumbnail label overlay
+	OverlayStrong       core.Color // Media/thumbnail action button overlay
+	OnOverlay           core.Color // Text/icon on dark media overlay
+	ShadowSubtle        core.Color // Subtle card shadow
+	ShadowMedium        core.Color // Medium card shadow
+	ShadowStrong        core.Color // Drawer/modal elevation shadow
+	GlassSurface        core.Color // Translucent dialog surface
+	GlassHeader         core.Color // Translucent sticky header surface
 	AccentTint          core.Color // Subtle accent-tinted background
 	FocusRing           core.Color // Focus border highlight
 	TrackMuted          core.Color // Muted pill/badge background
@@ -162,17 +162,17 @@ func DefaultConfig() Config {
 			Info:        core.RGB(0x0891B2),
 			Down:        core.RGB(0xB4444C),
 
-			Brand:         brandBlue,
-			OnBrand:       pureWhite,
-			Scrim:         core.RGBA(0x000000, 0.45),
-			Overlay:       core.RGBA(0x000000, 0.45),
-			OverlayStrong: core.RGBA(0x000000, 0.55),
-			OnOverlay:     pureWhite,
-			ShadowSubtle:  core.RGBA(0x000000, 0.08),
-			ShadowMedium:  core.RGBA(0x000000, 0.12),
-			ShadowStrong:  core.RGBA(0x000000, 0.25),
-			GlassSurface:  ui.Alpha(lightSurface, 0.78),
-			GlassHeader:   ui.Alpha(lightSurface, 0.65),
+			Brand:               brandBlue,
+			OnBrand:             pureWhite,
+			Scrim:               core.RGBA(0x000000, 0.45),
+			Overlay:             core.RGBA(0x000000, 0.45),
+			OverlayStrong:       core.RGBA(0x000000, 0.55),
+			OnOverlay:           pureWhite,
+			ShadowSubtle:        core.RGBA(0x000000, 0.08),
+			ShadowMedium:        core.RGBA(0x000000, 0.12),
+			ShadowStrong:        core.RGBA(0x000000, 0.25),
+			GlassSurface:        ui.Alpha(lightSurface, 0.78),
+			GlassHeader:         ui.Alpha(lightSurface, 0.65),
 			AccentTint:          ui.Alpha(lightAccent, 0.12),
 			FocusRing:           ui.Alpha(lightAccent, 0.50),
 			TrackMuted:          ui.Alpha(lightMuted, 0.14),
@@ -215,17 +215,17 @@ func DefaultConfig() Config {
 			Info:        core.RGB(0x64D2FF),
 			Down:        core.RGB(0xE58F95),
 
-			Brand:         brandBlue,
-			OnBrand:       pureWhite,
-			Scrim:         core.RGBA(0x000000, 0.45),
-			Overlay:       core.RGBA(0x000000, 0.45),
-			OverlayStrong: core.RGBA(0x000000, 0.55),
-			OnOverlay:     pureWhite,
-			ShadowSubtle:  core.RGBA(0x000000, 0.08),
-			ShadowMedium:  core.RGBA(0x000000, 0.12),
-			ShadowStrong:  core.RGBA(0x000000, 0.25),
-			GlassSurface:  ui.Alpha(darkSurface, 0.78),
-			GlassHeader:   ui.Alpha(darkSurface, 0.65),
+			Brand:               brandBlue,
+			OnBrand:             pureWhite,
+			Scrim:               core.RGBA(0x000000, 0.45),
+			Overlay:             core.RGBA(0x000000, 0.45),
+			OverlayStrong:       core.RGBA(0x000000, 0.55),
+			OnOverlay:           pureWhite,
+			ShadowSubtle:        core.RGBA(0x000000, 0.08),
+			ShadowMedium:        core.RGBA(0x000000, 0.12),
+			ShadowStrong:        core.RGBA(0x000000, 0.25),
+			GlassSurface:        ui.Alpha(darkSurface, 0.78),
+			GlassHeader:         ui.Alpha(darkSurface, 0.65),
 			AccentTint:          ui.Alpha(darkAccent, 0.12),
 			FocusRing:           ui.Alpha(darkAccent, 0.50),
 			TrackMuted:          ui.Alpha(darkMuted, 0.14),
@@ -281,31 +281,31 @@ func applyPalette(dst *core.Palette, src Palette) {
 	dst.Scrollbar = src.Scrollbar
 
 	for name, col := range map[string]core.Color{
-		"inset":           src.Inset,
-		"raised":          src.Raised,
-		"field":           src.Field,
-		"fieldBorder":     src.FieldBorder,
-		"line":            src.Line,
-		"faint":           src.Faint,
-		"accentFill":      src.AccentFill,
-		"light":           src.Light,
-		"onLight":         src.OnLight,
-		"track":           src.Track,
-		"knob":            src.Knob,
-		"code":            src.Code,
-		"info":            src.Info,
-		"down":            src.Down,
-		roleBrand:         src.Brand,
-		roleOnBrand:       src.OnBrand,
-		roleScrim:         src.Scrim,
-		roleOverlay:       src.Overlay,
-		roleOverlayStrong: src.OverlayStrong,
-		roleOnOverlay:     src.OnOverlay,
-		roleShadowSubtle:  src.ShadowSubtle,
-		roleShadowMedium:  src.ShadowMedium,
-		roleShadowStrong:  src.ShadowStrong,
-		roleGlassSurface:  src.GlassSurface,
-		roleGlassHeader:   src.GlassHeader,
+		"inset":                 src.Inset,
+		"raised":                src.Raised,
+		"field":                 src.Field,
+		"fieldBorder":           src.FieldBorder,
+		"line":                  src.Line,
+		"faint":                 src.Faint,
+		"accentFill":            src.AccentFill,
+		"light":                 src.Light,
+		"onLight":               src.OnLight,
+		"track":                 src.Track,
+		"knob":                  src.Knob,
+		"code":                  src.Code,
+		"info":                  src.Info,
+		"down":                  src.Down,
+		roleBrand:               src.Brand,
+		roleOnBrand:             src.OnBrand,
+		roleScrim:               src.Scrim,
+		roleOverlay:             src.Overlay,
+		roleOverlayStrong:       src.OverlayStrong,
+		roleOnOverlay:           src.OnOverlay,
+		roleShadowSubtle:        src.ShadowSubtle,
+		roleShadowMedium:        src.ShadowMedium,
+		roleShadowStrong:        src.ShadowStrong,
+		roleGlassSurface:        src.GlassSurface,
+		roleGlassHeader:         src.GlassHeader,
 		roleAccentTint:          src.AccentTint,
 		roleFocusRing:           src.FocusRing,
 		roleTrackMuted:          src.TrackMuted,

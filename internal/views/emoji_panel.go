@@ -111,7 +111,7 @@ func telegramEmojiPanel(
 		TestID: "telegram-emoji-panel",
 		Style: core.Style{
 			FlexGrow:   1,
-			FlexShrink: 1,
+			FlexShrink: core.Shrink(1),
 		},
 		Children: []core.Node{
 			// Subheader: Telegram-style "Emoji" tab indicator
@@ -171,7 +171,7 @@ func telegramEmojiPanel(
 				},
 				Style: core.Style{
 					FlexGrow:   1,
-					FlexShrink: 1,
+					FlexShrink: core.Shrink(1),
 					MinHeight:  core.Pt(0),
 					Padding:    core.Edges{Left: 10, Right: 10, Bottom: 12},
 				},
@@ -219,7 +219,7 @@ func telegramEmojiPanel(
 									return core.View{
 										NoFocus:                     true,
 										AccessibilityElementsHidden: func() bool { return true },
-										Style:                       core.Style{FlexGrow: 1, FlexShrink: 1, FlexBasis: core.Pt(0)},
+										Style:                       core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0)},
 									}
 								}
 								return emojiGridCell(cx, row.items[c], fmt.Sprintf("emoji-cell-%s-%d", row.id, c), recordAndPick)
@@ -345,7 +345,7 @@ func emojiGridCell(
 		},
 		Style: core.Style{
 			FlexGrow:       1,
-			FlexShrink:     1,
+			FlexShrink:     core.Shrink(1),
 			FlexBasis:      core.Pt(0),
 			Height:         core.Pt(38),
 			CornerRadius:   8,

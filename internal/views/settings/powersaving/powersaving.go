@@ -94,7 +94,7 @@ func toggleRow(
 		},
 		Children: []core.Node{
 			core.View{
-				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12, FlexShrink: 1},
+				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12, FlexShrink: core.Shrink(1)},
 				Children: []core.Node{
 					core.Icon{
 						SVG:       icon(),
@@ -102,7 +102,7 @@ func toggleRow(
 						StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
 					},
 					core.View{
-						Style: core.Style{Gap: 2, FlexShrink: 1},
+						Style: core.Style{Gap: 2, FlexShrink: core.Shrink(1)},
 						Children: []core.Node{
 							core.Text{
 								Content:   title,

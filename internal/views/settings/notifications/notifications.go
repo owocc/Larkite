@@ -114,7 +114,7 @@ func Page(cx *core.Scope, app *state.AppState) core.Node {
 			},
 			Children: []core.Node{
 				core.View{
-					Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10, FlexShrink: 1},
+					Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10, FlexShrink: core.Shrink(1)},
 					Children: []core.Node{
 						core.View{
 							Style: core.Style{Width: core.Pt(18), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
@@ -132,7 +132,7 @@ func Page(cx *core.Scope, app *state.AppState) core.Node {
 							},
 						},
 						core.View{
-							Style: core.Style{Gap: 1, FlexShrink: 1},
+							Style: core.Style{Gap: 1, FlexShrink: core.Shrink(1)},
 							Children: []core.Node{
 								core.Text{
 									Content:   item.Label,

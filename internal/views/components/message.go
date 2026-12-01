@@ -247,8 +247,8 @@ func renderBubbleMessageRow(
 	var bubbleNode core.Node
 	if p.NoBubble {
 		bubbleNode = core.View{
-			TestID: p.ContentTestID,
-			Style:  core.Style{Gap: 4, MaxWidth: core.Pct(100), MinWidth: core.Pt(0), Overflow: core.Hidden},
+			TestID:   p.ContentTestID,
+			Style:    core.Style{Gap: 4, MaxWidth: core.Pct(100), MinWidth: core.Pt(0), Overflow: core.Hidden},
 			Children: innerChildren,
 		}
 	} else {
@@ -301,7 +301,7 @@ func renderBubbleMessageRow(
 			When: func() bool { return !p.IsSelf && showAvatar() },
 			Then: func(cx *core.Scope) core.Node {
 				return core.View{
-					Style: core.Style{Width: core.Pt(avatarSize), FlexShrink: 0, AlignItems: core.AlignCenter, JustifyContent: core.JustifyEnd},
+					Style: core.Style{Width: core.Pt(avatarSize), FlexShrink: core.NoShrink, AlignItems: core.AlignCenter, JustifyContent: core.JustifyEnd},
 					Children: []core.Node{
 						core.Show{
 							When: hasTail,
@@ -320,7 +320,7 @@ func renderBubbleMessageRow(
 			},
 		},
 		core.View{
-			Style: core.Style{MaxWidth: core.Pct(bubbleMaxPct), MinWidth: core.Pt(0), FlexShrink: 1, Gap: 3, AlignItems: contentAlign},
+			Style: core.Style{MaxWidth: core.Pct(bubbleMaxPct), MinWidth: core.Pt(0), FlexShrink: core.Shrink(1), Gap: 3, AlignItems: contentAlign},
 			Children: []core.Node{
 				wrap(cx, bubbleNode),
 			},
@@ -417,12 +417,12 @@ func renderFlatMessageRow(
 					},
 					Children: []core.Node{
 						core.View{
-							Style:    core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)},
+							Style:    core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 							Children: []core.Node{bodyNode},
 						},
 						core.Text{
 							Content:   p.TimeText,
-							Style:     core.Style{FontSize: timeFontSize, FlexShrink: 0},
+							Style:     core.Style{FontSize: timeFontSize, FlexShrink: core.NoShrink},
 							StyleFunc: func() core.Style { return core.Style{Color: p.Theme.Faint()} },
 						},
 					},
@@ -436,7 +436,7 @@ func renderFlatMessageRow(
 
 	flatContent := core.View{
 		TestID:   p.ContentTestID,
-		Style:    core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 3},
+		Style:    core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 3},
 		Children: contentChildren,
 	}
 
@@ -445,7 +445,7 @@ func renderFlatMessageRow(
 			When: showAvatar,
 			Then: func(cx *core.Scope) core.Node {
 				return core.View{
-					Style: core.Style{Width: core.Pt(avatarSize), FlexShrink: 0, AlignItems: core.AlignCenter, JustifyContent: core.JustifyStart},
+					Style: core.Style{Width: core.Pt(avatarSize), FlexShrink: core.NoShrink, AlignItems: core.AlignCenter, JustifyContent: core.JustifyStart},
 					Children: []core.Node{
 						core.Show{
 							When: isFirst,
@@ -464,7 +464,7 @@ func renderFlatMessageRow(
 			},
 		},
 		core.View{
-			Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)},
+			Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 			Children: []core.Node{
 				wrap(cx, flatContent),
 			},

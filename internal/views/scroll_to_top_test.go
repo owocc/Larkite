@@ -29,7 +29,7 @@ func TestScrollToTopButtonVisibilityAndPress(t *testing.T) {
 				ui.ScrollView{
 					Ref:    &scrollRef,
 					TestID: "test-scroll",
-					Style:  core.Style{FlexGrow: 1, FlexShrink: 1},
+					Style:  core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1)},
 					OnScroll: func(ev core.ScrollEvent) {
 						if !ev.Stale {
 							show.Set(ev.Offset.Y > scrollButtonThreshold)
@@ -107,7 +107,7 @@ func TestScrollToBottomButtonVisibilityAndPress(t *testing.T) {
 				ui.ScrollView{
 					Ref:    &scrollRef,
 					TestID: "test-msg-scroll",
-					Style:  core.Style{FlexGrow: 1, FlexShrink: 1},
+					Style:  core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1)},
 					OnScroll: func(ev core.ScrollEvent) {
 						if !ev.Stale {
 							distFromBottom := ev.ContentSize.Height - ev.Size.Height - ev.Offset.Y

@@ -27,12 +27,12 @@ import (
 var attachSeq atomic.Uint64
 
 const (
-	composerMinEditorHeight     core.Points = 32
-	composerMaxEditorHeight     core.Points = 168
-	composerExpandThreshold     core.Points = 92 // ~4 lines (4 * 20 + 12)
-	composerVertPadding         core.Points = 12 // Top 6 + Bottom 6 from Content.Padding
-	composerMaxChars                        = 4000
-	composerCounterThreshold                = 400
+	composerMinEditorHeight  core.Points = 32
+	composerMaxEditorHeight  core.Points = 168
+	composerExpandThreshold  core.Points = 92 // ~4 lines (4 * 20 + 12)
+	composerVertPadding      core.Points = 12 // Top 6 + Bottom 6 from Content.Padding
+	composerMaxChars                     = 4000
+	composerCounterThreshold             = 400
 )
 
 type composerDraft struct {
@@ -667,7 +667,7 @@ func telegramComposer(
 		},
 		Style: core.Style{
 			FlexGrow:   1,
-			FlexShrink: 1,
+			FlexShrink: core.Shrink(1),
 			MinWidth:   core.Pt(0),
 			MinHeight:  core.Pt(composerMinEditorHeight),
 			MaxHeight:  core.Pt(composerMaxEditorHeight),
@@ -839,7 +839,7 @@ func telegramComposer(
 		Style: core.Style{
 			Width:          core.Pt(sizes.FloatingButtonSize),
 			Height:         core.Pt(sizes.FloatingButtonSize),
-			FlexShrink:     0,
+			FlexShrink:     core.NoShrink,
 			AlignItems:     core.AlignCenter,
 			JustifyContent: core.JustifyCenter,
 		},
@@ -901,7 +901,7 @@ func telegramComposer(
 		},
 		Style: core.Style{
 			FlexGrow:       1,
-			FlexShrink:     1,
+			FlexShrink:     core.Shrink(1),
 			MinWidth:       core.Pt(0),
 			MinHeight:      core.Pt(sizes.FloatingButtonSize),
 			JustifyContent: core.JustifyCenter,
@@ -927,14 +927,14 @@ func telegramComposer(
 									AlignItems:  core.AlignCenter,
 									Gap:         8,
 									FlexGrow:    1,
-									FlexShrink:  1,
+									FlexShrink:  core.Shrink(1),
 									MinWidth:    core.Pt(0),
 									Borders:     core.Edges{Left: 2},
 									BorderColor: colors.Accent(),
 									Padding:     core.Edges{Left: 8},
 								},
 								Children: []core.Node{
-									core.Icon{SVG: lucide.Reply(), Style: core.Style{FontSize: 14, Color: colors.Accent(), FlexShrink: 0}},
+									core.Icon{SVG: lucide.Reply(), Style: core.Style{FontSize: 14, Color: colors.Accent(), FlexShrink: core.NoShrink}},
 									core.Text{
 										ContentFunc: func() string {
 											if r := app.ReplyingTo.Get(); r != nil {
@@ -944,7 +944,7 @@ func telegramComposer(
 										},
 										MaxLines:      1,
 										EllipsizeMode: core.EllipsizeTail,
-										Style:         core.Style{FontSize: 12, Color: colors.Muted(), FlexShrink: 1},
+										Style:         core.Style{FontSize: 12, Color: colors.Muted(), FlexShrink: core.Shrink(1)},
 									},
 								},
 							},
@@ -972,7 +972,7 @@ func telegramComposer(
 					core.View{
 						Style: core.Style{
 							FlexGrow:   1,
-							FlexShrink: 1,
+							FlexShrink: core.Shrink(1),
 							MinWidth:   core.Pt(0),
 						},
 						Children: []core.Node{editorView},
@@ -982,7 +982,7 @@ func telegramComposer(
 							Direction:  core.Row,
 							AlignItems: core.AlignEnd,
 							AlignSelf:  core.AlignStretch,
-							FlexShrink: 0,
+							FlexShrink: core.NoShrink,
 						},
 						Children: []core.Node{
 							core.Show{
@@ -1006,7 +1006,7 @@ func telegramComposer(
 												FontSize:   11,
 												Color:      col,
 												Margin:     core.Edges{Right: 4},
-												FlexShrink: 0,
+												FlexShrink: core.NoShrink,
 											}
 										},
 									}
@@ -1017,7 +1017,7 @@ func telegramComposer(
 									Direction:  core.Row,
 									AlignItems: core.AlignCenter,
 									Gap:        6,
-									FlexShrink: 0,
+									FlexShrink: core.NoShrink,
 									Animated:   &core.AnimatedStyle{TranslateX: iconsSlideX},
 								},
 								Children: []core.Node{
@@ -1043,7 +1043,7 @@ func telegramComposer(
 									Direction:  core.Column,
 									AlignItems: core.AlignCenter,
 									AlignSelf:  core.AlignStretch,
-									FlexShrink: 0,
+									FlexShrink: core.NoShrink,
 								},
 								StyleFunc: func() core.Style {
 									ml := core.Points(0)
@@ -1076,7 +1076,7 @@ func telegramComposer(
 									core.View{
 										Style: core.Style{
 											Height:         core.Pt(32),
-											FlexShrink:     0,
+											FlexShrink:     core.NoShrink,
 											AlignItems:     core.AlignCenter,
 											JustifyContent: core.JustifyCenter,
 											Overflow:       core.Hidden,
@@ -1090,112 +1090,114 @@ func telegramComposer(
 												Width: core.Pt(w),
 											}
 										},
-								Children: []core.Node{
-									core.Show{
-										When: app.IsSendingMessage.Get,
-										Then: func(cx *core.Scope) core.Node {
-											return core.View{
-												Style: core.Style{Width: core.Pt(42), Height: core.Pt(32), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
-												Children: []core.Node{
-													ui.Spinner{Label: "正在发送"},
-												},
-											}
-										},
-									},
-									core.Show{
-										When: func() bool { return !app.IsSendingMessage.Get() && hasContent() },
-										Then: func(cx *core.Scope) core.Node {
-											btnStyle := core.Style{
-												Width:          core.Pt(42),
-												Height:         core.Pt(32),
-												CornerRadius:   16,
-												Overflow:       core.Hidden,
-												AlignItems:     core.AlignCenter,
-												JustifyContent: core.JustifyCenter,
-												Cursor:         core.CursorPointer,
-											}
-											iconStyle := core.Style{
-												AlignItems:     core.AlignCenter,
-												JustifyContent: core.JustifyCenter,
-											}
-
-											if app.InterfaceAnimationsEnabled() {
-												progress := core.NewAnimatedValue(cx, 0)
-												run := cx.StartAnimation(
-													core.Timing(progress, 1, core.TimingConfig{
-														Duration: 360 * time.Millisecond,
-														Easing:   core.BezierEasing(core.Curve{X1: 0.22, Y1: 1, X2: 0.36, Y2: 1}),
-													}),
-													nil,
-												)
-												cx.Cleanup(func() {
-													if run != nil {
-														run.Stop()
-													}
-												})
-												btnStyle.Animated = &core.AnimatedStyle{
-													Opacity: core.Interpolate(progress, core.Interpolation{
-														Input:       []float64{0, 0.45, 1},
-														Output:      []float64{0, 1, 1},
-														Extrapolate: core.ExtrapolateClamp,
-													}),
-													Scale: core.Interpolate(progress, core.Interpolation{
-														Input:       []float64{0, 0.45, 1},
-														Output:      []float64{0.72, 1, 1},
-														Extrapolate: core.ExtrapolateClamp,
-													}),
-												}
-												iconStyle.Animated = &core.AnimatedStyle{
-													Opacity: core.Interpolate(progress, core.Interpolation{
-														Input:       []float64{0, 0.3, 0.65, 1},
-														Output:      []float64{0, 0, 1, 1},
-														Extrapolate: core.ExtrapolateClamp,
-													}),
-													TranslateX: core.Interpolate(progress, core.Interpolation{
-														Input:       []float64{0, 0.3, 1},
-														Output:      []float64{-20, -20, 0},
-														Extrapolate: core.ExtrapolateClamp,
-													}),
-													TranslateY: core.Interpolate(progress, core.Interpolation{
-														Input:       []float64{0, 0.3, 1},
-														Output:      []float64{20, 20, 0},
-														Extrapolate: core.ExtrapolateClamp,
-													}),
-													Scale: core.Interpolate(progress, core.Interpolation{
-														Input:       []float64{0, 0.3, 1},
-														Output:      []float64{0.6, 0.6, 1},
-														Extrapolate: core.ExtrapolateClamp,
-													}),
-												}
-											}
-
-											btn := base.Button{
-												Label:   "发送",
-												TestID:  "btn-send-message",
-												Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOff},
-												Style:   btnStyle,
-												StyleFunc: func() core.Style {
-													p := cx.Palette()
-													return core.Style{
-														Background:   p.Accent,
-														Hover:        &core.Style{Background: p.AccentHover},
-														Active:       &core.Style{Background: p.AccentPressed},
-														FocusVisible: ui.FocusRing(cx, 2),
-													}
-												},
-												OnPress: func(core.PressEvent) {
-													sendComposer()
-												},
-												Children: []core.Node{
-													core.View{
-														Style: iconStyle,
+										Children: []core.Node{
+											core.Show{
+												When: app.IsSendingMessage.Get,
+												Then: func(cx *core.Scope) core.Node {
+													return core.View{
+														Style: core.Style{Width: core.Pt(42), Height: core.Pt(32), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
 														Children: []core.Node{
-															ui.IconOf(assets.SendFilled, 20, colors.OnAccent),
+															ui.Spinner{Label: "正在发送"},
 														},
-													},
+													}
 												},
-											}
-											return ui.Tooltip{Text: "发送", Trigger: btn}
+											},
+											core.Show{
+												When: func() bool { return !app.IsSendingMessage.Get() && hasContent() },
+												Then: func(cx *core.Scope) core.Node {
+													btnStyle := core.Style{
+														Width:          core.Pt(42),
+														Height:         core.Pt(32),
+														CornerRadius:   16,
+														Overflow:       core.Hidden,
+														AlignItems:     core.AlignCenter,
+														JustifyContent: core.JustifyCenter,
+														Cursor:         core.CursorPointer,
+													}
+													iconStyle := core.Style{
+														AlignItems:     core.AlignCenter,
+														JustifyContent: core.JustifyCenter,
+													}
+
+													if app.InterfaceAnimationsEnabled() {
+														progress := core.NewAnimatedValue(cx, 0)
+														run := cx.StartAnimation(
+															core.Timing(progress, 1, core.TimingConfig{
+																Duration: 360 * time.Millisecond,
+																Easing:   core.BezierEasing(core.Curve{X1: 0.22, Y1: 1, X2: 0.36, Y2: 1}),
+															}),
+															nil,
+														)
+														cx.Cleanup(func() {
+															if run != nil {
+																run.Stop()
+															}
+														})
+														btnStyle.Animated = &core.AnimatedStyle{
+															Opacity: core.Interpolate(progress, core.Interpolation{
+																Input:       []float64{0, 0.45, 1},
+																Output:      []float64{0, 1, 1},
+																Extrapolate: core.ExtrapolateClamp,
+															}),
+															Scale: core.Interpolate(progress, core.Interpolation{
+																Input:       []float64{0, 0.45, 1},
+																Output:      []float64{0.72, 1, 1},
+																Extrapolate: core.ExtrapolateClamp,
+															}),
+														}
+														iconStyle.Animated = &core.AnimatedStyle{
+															Opacity: core.Interpolate(progress, core.Interpolation{
+																Input:       []float64{0, 0.3, 0.65, 1},
+																Output:      []float64{0, 0, 1, 1},
+																Extrapolate: core.ExtrapolateClamp,
+															}),
+															TranslateX: core.Interpolate(progress, core.Interpolation{
+																Input:       []float64{0, 0.3, 1},
+																Output:      []float64{-20, -20, 0},
+																Extrapolate: core.ExtrapolateClamp,
+															}),
+															TranslateY: core.Interpolate(progress, core.Interpolation{
+																Input:       []float64{0, 0.3, 1},
+																Output:      []float64{20, 20, 0},
+																Extrapolate: core.ExtrapolateClamp,
+															}),
+															Scale: core.Interpolate(progress, core.Interpolation{
+																Input:       []float64{0, 0.3, 1},
+																Output:      []float64{0.6, 0.6, 1},
+																Extrapolate: core.ExtrapolateClamp,
+															}),
+														}
+													}
+
+													btn := base.Button{
+														Label:   "发送",
+														TestID:  "btn-send-message",
+														Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOff},
+														Style:   btnStyle,
+														StyleFunc: func() core.Style {
+															p := cx.Palette()
+															return core.Style{
+																Background:   p.Accent,
+																Hover:        &core.Style{Background: p.AccentHover},
+																Active:       &core.Style{Background: p.AccentPressed},
+																FocusVisible: ui.FocusRing(cx, 2),
+															}
+														},
+														OnPress: func(core.PressEvent) {
+															sendComposer()
+														},
+														Children: []core.Node{
+															core.View{
+																Style: iconStyle,
+																Children: []core.Node{
+																	ui.IconOf(assets.SendFilled, 20, colors.OnAccent),
+																},
+															},
+														},
+													}
+													return ui.Tooltip{Text: "发送", Trigger: btn}
+												},
+											},
 										},
 									},
 								},
@@ -1205,17 +1207,15 @@ func telegramComposer(
 				},
 			},
 		},
-	},
-		},
 	}
 
 	modalToolBtn := func(icon func() *core.SVG, label, testID, markOrNode, command string) core.Node {
 		return ui.IconButton{
-			Icon:     icon,
-			Label:    label,
-			TestID:   testID,
-			Variant:  ui.IconButtonGhost,
-			Size:     32,
+			Icon:    icon,
+			Label:   label,
+			TestID:  testID,
+			Variant: ui.IconButtonGhost,
+			Size:    32,
 			Selected: func() bool {
 				if markOrNode == "" {
 					return false
@@ -1313,16 +1313,16 @@ func telegramComposer(
 						CornerRadius: 999,
 						TestID:       "expanded-composer-toolbar",
 						Style: core.Style{
-							Height:         core.Pt(sizes.HeaderPillHeight),
-							Direction:      core.Row,
-							AlignItems:     core.AlignCenter,
-							Padding:        core.Symmetric(0, 6),
-							Gap:            2,
-							FlexShrink:     1,
+							Height:     core.Pt(sizes.HeaderPillHeight),
+							Direction:  core.Row,
+							AlignItems: core.AlignCenter,
+							Padding:    core.Symmetric(0, 6),
+							Gap:        2,
+							FlexShrink: core.Shrink(1),
 						},
 						Children: []core.Node{
 							ui.Tooltip{
-								Text: "添加图片",
+								Text:    "添加图片",
 								Trigger: components.CircleIconButton(lucide.Plus, "添加图片", "btn-modal-add-image", sizes.ToolbarButtonSize, sizes.ToolbarButtonIconSize, pickImages),
 							},
 							modalToolBtn(lucide.Bold, "加粗", "btn-modal-bold", "bold", "toggleBold"),
@@ -1332,11 +1332,11 @@ func telegramComposer(
 							modalToolBtn(lucide.TextQuote, "引用", "btn-modal-quote", "blockquote", "toggleBlockquote"),
 							modalToolBtn(lucide.SquareCode, "代码块", "btn-modal-code", "codeBlock", "toggleCodeBlock"),
 							ui.Tooltip{
-								Text: "添加文件",
+								Text:    "添加文件",
 								Trigger: components.CircleIconButton(assets.Paperclip, "添加文件", "btn-modal-attach", sizes.ToolbarButtonSize, sizes.ToolbarButtonIconSize, pickFiles),
 							},
 							ui.Tooltip{
-								Text: "粘贴剪贴板",
+								Text:    "粘贴剪贴板",
 								Trigger: components.CircleIconButton(lucide.ClipboardPaste, "粘贴剪贴板", "btn-modal-paste-clipboard", sizes.ToolbarButtonSize, sizes.ToolbarButtonIconSize, func() { pasteFromClipboard(true) }),
 							},
 							ui.Tooltip{
@@ -1364,7 +1364,7 @@ func telegramComposer(
 							AlignItems:     core.AlignCenter,
 							JustifyContent: core.JustifyCenter,
 							Cursor:         core.CursorPointer,
-							FlexShrink:     0,
+							FlexShrink:     core.NoShrink,
 						},
 						StyleFunc: func() core.Style {
 							p := cx.Palette()
@@ -1492,7 +1492,7 @@ func attachmentChip(cx *core.Scope, app *state.AppState, att state.PendingAttach
 		leading = core.Image{
 			Source:     core.ImageSource{Data: att.Data},
 			ResizeMode: core.Cover,
-			Style:      core.Style{Width: core.Pt(36), Height: core.Pt(36), CornerRadius: 999, FlexShrink: 0},
+			Style:      core.Style{Width: core.Pt(36), Height: core.Pt(36), CornerRadius: 999, FlexShrink: core.NoShrink},
 		}
 	} else {
 		leading = core.View{
@@ -1503,7 +1503,7 @@ func attachmentChip(cx *core.Scope, app *state.AppState, att state.PendingAttach
 				Background:     colors.AccentTint(),
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyCenter,
-				FlexShrink:     0,
+				FlexShrink:     core.NoShrink,
 			},
 			Children: []core.Node{
 				core.Icon{SVG: lucide.FileText(), Style: core.Style{FontSize: 18, Color: colors.Accent()}},
@@ -1530,7 +1530,7 @@ func attachmentChip(cx *core.Scope, app *state.AppState, att state.PendingAttach
 		Children: []core.Node{
 			leading,
 			core.View{
-				Style: core.Style{FlexShrink: 1, MinWidth: core.Pt(0), Gap: 1},
+				Style: core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 1},
 				Children: []core.Node{
 					core.Text{
 						Content:       att.Name,

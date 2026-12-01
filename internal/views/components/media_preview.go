@@ -289,7 +289,7 @@ func MediaPreviewOverlay(
 										},
 									},
 									ui.ScrollView{
-										Style:        core.Style{FlexGrow: 1, FlexShrink: 1},
+										Style:        core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1)},
 										ContentStyle: core.Style{Padding: core.All(16)},
 										Children: []core.Node{
 											core.Text{

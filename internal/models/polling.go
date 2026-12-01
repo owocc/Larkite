@@ -6,11 +6,11 @@ import (
 )
 
 const (
-	MinPollingIntervalSeconds     = 2
-	MaxPollingIntervalSeconds     = 300
-	DefaultActivePollingSeconds   = 5
-	DefaultBackgroundPollSeconds  = 30
-	DefaultChatListPollSeconds    = 15
+	MinPollingIntervalSeconds    = 2
+	MaxPollingIntervalSeconds    = 300
+	DefaultActivePollingSeconds  = 5
+	DefaultBackgroundPollSeconds = 30
+	DefaultChatListPollSeconds   = 15
 )
 
 // PollingConfig configures adaptive message and chat list polling intervals.
