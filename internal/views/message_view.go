@@ -56,8 +56,8 @@ func messageBubbleContent(
 			fileKey, _ := m.FileInfo()
 			if fileKey == "" {
 				return core.Text{
-					Content:   m.ParseContent(),
-					Style:     core.Style{FontSize: 13},
+					Content:   softWrapText(m.ParseContent()),
+					Style:     core.Style{FontSize: 13, MaxWidth: core.Pct(100), MinWidth: core.Pt(0)},
 					StyleFunc: func() core.Style { return core.Style{Color: textCol()} },
 				}
 			}
@@ -73,9 +73,9 @@ func messageBubbleContent(
 				return messageVideoNode(cx, app, m.MessageID, fileKey, coverKey, fileName, textCol)
 			}
 			return core.Text{
-				Content:    m.ParseContent(),
+				Content:    softWrapText(m.ParseContent()),
 				Selectable: core.SelectableOn,
-				Style:      core.Style{FontSize: 13},
+				Style:      core.Style{FontSize: 13, MaxWidth: core.Pct(100), MinWidth: core.Pt(0)},
 				StyleFunc:  func() core.Style { return core.Style{Color: textCol()} },
 			}
 
@@ -83,9 +83,9 @@ func messageBubbleContent(
 			fileKey, fileName := m.FileInfo()
 			if fileKey == "" {
 				return core.Text{
-					Content:    m.ParseContent(),
+					Content:    softWrapText(m.ParseContent()),
 					Selectable: core.SelectableOn,
-					Style:      core.Style{FontSize: 13},
+					Style:      core.Style{FontSize: 13, MaxWidth: core.Pct(100), MinWidth: core.Pt(0)},
 					StyleFunc:  func() core.Style { return core.Style{Color: textCol()} },
 				}
 			}
@@ -105,9 +105,9 @@ func messageBubbleContent(
 			parsed := m.ParsePostContent()
 			if parsed == nil {
 				return core.Text{
-					Content:    m.ParseContent(),
+					Content:    softWrapText(m.ParseContent()),
 					Selectable: core.SelectableOn,
-					Style:      core.Style{FontSize: 13},
+					Style:      core.Style{FontSize: 13, MaxWidth: core.Pct(100), MinWidth: core.Pt(0)},
 					StyleFunc:  func() core.Style { return core.Style{Color: textCol()} },
 				}
 			}
@@ -117,9 +117,9 @@ func messageBubbleContent(
 			card := m.ParseInteractiveContent()
 			if card == nil {
 				return core.Text{
-					Content:    m.ParseContent(),
+					Content:    softWrapText(m.ParseContent()),
 					Selectable: core.SelectableOn,
-					Style:      core.Style{FontSize: 13},
+					Style:      core.Style{FontSize: 13, MaxWidth: core.Pct(100), MinWidth: core.Pt(0)},
 					StyleFunc:  func() core.Style { return core.Style{Color: textCol()} },
 				}
 			}
@@ -143,9 +143,9 @@ func messageBubbleContent(
 				}
 			} else {
 				textNode = core.Text{
-					Content:    txt,
+					Content:    softWrapText(txt),
 					Selectable: core.SelectableOn,
-					Style:      core.Style{FontSize: 13, LineHeight: 19},
+					Style:      core.Style{FontSize: 13, LineHeight: 19, MaxWidth: core.Pct(100), MinWidth: core.Pt(0)},
 					StyleFunc:  func() core.Style { return core.Style{Color: textCol()} },
 				}
 			}
@@ -176,9 +176,9 @@ func messagePostNode(
 	var children []core.Node
 	if post.Title != "" {
 		children = append(children, core.Text{
-			Content:    post.Title,
+			Content:    softWrapText(post.Title),
 			Selectable: core.SelectableOn,
-			Style:      core.Style{FontSize: 14, FontWeight: core.FontWeightSemibold},
+			Style:      core.Style{FontSize: 14, FontWeight: core.FontWeightSemibold, MaxWidth: core.Pct(100), MinWidth: core.Pt(0)},
 			StyleFunc:  func() core.Style { return core.Style{Color: textCol()} },
 		})
 	}
@@ -250,9 +250,9 @@ func messageInteractiveCard(
 			Children: []core.Node{
 				core.Text{
 					TestID:     "msg-card-title-" + messageID,
-					Content:    card.Title,
+					Content:    softWrapText(card.Title),
 					Selectable: core.SelectableOn,
-					Style:      core.Style{FontSize: 13, FontWeight: core.FontWeightSemibold},
+					Style:      core.Style{FontSize: 13, FontWeight: core.FontWeightSemibold, MaxWidth: core.Pct(100), MinWidth: core.Pt(0)},
 					StyleFunc: func() core.Style {
 						if onAccent() {
 							return core.Style{Color: textCol()}
@@ -347,7 +347,7 @@ func renderPostRows(
 	for _, row := range rows {
 		if len(row) == 1 && row[0].Tag == "md" {
 			flushBlocks()
-			mdDoc := textview.Parse(row[0].Text)
+			mdDoc := softWrapDocument(textview.Parse(row[0].Text))
 			children = append(children, textview.TextView{
 				Document:   mdDoc,
 				Selectable: true,
@@ -421,13 +421,13 @@ func postElemToInlines(elem models.PostElement, maskName func(string) string) []
 		if elem.Text == "" {
 			return nil
 		}
-		return []textview.Inline{wrapPostStyles(textview.Text{Text: elem.Text}, elem.Styles)}
+		return []textview.Inline{wrapPostStyles(textview.Text{Text: softWrapText(elem.Text)}, elem.Styles)}
 	case "a":
 		txt := elem.Text
 		if txt == "" {
 			txt = elem.Href
 		}
-		inner := wrapPostStyles(textview.Text{Text: txt}, elem.Styles)
+		inner := wrapPostStyles(textview.Text{Text: softWrapText(txt)}, elem.Styles)
 		return []textview.Inline{textview.Link{URL: elem.Href, Content: []textview.Inline{inner}}}
 	case "at":
 		name := elem.UserName
@@ -448,7 +448,7 @@ func postElemToInlines(elem models.PostElement, maskName func(string) string) []
 		return nil
 	default:
 		if elem.Text != "" {
-			return []textview.Inline{textview.Text{Text: elem.Text}}
+			return []textview.Inline{textview.Text{Text: softWrapText(elem.Text)}}
 		}
 		return nil
 	}
@@ -460,7 +460,7 @@ func textWithLinks(text string) []textview.Inline {
 		if text == "" {
 			return nil
 		}
-		return []textview.Inline{textview.Text{Text: text}}
+		return []textview.Inline{textview.Text{Text: softWrapText(text)}}
 	}
 	var out []textview.Inline
 	rest := text
@@ -470,16 +470,16 @@ func textWithLinks(text string) []textview.Inline {
 			continue
 		}
 		if idx > 0 {
-			out = append(out, textview.Text{Text: rest[:idx]})
+			out = append(out, textview.Text{Text: softWrapText(rest[:idx])})
 		}
 		out = append(out, textview.Link{
 			URL:     u,
-			Content: []textview.Inline{textview.Text{Text: u}},
+			Content: []textview.Inline{textview.Text{Text: softWrapText(u)}},
 		})
 		rest = rest[idx+len(u):]
 	}
 	if rest != "" {
-		out = append(out, textview.Text{Text: rest})
+		out = append(out, textview.Text{Text: softWrapText(rest)})
 	}
 	return out
 }
@@ -634,7 +634,7 @@ func bubbleTextViewStyleOf(cx *core.Scope, onAccent func() bool) func(textview.P
 		}
 		codeFont := core.Style{FontFamily: ui.Mono, FontSize: 12}
 		return textview.Styles{
-			textview.PartRoot:            {Gap: 4, Color: txtCol, FontSize: 13, LineHeight: 19},
+			textview.PartRoot:            {Gap: 4, Color: txtCol, FontSize: 13, LineHeight: 19, MaxWidth: core.Pct(100), MinWidth: core.Pt(0)},
 			textview.PartHeading:         {FontWeight: ui.Semibold, Color: txtCol},
 			textview.PartHeading1:        {FontSize: 16, LineHeight: 22},
 			textview.PartHeading2:        {FontSize: 15, LineHeight: 21},
