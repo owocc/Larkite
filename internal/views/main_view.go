@@ -1878,6 +1878,15 @@ func chatDetailContent(
 	lastChatID := ""
 	lastTailID := ""
 	wasEmpty := true
+	pendingScrollToBottom := true
+
+	scrollToBottomNow := func() {
+		if len(app.Messages.Get()) == 0 {
+			return
+		}
+		msgScrollRef.ScrollToEnd(false)
+		showMsgScrollBottom.Set(false)
+	}
 
 	cx.Effect(func() {
 		chat := app.SelectedChat.Get()
@@ -1885,6 +1894,7 @@ func chatDetailContent(
 		loading := app.IsLoadingMessages.Get()
 		if chat == nil || len(msgs) == 0 {
 			wasEmpty = true
+			pendingScrollToBottom = true
 			showMsgScrollBottom.Set(false)
 			return
 		}
@@ -1896,7 +1906,8 @@ func chatDetailContent(
 			lastChatID = chat.ChatID
 			lastTailID = tailID
 			wasEmpty = false
-			msgScrollRef.ScrollToEnd(false)
+			pendingScrollToBottom = true
+			scrollToBottomNow()
 		}
 	})
 
@@ -1970,6 +1981,12 @@ func chatDetailContent(
 									core.View{
 										TestID: "chat-message-content",
 										Style:  core.Style{Gap: 4},
+										OnLayout: func(core.Bounds) {
+											if pendingScrollToBottom && len(app.Messages.Get()) > 0 {
+												pendingScrollToBottom = false
+												scrollToBottomNow()
+											}
+										},
 										StyleFunc: func() core.Style {
 											sizes := components.SizeConfigFor(cx.Env())
 											headerHeight := max(sizes.HeaderPillHeight, max(40, ui.ShellHeaderHeight(cx)-8))

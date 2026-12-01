@@ -3,7 +3,10 @@ package views
 import (
 	"fmt"
 	"testing"
+	"time"
 
+	"github.com/larkite/larkite/internal/models"
+	"github.com/larkite/larkite/internal/state"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/nsgotest"
@@ -148,5 +151,62 @@ func TestScrollToBottomButtonVisibilityAndPress(t *testing.T) {
 	app.Settle()
 	if app.Exists("btn-test-scroll-bottom") {
 		t.Fatalf("expected scroll-to-bottom button to hide after scrolling back to bottom")
+	}
+}
+
+func TestChatMessagePaneAutoScrollsToBottomOnLoadAndSwitch(t *testing.T) {
+	base := time.Date(2026, 12, 1, 12, 0, 0, 0, time.Local)
+	makeMsgs := func(prefix string, count int) []models.MessageItem {
+		out := make([]models.MessageItem, count)
+		for i := range count {
+			out[i] = testMessage(fmt.Sprintf("%s-%d", prefix, i), "u1", fmt.Sprintf("Message %s %d", prefix, i), base.Add(time.Duration(i)*time.Minute))
+		}
+		return out
+	}
+
+	var appState *state.AppState
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		appState = state.NewAppState(cx)
+		appState.SelectedChat.Set(&models.ChatItem{ChatID: "c1", Name: "Chat 1"})
+		appState.IsLoadingMessages.Set(true)
+		return core.View{
+			Style: core.Style{Width: core.Pt(420), Height: core.Pt(400)},
+			Children: []core.Node{
+				chatDetailContent(cx, appState, func() string { return "self" }, func() bool { return false }),
+			},
+		}
+	})
+
+	// Finish initial loading: core.Show switches from spinner to chat-message-scroll
+	appState.Messages.Set(makeMsgs("c1", 25))
+	appState.IsLoadingMessages.Set(false)
+	app.Settle()
+
+	scroll := app.Find("chat-message-scroll")
+	content := app.Find("chat-message-content")
+	if scroll == nil || content == nil {
+		t.Fatalf("expected chat-message-scroll and chat-message-content to be mounted")
+	}
+	maxY := content.Bounds().Size.Height - scroll.Bounds().Size.Height
+	if maxY <= 0 {
+		t.Fatalf("expected scrollable content height > viewport height, got maxY=%v", maxY)
+	}
+	if scroll.Offset.Y < maxY-2 {
+		t.Fatalf("expected initial load to scroll to bottom (scroll.Offset.Y=%v, want >= %v)", scroll.Offset.Y, maxY-2)
+	}
+
+	// Scroll up, then switch to another chat with more messages -> should scroll to new bottom
+	app.Scroll("chat-message-scroll", -200)
+	app.Settle()
+
+	appState.SelectedChat.Set(&models.ChatItem{ChatID: "c2", Name: "Chat 2"})
+	appState.Messages.Set(makeMsgs("c2", 35))
+	app.Settle()
+
+	scroll = app.Find("chat-message-scroll")
+	content = app.Find("chat-message-content")
+	maxY2 := content.Bounds().Size.Height - scroll.Bounds().Size.Height
+	if scroll.Offset.Y < maxY2-2 {
+		t.Fatalf("expected chat switch to scroll to bottom (scroll.Offset.Y=%v, want >= %v)", scroll.Offset.Y, maxY2-2)
 	}
 }
