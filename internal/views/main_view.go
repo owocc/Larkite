@@ -635,12 +635,12 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 		}),
 	}
 
-	renderWorkspaceShell := func(inset bool) core.Node {
+	renderWorkspaceShell := func(sidebarInset, centerInset, rightPanelInset bool) core.Node {
 		isCollapsed := app.SidebarCollapsed.Get
 		insetMargin := core.Points(0)
 		sidebarRadius := core.Points(0)
 		sidebarTestID := "plain-sidebar-card"
-		if inset {
+		if sidebarInset {
 			insetMargin = 8
 			sidebarRadius = 14
 			sidebarTestID = "inset-sidebar-card"
@@ -935,45 +935,60 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 			CornerRadius: sidebarRadius,
 			Overflow:     core.Hidden,
 		}
-		if inset {
-			sidebarStyle.Borders = core.All(1)
+		if sidebarInset {
 			sidebarStyle.Shadows = []core.BoxShadow{
 				{Offset: core.Point{Y: 2}, Blur: 8, Color: app.Theme.ShadowSubtle()},
 				{Offset: core.Point{Y: 8}, Blur: 24, Color: app.Theme.ShadowMedium()},
 			}
-		} else {
+		} else if !centerInset {
 			sidebarStyle.Borders = core.Edges{Right: 1}
 		}
 
+		combinedCenterRight := centerInset && rightPanelInset
+		rightPanelMargin := core.Points(0)
+		rightPanelTestID := "plain-right-panel-card"
+		if rightPanelInset {
+			if !combinedCenterRight {
+				rightPanelMargin = 8
+			}
+			rightPanelTestID = "inset-right-panel-card"
+		}
 		inspectorStyle := core.Style{
 			Position: core.Absolute,
-			Top:      core.Pt(insetMargin),
-			Right:    core.Pt(insetMargin),
-			Bottom:   core.Pt(insetMargin),
+			Top:      core.Pt(rightPanelMargin),
+			Right:    core.Pt(rightPanelMargin),
+			Bottom:   core.Pt(rightPanelMargin),
 			Width:    core.Pt(300),
 			ZIndex:   3,
 			Overflow: core.Hidden,
 		}
-		if inset {
+		if rightPanelInset && !combinedCenterRight {
 			inspectorStyle.CornerRadius = 14
-			inspectorStyle.Borders = core.All(1)
-		} else {
+			inspectorStyle.Shadows = []core.BoxShadow{
+				{Offset: core.Point{Y: 2}, Blur: 8, Color: app.Theme.ShadowSubtle()},
+				{Offset: core.Point{Y: 8}, Blur: 24, Color: app.Theme.ShadowMedium()},
+			}
+		} else if !rightPanelInset && !centerInset {
 			inspectorStyle.Borders = core.Edges{Left: 1}
 		}
 
+		centerMargin := core.Points(0)
+		if centerInset {
+			centerMargin = 8
+		}
 		settingsPanelStyle := core.Style{
 			Position: core.Absolute,
-			Top:      core.Pt(insetMargin),
-			Right:    core.Pt(insetMargin),
-			Bottom:   core.Pt(insetMargin),
+			Top:      core.Pt(centerMargin),
+			Right:    core.Pt(centerMargin),
+			Bottom:   core.Pt(centerMargin),
 			ZIndex:   2,
 			Overflow: core.Hidden,
 		}
-		if inset {
+		if centerInset {
 			settingsPanelStyle.CornerRadius = 14
-			settingsPanelStyle.Borders = core.All(1)
 			settingsPanelStyle.Shadows = []core.BoxShadow{
 				{Offset: core.Point{Y: 2}, Blur: 8, Color: app.Theme.ShadowSubtle()},
+				{Offset: core.Point{Y: 8}, Blur: 24, Color: app.Theme.ShadowMedium()},
 			}
 		}
 
@@ -989,6 +1004,24 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 			}
 			return app.CurrentSidebarWidth() + insetMargin
 		}
+		rightPanelOffset := func() core.Points {
+			if app.ShowInspector.Get() && app.RightPanelMode.Get() == "emoji" && !isCompact() {
+				return 300 + rightPanelMargin
+			}
+			return 0
+		}
+		messageLayerLeftOffset := func() core.Points {
+			if centerInset {
+				return 0
+			}
+			return effectiveSidebarOffset()
+		}
+		messageLayerRightOffset := func() core.Points {
+			if centerInset {
+				return 0
+			}
+			return rightPanelOffset()
+		}
 
 		detailNode := core.View{
 			Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Overflow: core.Hidden},
@@ -996,22 +1029,24 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 				core.Show{
 					When: func() bool { return meTabOpen.Get() && (!isCompact() || meDetailOpen.Get()) },
 					Then: func(cx *core.Scope) core.Node {
+						settingsTestID := "settings-center-area"
+						if centerInset {
+							settingsTestID = "settings-center-card"
+						}
 						return core.View{
-							Style: settingsPanelStyle,
+							TestID: settingsTestID,
+							Style:  settingsPanelStyle,
 							StyleFunc: func() core.Style {
-								leftOffset := effectiveSidebarOffset()
-								if inset {
-									leftOffset += insetMargin
-								}
+								leftOffset := effectiveSidebarOffset() + centerMargin
 								style := core.Style{
-									Background: app.Theme.Surface(),
-									Left:       core.Pt(leftOffset),
+									Left: core.Pt(leftOffset),
 								}
 								if isCompact() {
 									style.Padding = core.Edges{Top: cx.Env().SafeArea().Top}
 								}
-								if inset {
-									style.BorderColor = app.Theme.Border()
+								if centerInset {
+									style.CornerRadius = app.PanelCornerRadius()
+									style.Background = app.Theme.Surface()
 								}
 								return style
 							},
@@ -1024,31 +1059,102 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 						return core.Show{
 							When: func() bool { return !compactShowingList() },
 							Then: func(cx *core.Scope) core.Node {
+								messageAreaTestID := "chat-message-area"
+								messageAreaStyle := core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)}
+								if combinedCenterRight {
+									messageAreaTestID = "chat-message-card"
+									messageAreaStyle = core.Style{
+										Position: core.Absolute,
+										Top:      core.Pt(0),
+										Left:     core.Pt(0),
+										Bottom:   core.Pt(0),
+										Overflow: core.Hidden,
+									}
+								} else if centerInset {
+									messageAreaTestID = "chat-message-card"
+									messageAreaStyle = core.Style{
+										Position:     core.Absolute,
+										Top:          core.Pt(centerMargin),
+										Bottom:       core.Pt(centerMargin),
+										CornerRadius: 14,
+										Overflow:     core.Hidden,
+										Shadows: []core.BoxShadow{
+											{Offset: core.Point{Y: 2}, Blur: 8, Color: app.Theme.ShadowSubtle()},
+											{Offset: core.Point{Y: 8}, Blur: 24, Color: app.Theme.ShadowMedium()},
+										},
+									}
+								}
+								wrapperTestID := ""
+								wrapperStyle := core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)}
+								if combinedCenterRight {
+									wrapperTestID = "combined-center-right-card"
+									wrapperStyle = core.Style{
+										Position:     core.Absolute,
+										Top:          core.Pt(centerMargin),
+										Right:        core.Pt(centerMargin),
+										Bottom:       core.Pt(centerMargin),
+										CornerRadius: 14,
+										Overflow:     core.Hidden,
+										Shadows: []core.BoxShadow{
+											{Offset: core.Point{Y: 2}, Blur: 8, Color: app.Theme.ShadowSubtle()},
+											{Offset: core.Point{Y: 8}, Blur: 24, Color: app.Theme.ShadowMedium()},
+										},
+									}
+								}
 								return core.View{
-									Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
+									TestID: wrapperTestID,
+									Style:  wrapperStyle,
+									StyleFunc: func() core.Style {
+										if !combinedCenterRight {
+											return core.Style{}
+										}
+										return core.Style{
+											Left:         core.Pt(effectiveSidebarOffset() + centerMargin),
+											CornerRadius: app.PanelCornerRadius(),
+											Background:   app.Theme.Surface(),
+										}
+									},
 									Children: []core.Node{
-										// Layer 1: Background wallpaper
-										wallpaperNode,
-
-										// Layer 2: Message list
+										// Column 2: Center message area (plain or card)
 										core.View{
-											TestID: "chat-message-layer",
-											Style: core.Style{
-												Direction:  core.Row,
-												FlexGrow:   1,
-												FlexShrink: core.Shrink(1),
-												MinHeight:  core.Pt(0),
-												ZIndex:     2,
-											},
+											TestID: messageAreaTestID,
+											Style:  messageAreaStyle,
 											StyleFunc: func() core.Style {
-												rightOffset := core.Points(0)
-												if app.ShowInspector.Get() && app.RightPanelMode.Get() == "emoji" && !isCompact() {
-													rightOffset = 300 + insetMargin
+												if combinedCenterRight {
+													return core.Style{
+														Right:      core.Pt(rightPanelOffset()),
+														Background: app.Theme.Surface(),
+													}
+												}
+												if !centerInset {
+													return core.Style{}
 												}
 												return core.Style{
-													Margin: core.Edges{Left: effectiveSidebarOffset(), Right: rightOffset},
+													Left:         core.Pt(effectiveSidebarOffset() + centerMargin),
+													Right:        core.Pt(rightPanelOffset() + centerMargin),
+													CornerRadius: app.PanelCornerRadius(),
+													Background:   app.Theme.Surface(),
 												}
 											},
+											Children: []core.Node{
+												// Layer 1: Background wallpaper
+												wallpaperNode,
+
+												// Layer 2: Message list
+												core.View{
+													TestID: "chat-message-layer",
+													Style: core.Style{
+														Direction:  core.Row,
+														FlexGrow:   1,
+														FlexShrink: core.Shrink(1),
+														MinHeight:  core.Pt(0),
+														ZIndex:     2,
+													},
+													StyleFunc: func() core.Style {
+														return core.Style{
+															Margin: core.Edges{Left: messageLayerLeftOffset(), Right: messageLayerRightOffset()},
+														}
+													},
 											Children: []core.Node{
 												core.View{
 													TestID: "chat-pane",
@@ -1144,13 +1250,9 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 												PointerEvents: core.PointerEventsBoxNone,
 											},
 											StyleFunc: func() core.Style {
-												rightOffset := core.Points(0)
-												if app.ShowInspector.Get() && app.RightPanelMode.Get() == "emoji" && !isCompact() {
-													rightOffset = 300 + insetMargin
-												}
 												return core.Style{
-													Left:  core.Pt(effectiveSidebarOffset()),
-													Right: core.Pt(rightOffset),
+													Left:  core.Pt(messageLayerLeftOffset()),
+													Right: core.Pt(messageLayerRightOffset()),
 												}
 											},
 											Children: []core.Node{
@@ -1256,25 +1358,43 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 											},
 										},
 
-										// Layer 3: Right emoji sidebar panel
+										// Layer 4: Secondary chat detail overlay page
+										core.Show{
+											When: func() bool {
+												return app.ShowInspector.Get() && app.RightPanelMode.Get() == "inspector" && app.SelectedChat.Get() != nil
+											},
+											Then: func(cx *core.Scope) core.Node {
+												return chatDetailOverlay(cx, app, isCompact, messageLayerLeftOffset, currentUserName, currentUserID)
+											},
+										},
+											},
+										},
+
+										// Column 3: Right emoji / more panel
 										core.Show{
 											When: func() bool {
 												return app.ShowInspector.Get() && app.RightPanelMode.Get() == "emoji"
 											},
 											Then: func(cx *core.Scope) core.Node {
 												return core.View{
-													Style: inspectorStyle,
+													TestID: rightPanelTestID,
+													Style:  inspectorStyle,
 													StyleFunc: func() core.Style {
-														borderCol := app.Theme.Border()
-														if !inset {
-															borderCol = app.Theme.Line()
-														}
-														style := core.Style{
-															Background:  app.Theme.Surface(),
-															BorderColor: borderCol,
+														style := core.Style{}
+														if rightPanelInset {
+															style.Background = app.Theme.Surface()
+															if combinedCenterRight {
+																style.Borders = core.Edges{Left: 1}
+																style.BorderColor = app.Theme.Line()
+															} else {
+																style.CornerRadius = app.PanelCornerRadius()
+															}
+														} else if !centerInset {
+															style.Borders = core.Edges{Left: 1}
+															style.BorderColor = app.Theme.Line()
 														}
 														if isCompact() {
-															style.Left = core.Pt(insetMargin)
+															style.Left = core.Pt(rightPanelMargin)
 															style.Width = core.Length{}
 															style.ZIndex = 5
 															style.Padding = core.Edges{Top: cx.Env().SafeArea().Top}
@@ -1303,16 +1423,6 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 												}
 											},
 										},
-
-										// Layer 4: Secondary chat detail overlay page
-										core.Show{
-											When: func() bool {
-												return app.ShowInspector.Get() && app.RightPanelMode.Get() == "inspector" && app.SelectedChat.Get() != nil
-											},
-											Then: func(cx *core.Scope) core.Node {
-												return chatDetailOverlay(cx, app, isCompact, effectiveSidebarOffset, currentUserName, currentUserID)
-											},
-										},
 									},
 								}
 							},
@@ -1326,14 +1436,15 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 			TestID: sidebarTestID,
 			Style:  sidebarStyle,
 			StyleFunc: func() core.Style {
-				borderCol := app.Theme.Border()
-				if !inset {
-					borderCol = app.Theme.Line()
-				}
 				style := core.Style{
-					Width:       core.Pt(app.CurrentSidebarWidth()),
-					Background:  app.Theme.Surface(),
-					BorderColor: borderCol,
+					Width: core.Pt(app.CurrentSidebarWidth()),
+				}
+				if sidebarInset {
+					style.Background = app.Theme.Surface()
+					style.CornerRadius = app.PanelCornerRadius()
+				} else if !centerInset {
+					style.Borders = core.Edges{Right: 1}
+					style.BorderColor = app.Theme.Line()
 				}
 				if isCompact() {
 					style.Width = core.Length{}
@@ -1397,6 +1508,12 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 			Else: func(cx *core.Scope) core.Node {
 				return core.View{
 					Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Overflow: core.Hidden},
+					StyleFunc: func() core.Style {
+						if sidebarInset || centerInset || rightPanelInset {
+							return core.Style{Background: app.Theme.Background()}
+						}
+						return core.Style{}
+					},
 					Children: []core.Node{
 						detailNode,
 						core.Show{
@@ -1431,11 +1548,9 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 			}
 		},
 		Children: []core.Node{
-			core.Show{
-				When: app.InsetLayout,
-				Then: func(*core.Scope) core.Node { return renderWorkspaceShell(true) },
-				Else: func(*core.Scope) core.Node { return renderWorkspaceShell(false) },
-			},
+			core.Dynamic(func(*core.Scope) core.Node {
+				return renderWorkspaceShell(app.InsetLayout(), app.CenterInsetLayout(), app.RightPanelInsetLayout())
+			}),
 
 			// Modals
 			addChatDialog(cx, app, addChatInput, addChatError, isOpeningChat),

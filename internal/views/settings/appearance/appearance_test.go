@@ -14,6 +14,7 @@ import (
 func TestAppearancePageControlsAndPreview(t *testing.T) {
 	var appState *state.AppState
 
+	layoutOpened := false
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		appState = state.NewAppState(cx)
 		return core.View{
@@ -22,7 +23,7 @@ func TestAppearancePageControlsAndPreview(t *testing.T) {
 				ui.ScrollView{
 					Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 					Children: []core.Node{
-						Page(cx, appState, nil),
+						Page(cx, appState, nil, func() { layoutOpened = true }),
 					},
 				},
 			},
@@ -81,20 +82,14 @@ func TestAppearancePageControlsAndPreview(t *testing.T) {
 		t.Fatalf("expected BubbleMode to return to true / left_right")
 	}
 
-	// Inset layout switch
-	if appState.InsetLayout() {
-		t.Fatalf("expected InsetLayout to default to false")
+	// Layout navigation row opens the Layout subpage
+	if !app.Exists("nav-appearance-layout") {
+		t.Fatalf("expected nav-appearance-layout to exist")
 	}
-	if !app.Exists("switch-layout-inset") {
-		t.Fatalf("expected switch-layout-inset to exist")
-	}
-	app.Press("switch-layout-inset")
+	app.Press("nav-appearance-layout")
 	app.Settle()
-	if !appState.InsetLayout() {
-		t.Fatalf("expected InsetLayout to become true after pressing switch")
-	}
-	if got := appState.Store.LoadChatStyleConfig().InsetLayout; !got {
-		t.Fatalf("expected persisted InsetLayout to be true")
+	if !layoutOpened {
+		t.Fatalf("expected pressing nav-appearance-layout to invoke onOpenLayout")
 	}
 
 	// Theme preset + primary accent color independence
@@ -134,6 +129,125 @@ func TestAppearancePageControlsAndPreview(t *testing.T) {
 	}
 	if got := theme.FormatHex(appState.Theme.Accent()); got == "#4b9e48" {
 		t.Fatalf("expected Theme.Accent() to revert to theme default, still %q", got)
+	}
+}
+
+func TestLayoutPagePreviewAndSwitches(t *testing.T) {
+	var appState *state.AppState
+
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		appState = state.NewAppState(cx)
+		return core.View{
+			Style: core.Style{Width: core.Pt(420), Height: core.Pt(680)},
+			Children: []core.Node{
+				LayoutPage(cx, appState),
+			},
+		}
+	})
+	app.Settle()
+
+	if !app.Exists("layout-preview-banner") {
+		t.Fatalf("expected layout-preview-banner to exist")
+	}
+	if got := LayoutSummary(appState); got != "标准平铺" {
+		t.Fatalf("expected default LayoutSummary to be 标准平铺, got %q", got)
+	}
+	if app.Find("layout-preview-sidebar").Style.CornerRadius != 0 ||
+		app.Find("layout-preview-center").Style.CornerRadius != 0 ||
+		app.Find("layout-preview-right").Style.CornerRadius != 0 {
+		t.Fatalf("expected all 3 preview columns to default to CornerRadius 0")
+	}
+
+	// Enable sidebar card
+	app.Press("switch-layout-sidebar-card")
+	app.Settle()
+	if !appState.InsetLayout() || appState.CenterInsetLayout() || appState.RightPanelInsetLayout() {
+		t.Fatalf("expected only InsetLayout=true")
+	}
+	if got := appState.Store.LoadChatStyleConfig().InsetLayout; !got {
+		t.Fatalf("expected persisted InsetLayout to be true")
+	}
+	if got := LayoutSummary(appState); got != "侧边栏卡片" {
+		t.Fatalf("expected LayoutSummary=侧边栏卡片, got %q", got)
+	}
+	if app.Find("layout-preview-sidebar").Style.CornerRadius == 0 {
+		t.Fatalf("expected preview sidebar to have rounded corners")
+	}
+	if app.Find("layout-preview-center").Style.CornerRadius != 0 || app.Find("layout-preview-right").Style.CornerRadius != 0 {
+		t.Fatalf("expected center and right preview columns to remain flat")
+	}
+
+	// Enable center area card
+	app.Press("switch-layout-center-card")
+	app.Settle()
+	if !appState.CenterInsetLayout() {
+		t.Fatalf("expected CenterInsetLayout to become true")
+	}
+	if got := appState.Store.LoadChatStyleConfig().CenterInset; !got {
+		t.Fatalf("expected persisted CenterInset to be true")
+	}
+	if got := LayoutSummary(appState); got != "侧边栏 · 中心区域" {
+		t.Fatalf("expected LayoutSummary=侧边栏 · 中心区域, got %q", got)
+	}
+	if app.Find("layout-preview-center").Style.CornerRadius == 0 {
+		t.Fatalf("expected preview center to have rounded corners")
+	}
+
+	// Enable right more panel card (all 3 columns): center + right combine into one panel, sidebar border hides
+	app.Press("switch-layout-right-card")
+	app.Settle()
+	if !appState.RightPanelInsetLayout() {
+		t.Fatalf("expected RightPanelInsetLayout to become true")
+	}
+	if got := appState.Store.LoadChatStyleConfig().RightPanelInset; !got {
+		t.Fatalf("expected persisted RightPanelInset to be true")
+	}
+	if got := LayoutSummary(appState); got != "全三栏卡片" {
+		t.Fatalf("expected LayoutSummary=全三栏卡片, got %q", got)
+	}
+	if app.Find("layout-preview-combined").Style.CornerRadius == 0 {
+		t.Fatalf("expected layout-preview-combined to have rounded corners when center & right cards are both enabled")
+	}
+	if app.Find("layout-preview-center").Style.CornerRadius != 0 || app.Find("layout-preview-right").Style.CornerRadius != 0 {
+		t.Fatalf("expected center and right preview inner views to have CornerRadius 0 when combined")
+	}
+	if app.Find("layout-preview-right").Style.Borders != (core.Edges{Left: 1}) {
+		t.Fatalf("expected preview right panel to keep left divider border when combined with center card, got %+v", app.Find("layout-preview-right").Style.Borders)
+	}
+	if app.Find("layout-preview-sidebar").Style.Borders != (core.Edges{}) {
+		t.Fatalf("expected preview sidebar borders to hide when center card is enabled, got %+v", app.Find("layout-preview-sidebar").Style.Borders)
+	}
+
+	// Disable sidebar card while keeping center & right cards
+	app.Press("switch-layout-sidebar-card")
+	app.Settle()
+	if appState.InsetLayout() || !appState.CenterInsetLayout() || !appState.RightPanelInsetLayout() {
+		t.Fatalf("expected sidebar=false, center=true, right=true")
+	}
+	if got := LayoutSummary(appState); got != "中心区域 · 更多面板" {
+		t.Fatalf("expected LayoutSummary=中心区域 · 更多面板, got %q", got)
+	}
+	if app.Find("layout-preview-sidebar").Style.CornerRadius != 0 {
+		t.Fatalf("expected preview sidebar CornerRadius 0 after disabling sidebar card")
+	}
+
+	// Unified panel corner radius slider & live preview scaling
+	if !app.Exists("slider-layout-panel-radius") {
+		t.Fatalf("expected slider-layout-panel-radius to exist")
+	}
+	if got := appState.PanelCornerRadius(); got != 14 {
+		t.Fatalf("expected default PanelCornerRadius=14, got %v", got)
+	}
+	appState.SetPanelCornerRadius(22)
+	app.Settle()
+	if got := appState.PanelCornerRadius(); got != 22 {
+		t.Fatalf("expected PanelCornerRadius=22, got %v", got)
+	}
+	if got := appState.Store.LoadChatStyleConfig().EffectivePanelCornerRadius(); got != 22 {
+		t.Fatalf("expected persisted EffectivePanelCornerRadius=22, got %v", got)
+	}
+	if got := app.Find("layout-preview-combined").Style.CornerRadius; got != 14 {
+		t.Fatalf("expected scaled combined preview CornerRadius=14 for radius 22, got %v", got)
 	}
 }
 

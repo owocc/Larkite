@@ -601,3 +601,113 @@ func TestChatHeaderMoreMenuUsesNativeMenu(t *testing.T) {
 		t.Fatalf("expected pressing chat-menu-details to open inspector on mobile")
 	}
 }
+
+func TestThreeColumnCardLayoutsIndependent(t *testing.T) {
+	var appState *state.AppState
+
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		appState = state.NewAppState(cx)
+		appState.SelectedChat.Set(&models.ChatItem{
+			ChatID:   "oc_three_col",
+			Name:     "Three Column Test",
+			ChatMode: "group",
+		})
+		return MainView(cx, appState)
+	}, nsgotest.Environment(core.Environment{
+		OS:        core.OSMacOS,
+		OSVersion: core.OSVersion{Major: 26},
+		Idiom:     core.IdiomDesktop,
+	}))
+	app.Resize(1100, 640)
+	app.Settle()
+
+	// Default: sidebar and center area are plain.
+	if app.Find("plain-sidebar-card") == nil {
+		t.Fatalf("expected plain-sidebar-card by default")
+	}
+	if app.Find("chat-message-area") == nil || app.Exists("chat-message-card") {
+		t.Fatalf("expected chat-message-area without chat-message-card by default")
+	}
+
+	// Enable center area card only + open right emoji panel (plain).
+	appState.SetCenterInsetLayout(true)
+	appState.RightPanelMode.Set("emoji")
+	appState.ShowInspector.Set(true)
+	app.Settle()
+
+	plainSidebar := app.Find("plain-sidebar-card")
+	centerCard := app.Find("chat-message-card")
+	plainRight := app.Find("plain-right-panel-card")
+	if plainSidebar == nil || plainSidebar.Style.CornerRadius != 0 || plainSidebar.Style.BorderWidth != 0 || plainSidebar.Style.Borders != (core.Edges{}) {
+		t.Fatalf("expected plain-sidebar-card with CornerRadius 0 and hidden borders when center card is enabled")
+	}
+	if plainSidebar.Style.Background != 0 {
+		t.Fatalf("expected plain-sidebar-card to have no background when sidebar card is off, got %#08x", uint32(plainSidebar.Style.Background))
+	}
+	if centerCard == nil || centerCard.Style.CornerRadius != 14 || centerCard.Style.BorderWidth != 0 || centerCard.Style.Background == 0 {
+		t.Fatalf("expected chat-message-card with CornerRadius 14, no border, and card background")
+	}
+	if plainRight == nil || plainRight.Style.CornerRadius != 0 || plainRight.Style.BorderWidth != 0 || plainRight.Style.Borders != (core.Edges{}) {
+		t.Fatalf("expected plain-right-panel-card with CornerRadius 0 and hidden borders when center card is enabled")
+	}
+	if plainRight.Style.Background != 0 {
+		t.Fatalf("expected plain-right-panel-card to have no background when right card is off, got %#08x", uint32(plainRight.Style.Background))
+	}
+	if gap := plainRight.Frame.Origin.X - (centerCard.Frame.Origin.X + centerCard.Frame.Size.Width); gap != 8 {
+		t.Fatalf("expected 8pt gap between center card and plain right panel, got %v", gap)
+	}
+
+	// Enable sidebar card & right panel card too:
+	// - card panels have no borders and add Surface background
+	// - center + right panel combine into a single unified card panel with 0 internal gap
+	appState.SetInsetLayout(true)
+	appState.SetRightPanelInsetLayout(true)
+	app.Settle()
+
+	insetSidebar := app.Find("inset-sidebar-card")
+	combinedCard := app.Find("combined-center-right-card")
+	centerCard = app.Find("chat-message-card")
+	insetRight := app.Find("inset-right-panel-card")
+	if insetSidebar == nil || insetSidebar.Style.CornerRadius != 14 || insetSidebar.Style.BorderWidth != 0 || insetSidebar.Style.Borders != (core.Edges{}) || insetSidebar.Style.Background == 0 {
+		t.Fatalf("expected inset-sidebar-card with CornerRadius 14, no border, and card background")
+	}
+	if combinedCard == nil || combinedCard.Style.CornerRadius != 14 || combinedCard.Style.BorderWidth != 0 || combinedCard.Style.Borders != (core.Edges{}) || combinedCard.Style.Background == 0 {
+		t.Fatalf("expected combined-center-right-card with CornerRadius 14, no border, and card background, got card=%v radius=%v borderWidth=%v borders=%+v bg=%#08x",
+			combinedCard != nil, combinedCard.Style.CornerRadius, combinedCard.Style.BorderWidth, combinedCard.Style.Borders, uint32(combinedCard.Style.Background))
+	}
+	if centerCard == nil || insetRight == nil {
+		t.Fatalf("expected chat-message-card and inset-right-panel-card inside combined card")
+	}
+	if insetRight.Style.Borders != (core.Edges{Left: 1}) || insetRight.Style.Background == 0 {
+		t.Fatalf("expected inset-right-panel-card to have left divider border and card background when combined with center card, got borders=%+v", insetRight.Style.Borders)
+	}
+	if gap1 := combinedCard.Frame.Origin.X - (insetSidebar.Frame.Origin.X + insetSidebar.Frame.Size.Width); gap1 != 8 {
+		t.Fatalf("expected 8pt gap between sidebar card and combined card, got %v", gap1)
+	}
+	if gap2 := insetRight.Frame.Origin.X - (centerCard.Frame.Origin.X + centerCard.Frame.Size.Width); gap2 != 0 {
+		t.Fatalf("expected 0pt gap between center and right panel inside combined card, got %v", gap2)
+	}
+
+	// Updating unified panel corner radius updates sidebar & combined card live.
+	appState.SetPanelCornerRadius(20)
+	app.Settle()
+	if got := app.Find("inset-sidebar-card").Style.CornerRadius; got != 20 {
+		t.Fatalf("expected inset-sidebar-card CornerRadius 20, got %v", got)
+	}
+	if got := app.Find("combined-center-right-card").Style.CornerRadius; got != 20 {
+		t.Fatalf("expected combined-center-right-card CornerRadius 20, got %v", got)
+	}
+
+	// Switching to Settings ("我的" tab) uses the same center card setting and corner radius.
+	app.Press("sidebar-tab-me")
+	app.Settle()
+	settingsCard := app.Find("settings-center-card")
+	if settingsCard == nil || settingsCard.Style.CornerRadius != 20 {
+		t.Fatalf("expected settings-center-card with CornerRadius 20 when CenterInsetLayout is true")
+	}
+	appState.SetCenterInsetLayout(false)
+	app.Settle()
+	if settingsPlain := app.Find("settings-center-area"); settingsPlain == nil || settingsPlain.Style.CornerRadius != 0 {
+		t.Fatalf("expected settings-center-area with CornerRadius 0 when CenterInsetLayout is false")
+	}
+}

@@ -40,7 +40,11 @@ func Label(mode services.ThemeMode) string {
 }
 
 // Page renders the Appearance & Theme settings subpage.
-func Page(cx *core.Scope, app *state.AppState, onOpenGallery func()) core.Node {
+func Page(cx *core.Scope, app *state.AppState, onOpenGallery func(), onOpenLayout ...func()) core.Node {
+	var openLayout func()
+	if len(onOpenLayout) > 0 {
+		openLayout = onOpenLayout[0]
+	}
 	isAndroid := cx.Env().OS() == core.OSAndroid
 	return core.View{
 		Style: core.Style{Padding: core.All(18), Gap: 20},
@@ -97,13 +101,14 @@ func Page(cx *core.Scope, app *state.AppState, onOpenGallery func()) core.Node {
 								app.SetBubbleMode,
 							),
 							listDivider(app),
-							switchSettingRow(
+							navSettingRow(
+								cx,
 								app,
-								"内嵌卡片布局 (Inset)",
-								"将侧边栏显示为带圆角与边距的悬浮卡片",
-								app.InsetLayout,
-								"switch-layout-inset",
-								app.SetInsetLayout,
+								"布局",
+								"配置侧边栏、中心区域与更多面板的三栏卡片样式",
+								func() string { return LayoutSummary(app) },
+								"nav-appearance-layout",
+								openLayout,
 							),
 							listDivider(app),
 							switchSettingRow(
@@ -306,6 +311,80 @@ func listDivider(app *state.AppState) core.Node {
 		Style: core.Style{Height: core.Pt(1), Width: core.Pct(100)},
 		StyleFunc: func() core.Style {
 			return core.Style{Background: app.Theme.Line()}
+		},
+	}
+}
+
+func navSettingRow(
+	cx *core.Scope,
+	app *state.AppState,
+	title string,
+	desc string,
+	valueFunc func() string,
+	testID string,
+	onPress func(),
+) core.Node {
+	hovered := core.NewSignal(cx, false)
+	return core.View{
+		Role:   core.RoleButton,
+		TestID: testID,
+		OnMouseEnter: func(core.MouseEvent) {
+			hovered.Set(true)
+		},
+		OnMouseLeave: func(core.MouseEvent) {
+			hovered.Set(false)
+		},
+		OnPress: func(core.PressEvent) {
+			if onPress != nil {
+				onPress()
+			}
+		},
+		Style: core.Style{
+			Direction:      core.Row,
+			AlignItems:     core.AlignCenter,
+			JustifyContent: core.JustifySpaceBetween,
+			Padding:        core.Symmetric(10, 0),
+			CornerRadius:   8,
+			Gap:            12,
+		},
+		StyleFunc: func() core.Style {
+			if hovered.Get() {
+				return core.Style{Background: app.Theme.Hover()}
+			}
+			return core.Style{}
+		},
+		Children: []core.Node{
+			core.View{
+				Style: core.Style{Gap: 2, FlexShrink: core.Shrink(1)},
+				Children: []core.Node{
+					core.Text{
+						Content:   title,
+						Style:     core.Style{FontSize: 13, FontWeight: core.FontWeightMedium},
+						StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Text()} },
+					},
+					core.Text{
+						Content:   desc,
+						Style:     core.Style{FontSize: 11},
+						StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
+					},
+				},
+			},
+			core.View{
+				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, FlexShrink: core.NoShrink},
+				Children: []core.Node{
+					core.Text{
+						ContentFunc: valueFunc,
+						MaxLines:    1,
+						Style:       core.Style{FontSize: 12},
+						StyleFunc:   func() core.Style { return core.Style{Color: app.Theme.Muted()} },
+					},
+					core.Icon{
+						SVG:       lucide.ChevronRight(),
+						Style:     core.Style{FontSize: 15},
+						StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Muted()} },
+					},
+				},
+			},
 		},
 	}
 }

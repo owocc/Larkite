@@ -519,10 +519,50 @@ func (s *AppState) BubbleMode() bool {
 	return s.ChatStyleConfig.Get().BubbleMode()
 }
 
-// SetInsetLayout updates and persists whether the main workspace uses SidebarShellInset.
+// SetInsetLayout updates and persists whether the sidebar uses card (inset) layout.
 func (s *AppState) SetInsetLayout(inset bool) {
 	cfg := s.ChatStyleConfig.Get()
 	cfg.InsetLayout = inset
+	s.ChatStyleConfig.Set(cfg)
+	s.Store.SaveChatStyleConfig(cfg)
+}
+
+// CenterInsetLayout reports whether the center area (messages or settings) uses card (inset) layout.
+func (s *AppState) CenterInsetLayout() bool {
+	return s.ChatStyleConfig.Get().CenterInset
+}
+
+// SetCenterInsetLayout updates and persists whether the center area uses card (inset) layout.
+func (s *AppState) SetCenterInsetLayout(inset bool) {
+	cfg := s.ChatStyleConfig.Get()
+	cfg.CenterInset = inset
+	s.ChatStyleConfig.Set(cfg)
+	s.Store.SaveChatStyleConfig(cfg)
+}
+
+// RightPanelInsetLayout reports whether the right panel (e.g. emoji panel) uses card (inset) layout.
+func (s *AppState) RightPanelInsetLayout() bool {
+	return s.ChatStyleConfig.Get().RightPanelInset
+}
+
+// SetRightPanelInsetLayout updates and persists whether the right panel uses card (inset) layout.
+func (s *AppState) SetRightPanelInsetLayout(inset bool) {
+	cfg := s.ChatStyleConfig.Get()
+	cfg.RightPanelInset = inset
+	s.ChatStyleConfig.Set(cfg)
+	s.Store.SaveChatStyleConfig(cfg)
+}
+
+// PanelCornerRadius reports the unified corner radius in points for card-mode panels.
+func (s *AppState) PanelCornerRadius() core.Points {
+	return core.Points(s.ChatStyleConfig.Get().EffectivePanelCornerRadius())
+}
+
+// SetPanelCornerRadius updates and persists the unified corner radius for card-mode panels.
+func (s *AppState) SetPanelCornerRadius(radius core.Points) {
+	cfg := s.ChatStyleConfig.Get().Normalize()
+	v := models.ClampPanelCornerRadius(float32(radius))
+	cfg.PanelCornerRadius = &v
 	s.ChatStyleConfig.Set(cfg)
 	s.Store.SaveChatStyleConfig(cfg)
 }
