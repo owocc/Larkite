@@ -297,7 +297,8 @@ func Menu(cx *core.Scope, app *state.AppState, router *Router, onClose func(), q
 	children := []core.Node{
 		// Telegram-style Profile Header Card
 		core.View{
-			Role: core.RoleButton,
+			Role:   core.RoleButton,
+			TestID: "btn-settings-profile-card",
 			OnMouseEnter: func(core.MouseEvent) {
 				profileHovered.Set(true)
 			},
@@ -305,7 +306,7 @@ func Menu(cx *core.Scope, app *state.AppState, router *Router, onClose func(), q
 				profileHovered.Set(false)
 			},
 			OnPress: func(core.PressEvent) {
-				router.Select(pageAccountHub, "账号", "")
+				router.Select(pageAccount, "账号管理", "")
 			},
 			Style: core.Style{
 				Direction:      core.Row,

@@ -169,6 +169,16 @@ func TestSidebarBottomTabsAndFiltering(t *testing.T) {
 		t.Fatal("expected btn-settings-back to pop back to settings-account-hub-page")
 	}
 
+	// Clicking the profile header card directly opens Account Management ("账号管理").
+	if app.Find("btn-settings-profile-card") == nil {
+		t.Fatal("expected btn-settings-profile-card in sidebar-me-view")
+	}
+	app.Press("btn-settings-profile-card")
+	app.Settle()
+	if got := app.Find("settings-dialog-title").Text; got != "账号管理" {
+		t.Fatalf("expected right panel title 账号管理 after clicking profile card, got %q", got)
+	}
+
 	// Selecting General Settings shows power saving and network entries, and pushing them shows back button + title in right header.
 	app.Press("nav-settings-general")
 	app.Settle()
