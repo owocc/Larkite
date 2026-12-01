@@ -42,7 +42,11 @@ func (s *AppState) UpdateCacheConfig(cfg models.CacheConfig) {
 	if s.Cache != nil {
 		go func() {
 			s.Cache.UpdateConfig(cfg)
-			s.RefreshCacheStats()
+			if s.RootScope != nil && !s.disposed.Load() {
+				s.RootScope.Post(func() {
+					s.RefreshCacheStats()
+				})
+			}
 		}()
 	}
 }

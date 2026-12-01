@@ -420,9 +420,18 @@ func isAppleOS() bool {
 	return runtime.GOOS == "darwin" || runtime.GOOS == "ios"
 }
 
+func (s *AppState) isApplePlatform() bool {
+	if s != nil && s.RootScope != nil {
+		if os := s.RootScope.Env().OS(); os != "" {
+			return os == core.OSMacOS || os == core.OSIOS
+		}
+	}
+	return isAppleOS()
+}
+
 // SurfaceMaterial returns the effective floating surface material for the current platform.
 func (s *AppState) SurfaceMaterial() models.SurfaceMaterial {
-	return s.GeneralConfig.Get().EffectiveMaterial(isAppleOS())
+	return s.GeneralConfig.Get().EffectiveMaterial(s.isApplePlatform())
 }
 
 // SetSurfaceMaterial updates and persists the floating surface material preference.
@@ -444,7 +453,7 @@ func (s *AppState) SetLiquidGlass(enabled bool) {
 
 // LiquidGlassEnabled reports whether macOS/iOS Liquid Glass material is active.
 func (s *AppState) LiquidGlassEnabled() bool {
-	return isAppleOS() && s.SurfaceMaterial() == models.MaterialGlass
+	return s.isApplePlatform() && s.SurfaceMaterial() == models.MaterialGlass
 }
 
 // SetPredictiveBack updates the Android predictive back preference and persists it.

@@ -9,7 +9,7 @@ import (
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
 
-func assertFloatingChatStyle(t *testing.T, app *nsgotest.App, mode string, glassEnabled bool) {
+func assertFloatingChatStyle(t *testing.T, app *nsgotest.App, mode string, material models.SurfaceMaterial) {
 	t.Helper()
 
 	pane := app.Find("chat-pane")
@@ -49,13 +49,14 @@ func assertFloatingChatStyle(t *testing.T, app *nsgotest.App, mode string, glass
 		t.Fatalf("[%s] expected chat-header Origin.Y (%v) to float at top (8)", mode, header.Frame.Origin.Y)
 	}
 
-	// Header pills have full-pill corners, and either Liquid Glass + backdrop blur or solid opaque fill.
+	// Header pills have full-pill corners, and Liquid Glass, translucent blur, or solid opaque fill.
 	for _, id := range []string{"chat-header-title", "chat-header-actions"} {
 		pill := app.Find(id)
 		if pill == nil {
 			t.Fatalf("[%s] expected %s to exist", mode, id)
 		}
-		if glassEnabled {
+		switch material {
+		case models.MaterialGlass:
 			if pill.Style.Effects == nil || len(pill.Style.Effects.BackdropFilters) == 0 {
 				t.Fatalf("[%s] expected %s to have backdrop blur filter when Liquid Glass is enabled", mode, id)
 			}
@@ -65,7 +66,14 @@ func assertFloatingChatStyle(t *testing.T, app *nsgotest.App, mode string, glass
 			if pill.Style.Background != 0 {
 				t.Fatalf("[%s] expected %s to have no background overlay when Liquid Glass is enabled, got %#08x", mode, id, uint32(pill.Style.Background))
 			}
-		} else {
+		case models.MaterialBlur:
+			if pill.Style.Effects == nil || len(pill.Style.Effects.BackdropFilters) == 0 {
+				t.Fatalf("[%s] expected %s to have backdrop blur filter in blur mode", mode, id)
+			}
+			if pill.Style.Glass != core.GlassNone {
+				t.Fatalf("[%s] expected %s Glass = GlassNone in blur mode, got %v", mode, id, pill.Style.Glass)
+			}
+		default:
 			if pill.Style.Effects != nil && len(pill.Style.Effects.BackdropFilters) > 0 {
 				t.Fatalf("[%s] expected %s to have no backdrop blur filter when Liquid Glass is disabled", mode, id)
 			}
@@ -120,7 +128,8 @@ func assertFloatingChatStyle(t *testing.T, app *nsgotest.App, mode string, glass
 	if composer.Style.CornerRadius < 999 {
 		t.Fatalf("[%s] expected floating composer to be full pill (CornerRadius >= 999), got %v", mode, composer.Style.CornerRadius)
 	}
-	if glassEnabled {
+	switch material {
+	case models.MaterialGlass:
 		if composer.Style.Glass != core.GlassRegular {
 			t.Fatalf("[%s] expected floating composer Glass = GlassRegular, got %v", mode, composer.Style.Glass)
 		}
@@ -130,7 +139,14 @@ func assertFloatingChatStyle(t *testing.T, app *nsgotest.App, mode string, glass
 		if composer.Style.Background != 0 {
 			t.Fatalf("[%s] expected floating composer to have no background overlay, got %#08x", mode, uint32(composer.Style.Background))
 		}
-	} else {
+	case models.MaterialBlur:
+		if composer.Style.Glass != core.GlassNone {
+			t.Fatalf("[%s] expected floating composer Glass = GlassNone in blur mode, got %v", mode, composer.Style.Glass)
+		}
+		if composer.Style.Effects == nil || len(composer.Style.Effects.BackdropFilters) == 0 {
+			t.Fatalf("[%s] expected floating composer to have backdrop blur filter in blur mode", mode)
+		}
+	default:
 		if composer.Style.Glass != core.GlassNone {
 			t.Fatalf("[%s] expected floating composer Glass = GlassNone when Liquid Glass is disabled, got %v", mode, composer.Style.Glass)
 		}
@@ -162,11 +178,15 @@ func TestWorkspaceFloatingStyleInInsetAndPlainModes(t *testing.T) {
 			},
 		})
 		return MainView(cx, appState)
-	})
+	}, nsgotest.Environment(core.Environment{
+		OS:        core.OSMacOS,
+		OSVersion: core.OSVersion{Major: 26},
+		Idiom:     core.IdiomDesktop,
+	}))
 	app.Resize(900, 640)
 	app.Settle()
 
-	assertFloatingChatStyle(t, app, "inset", appState.LiquidGlassEnabled())
+	assertFloatingChatStyle(t, app, "inset", appState.SurfaceMaterial())
 	if insetSidebar := app.Find("inset-sidebar-card"); insetSidebar == nil || insetSidebar.Style.CornerRadius != 14 {
 		t.Fatalf("expected inset-sidebar-card with CornerRadius 14")
 	}
@@ -175,7 +195,7 @@ func TestWorkspaceFloatingStyleInInsetAndPlainModes(t *testing.T) {
 	appState.SetInsetLayout(false)
 	app.Settle()
 
-	assertFloatingChatStyle(t, app, "plain", appState.LiquidGlassEnabled())
+	assertFloatingChatStyle(t, app, "plain", appState.SurfaceMaterial())
 	if plainSidebar := app.Find("plain-sidebar-card"); plainSidebar == nil || plainSidebar.Style.CornerRadius != 0 {
 		t.Fatalf("expected plain-sidebar-card with CornerRadius 0")
 	}
@@ -184,7 +204,7 @@ func TestWorkspaceFloatingStyleInInsetAndPlainModes(t *testing.T) {
 	appState.SetLiquidGlass(false)
 	app.Settle()
 
-	assertFloatingChatStyle(t, app, "solid", false)
+	assertFloatingChatStyle(t, app, "solid", models.MaterialSolid)
 }
 
 func TestCompactSinglePanelBreakpoint(t *testing.T) {
@@ -194,7 +214,11 @@ func TestCompactSinglePanelBreakpoint(t *testing.T) {
 		appState = state.NewAppState(cx)
 		appState.SetInsetLayout(true)
 		return MainView(cx, appState)
-	})
+	}, nsgotest.Environment(core.Environment{
+		OS:        core.OSMacOS,
+		OSVersion: core.OSVersion{Major: 26},
+		Idiom:     core.IdiomDesktop,
+	}))
 	// Below 650pt breakpoint: single-panel compact mode.
 	app.Resize(520, 640)
 	app.Settle()
@@ -349,7 +373,11 @@ func TestCompactModeNoSidebarSelectionHighlight(t *testing.T) {
 		appState.Chats.Set([]models.ChatItem{chat})
 		appState.SelectedChat.Set(&chat)
 		return MainView(cx, appState)
-	})
+	}, nsgotest.Environment(core.Environment{
+		OS:        core.OSMacOS,
+		OSVersion: core.OSVersion{Major: 26},
+		Idiom:     core.IdiomDesktop,
+	}))
 
 	// Wide mode: selected chat row has SidebarSelected background.
 	app.Resize(900, 640)
@@ -393,7 +421,11 @@ func TestCompactChatHeaderTitleFillsRemainingWidth(t *testing.T) {
 		appState.Chats.Set([]models.ChatItem{chat})
 		appState.SelectedChat.Set(&chat)
 		return MainView(cx, appState)
-	})
+	}, nsgotest.Environment(core.Environment{
+		OS:        core.OSMacOS,
+		OSVersion: core.OSVersion{Major: 26},
+		Idiom:     core.IdiomDesktop,
+	}))
 
 	// Wide mode: chat-header-title wraps its content and leaves space before actions.
 	app.Resize(900, 640)

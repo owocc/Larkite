@@ -52,7 +52,11 @@ func TestFloatingComponentsGlassAndSolidModes(t *testing.T) {
 				},
 			},
 		}
-	})
+	}, nsgotest.Environment(core.Environment{
+		OS:        core.OSMacOS,
+		OSVersion: core.OSVersion{Major: 26},
+		Idiom:     core.IdiomDesktop,
+	}))
 	app.Resize(400, 300)
 	app.Settle()
 

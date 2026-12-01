@@ -34,14 +34,22 @@ func TestSidebarBottomTabsAndFiltering(t *testing.T) {
 	if tabs.Style.CornerRadius < 999 {
 		t.Fatalf("expected sidebar-bottom-tabs to be pill-shaped, got CornerRadius=%v", tabs.Style.CornerRadius)
 	}
-	if appState.LiquidGlassEnabled() {
+	switch appState.SurfaceMaterial() {
+	case models.MaterialGlass:
 		if tabs.Style.Effects == nil || len(tabs.Style.Effects.BackdropFilters) == 0 {
 			t.Fatal("expected sidebar-bottom-tabs to have backdrop blur filter when Liquid Glass is enabled")
 		}
 		if tabs.Style.Glass != core.GlassRegular {
 			t.Fatalf("expected sidebar-bottom-tabs GlassRegular when Liquid Glass is enabled, got %v", tabs.Style.Glass)
 		}
-	} else {
+	case models.MaterialBlur:
+		if tabs.Style.Effects == nil || len(tabs.Style.Effects.BackdropFilters) == 0 {
+			t.Fatal("expected sidebar-bottom-tabs to have backdrop blur filter in blur mode")
+		}
+		if tabs.Style.Glass != core.GlassNone {
+			t.Fatalf("expected sidebar-bottom-tabs GlassNone in blur mode, got %v", tabs.Style.Glass)
+		}
+	default:
 		if tabs.Style.Glass != core.GlassNone {
 			t.Fatalf("expected sidebar-bottom-tabs GlassNone when Liquid Glass is disabled, got %v", tabs.Style.Glass)
 		}
