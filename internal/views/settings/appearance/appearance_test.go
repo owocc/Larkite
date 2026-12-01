@@ -487,3 +487,107 @@ func TestRenderWallpaperLayerBlurOnLinux(t *testing.T) {
 		t.Fatalf("expected SVGView to avoid real-time blur Filters, got %+v", svgBlurred.Style.Filters)
 	}
 }
+
+func TestWallpaperBaseColorAndPatternColorControls(t *testing.T) {
+	var appState *state.AppState
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		appState = state.NewAppState(cx)
+		return core.View{
+			Style: core.Style{Width: core.Pt(420), Height: core.Pt(900)},
+			Children: []core.Node{
+				WallpaperPage(cx, appState, nil),
+			},
+		}
+	})
+
+	for _, id := range []string{
+		"btn-wallpaper-base-none",
+		"btn-wallpaper-base-solid",
+		"btn-wallpaper-base-gradient",
+		"btn-pattern-color-default",
+		"colorwell-wallpaper-pattern",
+	} {
+		if !app.Exists(id) {
+			t.Fatalf("expected %s to exist on WallpaperPage", id)
+		}
+	}
+
+	if got := RenderChatBackground(nil, appState); got != nil {
+		t.Fatalf("expected RenderChatBackground to be nil when no wallpaper or base color is set")
+	}
+
+	// Switch to solid base color and choose a preset.
+	app.Press("btn-wallpaper-base-solid")
+	app.Settle()
+	if appState.WallpaperConfig.Get().BaseType != models.WallpaperBaseSolid {
+		t.Fatalf("expected BaseType=solid, got %q", appState.WallpaperConfig.Get().BaseType)
+	}
+	if !app.Exists("colorwell-wallpaper-base-start") {
+		t.Fatalf("expected colorwell-wallpaper-base-start in solid mode")
+	}
+	app.Press("btn-solid-preset-1e293b")
+	app.Settle()
+	if got := appState.WallpaperConfig.Get().BaseColor; got != "#1e293b" {
+		t.Fatalf("expected BaseColor=#1e293b, got %q", got)
+	}
+
+	// Switch to gradient base color, pick a preset, and swap colors.
+	app.Press("btn-wallpaper-base-gradient")
+	app.Settle()
+	if !app.Exists("colorwell-wallpaper-base-end") || !app.Exists("slider-wallpaper-base-angle") {
+		t.Fatalf("expected gradient controls in gradient mode")
+	}
+	app.Press("btn-gradient-preset-sunset-glow")
+	app.Settle()
+	cfg := appState.WallpaperConfig.Get()
+	if cfg.BaseColor != "#f472b6" || cfg.BaseColorEnd != "#fb923c" {
+		t.Fatalf("unexpected gradient preset colors: %+v", cfg)
+	}
+	app.Press("btn-wallpaper-gradient-swap")
+	app.Settle()
+	cfg = appState.WallpaperConfig.Get()
+	if cfg.BaseColor != "#fb923c" || cfg.BaseColorEnd != "#f472b6" {
+		t.Fatalf("expected swapped gradient colors, got %+v", cfg)
+	}
+
+	// Verify RenderChatBackground renders gradient even without an active image/pattern.
+	bgNode := RenderChatBackground(nil, appState)
+	bgView, ok := bgNode.(core.View)
+	if !ok {
+		t.Fatalf("expected core.View from RenderChatBackground, got %T", bgNode)
+	}
+	bgStyle := bgView.StyleFunc()
+	if len(bgStyle.Gradients) != 1 {
+		t.Fatalf("expected 1 linear gradient in WallpaperBaseStyle, got %d", len(bgStyle.Gradients))
+	}
+
+	// Select an SVG pattern and customize its color.
+	appState.SelectWallpaper("builtin:pattern-1.svg")
+	app.Press("btn-pattern-preset-ffffff")
+	app.Settle()
+	if got := appState.WallpaperConfig.Get().PatternColor; got != "#ffffff" {
+		t.Fatalf("expected PatternColor=#ffffff, got %q", got)
+	}
+	svgNode := RenderWallpaperLayer(nil, appState, *appState.ActiveWallpaper(), false)
+	svgView, ok := svgNode.(core.SVGView)
+	if !ok {
+		t.Fatalf("expected core.SVGView, got %T", svgNode)
+	}
+	if gotColor := svgView.StyleFunc().Color; gotColor != core.RGB(0xFFFFFF) {
+		t.Fatalf("expected SVGView Color=#ffffff, got %#x", gotColor)
+	}
+
+	// Reset pattern color back to theme default.
+	app.Press("btn-pattern-color-default")
+	app.Settle()
+	if got := appState.WallpaperConfig.Get().PatternColor; got != "" {
+		t.Fatalf("expected PatternColor cleared, got %q", got)
+	}
+
+	// Clear all via btn-wallpaper-clear.
+	app.Press("btn-wallpaper-clear")
+	app.Settle()
+	if appState.ActiveWallpaperID.Get() != "" || appState.WallpaperConfig.Get().HasBaseColor() {
+		t.Fatalf("expected wallpaper and base color cleared, got id=%q cfg=%+v", appState.ActiveWallpaperID.Get(), appState.WallpaperConfig.Get())
+	}
+}

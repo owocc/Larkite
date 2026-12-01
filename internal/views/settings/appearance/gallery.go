@@ -3,6 +3,7 @@ package appearance
 import (
 	"github.com/larkite/larkite/internal/models"
 	"github.com/larkite/larkite/internal/state"
+	"github.com/larkite/larkite/internal/theme"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/ui"
@@ -62,6 +63,11 @@ func RenderWallpaperLayer(cx *core.Scope, app *state.AppState, item models.Wallp
 			},
 			StyleFunc: func() core.Style {
 				if tinted {
+					if !isPreview {
+						if c, ok := theme.ParseHexColor(app.WallpaperConfig.Get().PatternColor); ok {
+							return core.Style{Color: c}
+						}
+					}
 					return core.Style{Color: app.Theme.Text()}
 				}
 				return core.Style{}
@@ -91,6 +97,60 @@ func RenderWallpaperLayer(cx *core.Scope, app *state.AppState, item models.Wallp
 			Height:  core.Pct(100),
 			Opacity: core.Alpha(alpha),
 		},
+	}
+}
+
+// WallpaperBaseStyle builds the solid or linear-gradient background style from cfg.
+func WallpaperBaseStyle(cfg models.WallpaperConfig) core.Style {
+	switch cfg.BaseType {
+	case models.WallpaperBaseSolid:
+		if c, ok := theme.ParseHexColor(cfg.BaseColor); ok {
+			return core.Style{Background: c}
+		}
+	case models.WallpaperBaseGradient:
+		start, ok1 := theme.ParseHexColor(cfg.BaseColor)
+		end, ok2 := theme.ParseHexColor(cfg.BaseColorEnd)
+		if ok1 && ok2 {
+			return core.Style{
+				Gradients: []core.Gradient{
+					core.LinearGradient(float32(cfg.BaseAngle), start, end),
+				},
+			}
+		}
+		if ok1 {
+			return core.Style{Background: start}
+		}
+	}
+	return core.Style{}
+}
+
+// RenderChatBackground renders the composite chat background: optional base color
+// or gradient layer beneath the active wallpaper/pattern layer.
+func RenderChatBackground(cx *core.Scope, app *state.AppState) core.Node {
+	cfg := app.WallpaperConfig.Get()
+	wp := app.ActiveWallpaper()
+	if !cfg.HasBaseColor() && wp == nil {
+		return nil
+	}
+
+	var children []core.Node
+	if wp != nil {
+		if layer := RenderWallpaperLayer(cx, app, *wp, false); layer != nil {
+			children = append(children, layer)
+		}
+	}
+
+	return core.View{
+		TestID: "chat-background-composite",
+		Style: core.Style{
+			Width:    core.Pct(100),
+			Height:   core.Pct(100),
+			Overflow: core.Hidden,
+		},
+		StyleFunc: func() core.Style {
+			return WallpaperBaseStyle(app.WallpaperConfig.Get())
+		},
+		Children: children,
 	}
 }
 

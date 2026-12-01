@@ -298,10 +298,7 @@ func themePreviewBanner(cx *core.Scope, app *state.AppState) core.Node {
 				},
 				Children: []core.Node{
 					core.Dynamic(func(cx *core.Scope) core.Node {
-						if wp := app.ActiveWallpaper(); wp != nil {
-							return RenderWallpaperLayer(cx, app, *wp, false)
-						}
-						return nil
+						return RenderChatBackground(cx, app)
 					}),
 				},
 			},

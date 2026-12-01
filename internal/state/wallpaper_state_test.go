@@ -153,3 +153,62 @@ func TestWallpaperSelectionImportAndDelete(t *testing.T) {
 		t.Fatalf("NormalizeWallpaperFormat = %q, want png", f)
 	}
 }
+
+func TestWallpaperBaseColorGradientAndPatternColor(t *testing.T) {
+	tmpHome := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", tmpHome)
+
+	var app *AppState
+	var cxRoot *core.Scope
+	nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		cxRoot = cx
+		app = NewAppState(cx)
+		return core.View{}
+	})
+
+	app.SelectWallpaper("")
+	app.SetWallpaperBaseType(models.WallpaperBaseSolid)
+	cfg := app.WallpaperConfig.Get()
+	if cfg.BaseType != models.WallpaperBaseSolid || cfg.BaseColor != models.DefaultWallpaperBaseColor {
+		t.Fatalf("unexpected solid base config: %+v", cfg)
+	}
+	if got := app.ActiveWallpaperLabel(); got != "纯色背景" {
+		t.Fatalf("ActiveWallpaperLabel = %q, want 纯色背景", got)
+	}
+
+	app.SetWallpaperBaseColor("  #1E293B ")
+	if got := app.WallpaperConfig.Get().BaseColor; got != "#1e293b" {
+		t.Fatalf("BaseColor = %q, want #1e293b", got)
+	}
+
+	app.SetWallpaperGradient("#f472b6", "#fb923c", 225)
+	cfg = app.WallpaperConfig.Get()
+	if cfg.BaseType != models.WallpaperBaseGradient || cfg.BaseColor != "#f472b6" || cfg.BaseColorEnd != "#fb923c" || cfg.BaseAngle != 225 {
+		t.Fatalf("unexpected gradient config: %+v", cfg)
+	}
+	if got := app.ActiveWallpaperLabel(); got != "渐变背景" {
+		t.Fatalf("ActiveWallpaperLabel = %q, want 渐变背景", got)
+	}
+
+	app.SetWallpaperBaseAngle(500)
+	if got := app.WallpaperConfig.Get().BaseAngle; got != 360 {
+		t.Fatalf("expected BaseAngle clamped to 360, got %v", got)
+	}
+
+	app.SetWallpaperPatternColor("#FFFFFF")
+	if got := app.WallpaperConfig.Get().PatternColor; got != "#ffffff" {
+		t.Fatalf("PatternColor = %q, want #ffffff", got)
+	}
+
+	store := services.NewConfigStore(cxRoot)
+	loaded := store.LoadWallpaperConfig()
+	if loaded.BaseType != models.WallpaperBaseGradient || loaded.BaseColor != "#f472b6" || loaded.BaseColorEnd != "#fb923c" || loaded.BaseAngle != 360 || loaded.PatternColor != "#ffffff" {
+		t.Fatalf("persisted WallpaperConfig mismatch: %+v", loaded)
+	}
+
+	app.ResetWallpaperColors()
+	cfg = app.WallpaperConfig.Get()
+	if cfg.BaseType != models.WallpaperBaseNone || cfg.PatternColor != "" {
+		t.Fatalf("expected ResetWallpaperColors to clear BaseType and PatternColor, got %+v", cfg)
+	}
+}

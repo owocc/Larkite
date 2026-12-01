@@ -12,6 +12,7 @@ import (
 
 	"github.com/larkite/larkite/internal/assets/wallpapers"
 	"github.com/larkite/larkite/internal/models"
+	"github.com/larkite/larkite/internal/theme"
 	"github.com/nsgo-dev/nsgo/core"
 )
 
@@ -59,7 +60,14 @@ func (s *AppState) ActiveWallpaperLabel() string {
 	if item := s.ActiveWallpaper(); item != nil {
 		return item.Name
 	}
-	return "默认无背景"
+	switch s.WallpaperConfig.Get().BaseType {
+	case models.WallpaperBaseSolid:
+		return "纯色背景"
+	case models.WallpaperBaseGradient:
+		return "渐变背景"
+	default:
+		return "默认无背景"
+	}
 }
 
 // SelectWallpaper activates a wallpaper by ID (empty string clears the background).
@@ -72,17 +80,104 @@ func (s *AppState) SelectWallpaper(id string) {
 func (s *AppState) SetWallpaperOpacity(opacity float64) {
 	cfg := s.WallpaperConfig.Get()
 	cfg.Opacity = opacity
-	cfg = cfg.Clamp()
-	s.WallpaperConfig.Set(cfg)
-	s.Store.SaveWallpaperConfig(cfg)
+	s.saveWallpaperConfig(cfg)
 }
 
 // SetWallpaperBlur toggles and persists the background blur effect.
 func (s *AppState) SetWallpaperBlur(blur bool) {
 	cfg := s.WallpaperConfig.Get()
 	cfg.Blur = blur
+	s.saveWallpaperConfig(cfg)
+}
+
+// SetWallpaperBaseType updates the chat background base layer mode (none, solid, gradient)
+// and ensures default colors are populated when switching to solid or gradient.
+func (s *AppState) SetWallpaperBaseType(baseType models.WallpaperBaseType) {
+	cfg := s.WallpaperConfig.Get()
+	prevType := cfg.BaseType
+	cfg.BaseType = baseType
+	if baseType == models.WallpaperBaseSolid || baseType == models.WallpaperBaseGradient {
+		if cfg.BaseColor == "" {
+			cfg.BaseColor = models.DefaultWallpaperBaseColor
+		}
+	}
+	if baseType == models.WallpaperBaseGradient {
+		if cfg.BaseColorEnd == "" {
+			cfg.BaseColorEnd = models.DefaultWallpaperBaseColorEnd
+		}
+		if prevType != models.WallpaperBaseGradient && cfg.BaseAngle == 0 {
+			cfg.BaseAngle = models.DefaultWallpaperBaseAngle
+		}
+	}
+	s.saveWallpaperConfig(cfg)
+}
+
+// SetWallpaperBaseColor updates and persists the solid or gradient start base color.
+func (s *AppState) SetWallpaperBaseColor(hex string) {
+	cfg := s.WallpaperConfig.Get()
+	cfg.BaseColor = normalizeWallpaperHex(hex)
+	s.saveWallpaperConfig(cfg)
+}
+
+// SetWallpaperBaseColorEnd updates and persists the gradient end base color.
+func (s *AppState) SetWallpaperBaseColorEnd(hex string) {
+	cfg := s.WallpaperConfig.Get()
+	cfg.BaseColorEnd = normalizeWallpaperHex(hex)
+	s.saveWallpaperConfig(cfg)
+}
+
+// SetWallpaperBaseAngle updates and persists the linear gradient angle (0 - 360).
+func (s *AppState) SetWallpaperBaseAngle(angle float64) {
+	cfg := s.WallpaperConfig.Get()
+	cfg.BaseAngle = angle
+	s.saveWallpaperConfig(cfg)
+}
+
+// SetWallpaperGradient applies a 2-color linear gradient base background atomically.
+func (s *AppState) SetWallpaperGradient(startHex, endHex string, angle float64) {
+	cfg := s.WallpaperConfig.Get()
+	cfg.BaseType = models.WallpaperBaseGradient
+	if norm := normalizeWallpaperHex(startHex); norm != "" {
+		cfg.BaseColor = norm
+	}
+	if norm := normalizeWallpaperHex(endHex); norm != "" {
+		cfg.BaseColorEnd = norm
+	}
+	cfg.BaseAngle = angle
+	s.saveWallpaperConfig(cfg)
+}
+
+// SetWallpaperPatternColor updates and persists the SVG pattern tint color
+// (empty string follows the active theme's text color).
+func (s *AppState) SetWallpaperPatternColor(hex string) {
+	cfg := s.WallpaperConfig.Get()
+	cfg.PatternColor = normalizeWallpaperHex(hex)
+	s.saveWallpaperConfig(cfg)
+}
+
+// ResetWallpaperColors clears custom base color/gradient and pattern color settings.
+func (s *AppState) ResetWallpaperColors() {
+	cfg := s.WallpaperConfig.Get()
+	cfg.BaseType = models.WallpaperBaseNone
+	cfg.PatternColor = ""
+	s.saveWallpaperConfig(cfg)
+}
+
+func (s *AppState) saveWallpaperConfig(cfg models.WallpaperConfig) {
+	cfg = cfg.Clamp()
 	s.WallpaperConfig.Set(cfg)
 	s.Store.SaveWallpaperConfig(cfg)
+}
+
+func normalizeWallpaperHex(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	if c, ok := theme.ParseHexColor(trimmed); ok {
+		return theme.FormatHex(c)
+	}
+	return ""
 }
 
 // ImportWallpaperFile reads a user-picked image or SVG file, persists a copy

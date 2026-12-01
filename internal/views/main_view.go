@@ -567,11 +567,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 		},
 		Children: []core.Node{
 			core.Dynamic(func(cx *core.Scope) core.Node {
-				wp := app.ActiveWallpaper()
-				if wp == nil {
-					return nil
-				}
-				return appearance.RenderWallpaperLayer(cx, app, *wp, false)
+				return appearance.RenderChatBackground(cx, app)
 			}),
 		},
 	}
