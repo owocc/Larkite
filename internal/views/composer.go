@@ -942,7 +942,7 @@ func telegramComposer(
 									core.Text{
 										ContentFunc: func() string {
 											if r := app.ReplyingTo.Get(); r != nil {
-												return "回复: " + r.ParseContent()
+												return "回复: " + app.MaskPrivacyMessage(r.ParseContent())
 											}
 											return ""
 										},

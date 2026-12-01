@@ -469,6 +469,106 @@ func (s *AppState) PredictiveBackEnabled() bool {
 	return s.GeneralConfig.Get().EffectivePredictiveBack()
 }
 
+// PrivacyModeEnabled reports whether privacy mode (hiding all names) is enabled.
+func (s *AppState) PrivacyModeEnabled() bool {
+	return s.GeneralConfig.Get().PrivacyMode
+}
+
+// SetPrivacyMode updates and persists the privacy mode preference.
+func (s *AppState) SetPrivacyMode(enabled bool) {
+	cfg := s.GeneralConfig.Get()
+	cfg.PrivacyMode = enabled
+	s.UpdateGeneralConfig(cfg)
+}
+
+// PrivacyHideMessagesOption reports whether hiding message texts is toggled on in settings.
+func (s *AppState) PrivacyHideMessagesOption() bool {
+	return s.GeneralConfig.Get().PrivacyHideMessages
+}
+
+// PrivacyHideMessagesEnabled reports whether message texts should currently be masked.
+func (s *AppState) PrivacyHideMessagesEnabled() bool {
+	cfg := s.GeneralConfig.Get()
+	return cfg.PrivacyMode && cfg.PrivacyHideMessages
+}
+
+// SetPrivacyHideMessages updates and persists whether message texts are also hidden in privacy mode.
+func (s *AppState) SetPrivacyHideMessages(enabled bool) {
+	cfg := s.GeneralConfig.Get()
+	cfg.PrivacyHideMessages = enabled
+	s.UpdateGeneralConfig(cfg)
+}
+
+// MaskPrivacyName returns a symbol placeholder for name when privacy mode is enabled.
+func (s *AppState) MaskPrivacyName(name string) string {
+	if !s.PrivacyModeEnabled() {
+		return name
+	}
+	return models.MaskPrivacyName(name)
+}
+
+// MaskPrivacyMessage returns a symbol placeholder for message text when privacy message hiding is active.
+func (s *AppState) MaskPrivacyMessage(text string) string {
+	if !s.PrivacyHideMessagesEnabled() {
+		return text
+	}
+	return models.MaskPrivacyMessage(text)
+}
+
+// PrivacyHideAvatarsOption reports whether hiding all avatars is toggled on in settings.
+func (s *AppState) PrivacyHideAvatarsOption() bool {
+	return s.GeneralConfig.Get().PrivacyHideAvatars
+}
+
+// PrivacyHideAvatarsEnabled reports whether hiding all avatars is currently active.
+func (s *AppState) PrivacyHideAvatarsEnabled() bool {
+	cfg := s.GeneralConfig.Get()
+	return cfg.PrivacyMode && cfg.PrivacyHideAvatars
+}
+
+// SetPrivacyHideAvatars updates and persists whether all avatars are hidden.
+func (s *AppState) SetPrivacyHideAvatars(enabled bool) {
+	cfg := s.GeneralConfig.Get()
+	cfg.PrivacyHideAvatars = enabled
+	s.UpdateGeneralConfig(cfg)
+}
+
+// PrivacyHideMessageImagesOption reports whether hiding message images is toggled on in settings.
+func (s *AppState) PrivacyHideMessageImagesOption() bool {
+	return s.GeneralConfig.Get().PrivacyHideMessageImages
+}
+
+// PrivacyHideMessageImagesEnabled reports whether hiding images inside messages is currently active.
+func (s *AppState) PrivacyHideMessageImagesEnabled() bool {
+	cfg := s.GeneralConfig.Get()
+	return cfg.PrivacyMode && cfg.PrivacyHideMessageImages
+}
+
+// SetPrivacyHideMessageImages updates and persists whether images inside messages are hidden.
+func (s *AppState) SetPrivacyHideMessageImages(enabled bool) {
+	cfg := s.GeneralConfig.Get()
+	cfg.PrivacyHideMessageImages = enabled
+	s.UpdateGeneralConfig(cfg)
+}
+
+// MaskPrivacyAvatarName returns a symbol placeholder for avatar initials when either
+// privacy mode or avatar hiding is enabled.
+func (s *AppState) MaskPrivacyAvatarName(name string) string {
+	if s.PrivacyModeEnabled() || s.PrivacyHideAvatarsEnabled() {
+		return models.MaskPrivacyName(name)
+	}
+	return name
+}
+
+// PrivacyAvatarSource returns an empty image source when avatar hiding is enabled,
+// otherwise converting url into a core.ImageSource.
+func (s *AppState) PrivacyAvatarSource(url string) core.ImageSource {
+	if url == "" || s.PrivacyHideAvatarsEnabled() {
+		return core.ImageSource{}
+	}
+	return core.Src(url)
+}
+
 // CurrentSidebarWidth returns the active sidebar width in points, accounting for icon-only collapsed mode.
 func (s *AppState) CurrentSidebarWidth() core.Points {
 	if s.SidebarCollapsed.Get() {

@@ -488,12 +488,14 @@ func LoginView(cx *core.Scope, app *state.AppState) core.Node {
 													core.Each(app.Accounts.Get, func(a models.AccountSession) string { return a.ID },
 														func(cx *core.Scope, item func() models.AccountSession, _ func() int) core.Node {
 															acc := item()
-															return ui.Button{
-																Variant: ui.ButtonSecondary,
-																Style:   core.Style{Width: core.Pct(100), JustifyContent: core.JustifyStart},
-																Text:    acc.DisplayName() + " · " + acc.TokenType.DisplayName(),
-																OnPress: func() { app.SwitchAccount(item().ID) },
-															}
+															return core.Dynamic(func(cx *core.Scope) core.Node {
+																return ui.Button{
+																	Variant: ui.ButtonSecondary,
+																	Style:   core.Style{Width: core.Pct(100), JustifyContent: core.JustifyStart},
+																	Text:    app.MaskPrivacyName(acc.DisplayName()) + " · " + acc.TokenType.DisplayName(),
+																	OnPress: func() { app.SwitchAccount(item().ID) },
+																}
+															})
 														},
 													),
 												},

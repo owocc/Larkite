@@ -1,5 +1,10 @@
 package models
 
+import (
+	"strings"
+	"unicode/utf8"
+)
+
 const (
 	// DefaultSidebarWidth is the default expanded width of the left sidebar in points.
 	DefaultSidebarWidth = 290
@@ -43,6 +48,14 @@ type GeneralConfig struct {
 	SidebarWidth float32 `json:"sidebar_width,omitempty"`
 	// SidebarCollapsed stores whether the sidebar is collapsed to icon-only mode.
 	SidebarCollapsed bool `json:"sidebar_collapsed,omitempty"`
+	// PrivacyMode hides everyone's names with symbol placeholders across the UI.
+	PrivacyMode bool `json:"privacy_mode,omitempty"`
+	// PrivacyHideMessages also hides message texts with symbol placeholders when PrivacyMode is enabled.
+	PrivacyHideMessages bool `json:"privacy_hide_messages,omitempty"`
+	// PrivacyHideAvatars independently hides all user and chat avatars with a placeholder.
+	PrivacyHideAvatars bool `json:"privacy_hide_avatars,omitempty"`
+	// PrivacyHideMessageImages independently hides images inside messages with a placeholder.
+	PrivacyHideMessageImages bool `json:"privacy_hide_message_images,omitempty"`
 }
 
 // DefaultGeneralConfig returns the default general configuration with Liquid Glass
@@ -109,4 +122,52 @@ func ClampSidebarWidth(w float32) float32 {
 		return MaxSidebarWidth
 	}
 	return w
+}
+
+// MaskPrivacyName replaces a non-empty name with bullet symbol placeholders (•)
+// while keeping the placeholder length within [3, 8] characters.
+func MaskPrivacyName(name string) string {
+	trimmed := strings.TrimSpace(name)
+	if trimmed == "" {
+		return ""
+	}
+	n := utf8.RuneCountInString(trimmed)
+	if n < 3 {
+		n = 3
+	} else if n > 8 {
+		n = 8
+	}
+	return strings.Repeat("•", n)
+}
+
+// MaskPrivacyMessage replaces non-empty message text with bullet symbol placeholders (•),
+// preserving up to 3 non-empty lines with each line clamped to [3, 24] characters.
+func MaskPrivacyMessage(text string) string {
+	trimmed := strings.TrimSpace(text)
+	if trimmed == "" {
+		return ""
+	}
+	normalized := strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(trimmed)
+	rawLines := strings.Split(normalized, "\n")
+	masked := make([]string, 0, min(len(rawLines), 3))
+	for _, line := range rawLines {
+		part := strings.TrimSpace(line)
+		if part == "" {
+			continue
+		}
+		n := utf8.RuneCountInString(part)
+		if n < 3 {
+			n = 3
+		} else if n > 24 {
+			n = 24
+		}
+		masked = append(masked, strings.Repeat("•", n))
+		if len(masked) >= 3 {
+			break
+		}
+	}
+	if len(masked) == 0 {
+		return "•••"
+	}
+	return strings.Join(masked, "\n")
 }

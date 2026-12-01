@@ -374,8 +374,8 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 							}
 							avatarSize := max(28, components.SizeConfigFor(cx.Env()).HeaderPillHeight-8)
 							return ui.Avatar{
-								Name:   c.DisplayName(currentUserName(), currentUserID()),
-								Image:  avatarSource(c.Avatar),
+								Name:   app.MaskPrivacyAvatarName(c.DisplayName(currentUserName(), currentUserID())),
+								Image:  app.PrivacyAvatarSource(c.Avatar),
 								Size:   avatarSize,
 								TestID: "chat-header-avatar",
 								Style:  core.Style{Overflow: core.Hidden, FlexShrink: core.NoShrink},
@@ -391,7 +391,7 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 								core.Text{
 									ContentFunc: func() string {
 										if c := app.SelectedChat.Get(); c != nil {
-											return c.DisplayName(currentUserName(), currentUserID())
+											return app.MaskPrivacyName(c.DisplayName(currentUserName(), currentUserID()))
 										}
 										return "Larkite"
 									},
@@ -861,8 +861,8 @@ func MainView(cx *core.Scope, app *state.AppState) core.Node {
 											avatarSize = 22
 										}
 										avatar := ui.Avatar{
-											Name:  currentUserName(),
-											Image: avatarSource(currentUserAvatar()),
+											Name:  app.MaskPrivacyAvatarName(currentUserName()),
+											Image: app.PrivacyAvatarSource(currentUserAvatar()),
 											Size:  avatarSize,
 											Style: core.Style{Overflow: core.Hidden},
 										}
@@ -1686,7 +1686,6 @@ func chatRow(
 ) core.Node {
 	colors := ui.ColorsOf(cx)
 	c := item()
-	displayName := c.DisplayName(currentUserName(), currentUserID())
 	hovered := core.NewSignal(cx, false)
 
 	isSelected := func() bool {
@@ -1714,7 +1713,8 @@ func chatRow(
 			text = item().ModeDescription()
 		}
 		// Keep sidebar preview strictly single-line by collapsing line breaks into spaces.
-		return strings.TrimSpace(strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ").Replace(text))
+		singleLine := strings.TrimSpace(strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ").Replace(text))
+		return app.MaskPrivacyMessage(singleLine)
 	}
 
 	return core.View{
@@ -1750,12 +1750,14 @@ func chatRow(
 			}
 		},
 		Children: []core.Node{
-			sidebarChatAvatar(
-				c.ChatID,
-				displayName,
-				func() core.ImageSource { return avatarSource(item().Avatar) },
-				components.SizeConfigFor(cx.Env()).SidebarChatAvatarSize,
-			),
+			core.Dynamic(func(cx *core.Scope) core.Node {
+				return sidebarChatAvatar(
+					c.ChatID,
+					app.MaskPrivacyAvatarName(item().DisplayName(currentUserName(), currentUserID())),
+					func() core.ImageSource { return app.PrivacyAvatarSource(item().Avatar) },
+					components.SizeConfigFor(cx.Env()).SidebarChatAvatarSize,
+				)
+			}),
 			core.Show{
 				When: func() bool { return !app.SidebarCollapsed.Get() },
 				Then: func(cx *core.Scope) core.Node {
@@ -1767,7 +1769,7 @@ func chatRow(
 								Children: []core.Node{
 									core.Text{
 										ContentFunc: func() string {
-											return item().DisplayName(currentUserName(), currentUserID())
+											return app.MaskPrivacyName(item().DisplayName(currentUserName(), currentUserID()))
 										},
 										MaxLines:      1,
 										EllipsizeMode: core.EllipsizeTail,
@@ -2155,7 +2157,7 @@ func chatDetailOverlay(
 								if c == nil {
 									return nil
 								}
-								name := c.DisplayName(currentUserName(), currentUserID())
+								name := app.MaskPrivacyName(c.DisplayName(currentUserName(), currentUserID()))
 								subtitle := c.ModeDescription()
 								if total := app.ChatMemberTotal.Get(); total > 0 && !c.IsP2P() {
 									subtitle = fmt.Sprintf("%d 位成员", total)
@@ -2172,8 +2174,8 @@ func chatDetailOverlay(
 											Style: core.Style{AlignItems: core.AlignCenter, Gap: 8},
 											Children: []core.Node{
 												ui.Avatar{
-													Name:  name,
-													Image: avatarSource(c.Avatar),
+													Name:  app.MaskPrivacyAvatarName(c.DisplayName(currentUserName(), currentUserID())),
+													Image: app.PrivacyAvatarSource(c.Avatar),
 													Size:  88,
 													Style: core.Style{Overflow: core.Hidden},
 												},
@@ -2338,7 +2340,7 @@ func inspectorPanel(cx *core.Scope, app *state.AppState, currentUserName, curren
 					return core.View{
 						Style: core.Style{Gap: 12},
 						Children: []core.Node{
-							inspectorRow(cx, "会话名称", c.DisplayName(currentUserName(), currentUserID())),
+							inspectorRow(cx, "会话名称", app.MaskPrivacyName(c.DisplayName(currentUserName(), currentUserID()))),
 							inspectorRow(cx, "Chat ID", c.ChatID),
 							inspectorRow(cx, "会话类型", c.ModeDescription()),
 							inspectorRow(cx, "状态", c.StatusDescription()),
@@ -2445,7 +2447,7 @@ func addChatDialog(
 											return ui.Button{
 												Variant: ui.ButtonGhost,
 												Style:   core.Style{Width: core.Pct(100), JustifyContent: core.JustifyStart},
-												Text:    u.Name + "  (" + u.Email + ")",
+												Text:    app.MaskPrivacyName(u.Name) + "  (" + u.Email + ")",
 												OnPress: func() {
 													app.OpenP2PUserChat(item())
 													chatIDInput.Set("")

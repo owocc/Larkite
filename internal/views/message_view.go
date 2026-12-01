@@ -399,14 +399,14 @@ func renderPostRows(
 					if line != "" {
 						part := elem
 						part.Text = line
-						inlines = append(inlines, postElemToInlines(part)...)
+						inlines = append(inlines, postElemToInlines(part, app.MaskPrivacyName)...)
 					} else if i > 0 && i < len(lines)-1 {
 						// Preserve explicit blank lines (e.g. "\n\n") as spacing
 						pendingBlocks = append(pendingBlocks, textview.Paragraph{Content: []textview.Inline{textview.Text{Text: " "}}})
 					}
 				}
 			default:
-				inlines = append(inlines, postElemToInlines(elem)...)
+				inlines = append(inlines, postElemToInlines(elem, app.MaskPrivacyName)...)
 			}
 		}
 		flushParagraph()
@@ -415,7 +415,7 @@ func renderPostRows(
 	return children
 }
 
-func postElemToInlines(elem models.PostElement) []textview.Inline {
+func postElemToInlines(elem models.PostElement, maskName func(string) string) []textview.Inline {
 	switch elem.Tag {
 	case "text":
 		if elem.Text == "" {
@@ -437,6 +437,8 @@ func postElemToInlines(elem models.PostElement) []textview.Inline {
 			} else {
 				name = "成员"
 			}
+		} else if maskName != nil {
+			name = maskName(name)
 		}
 		return []textview.Inline{textview.Strong{Content: []textview.Inline{textview.Text{Text: "@" + name}}}}
 	case "emotion":
@@ -839,6 +841,34 @@ func messageImageNode(
 		Style: core.Style{MaxWidth: core.Pct(100), MinWidth: core.Pt(0), Overflow: core.Hidden},
 		Children: []core.Node{
 			core.Dynamic(func(cx *core.Scope) core.Node {
+				if app.PrivacyHideMessageImagesEnabled() {
+					return core.View{
+						TestID: "msg-image-hidden-" + messageID + "-" + imageKey,
+						Style: core.Style{
+							Width:          core.Pt(160),
+							Height:         core.Pt(96),
+							CornerRadius:   mediaCornerRadius,
+							AlignItems:     core.AlignCenter,
+							JustifyContent: core.JustifyCenter,
+							Gap:            6,
+						},
+						StyleFunc: func() core.Style {
+							return core.Style{Background: ui.Alpha(textCol(), 0.08)}
+						},
+						Children: []core.Node{
+							core.Icon{
+								SVG:       lucide.ImageOff(),
+								Style:     core.Style{FontSize: 20},
+								StyleFunc: func() core.Style { return core.Style{Color: ui.Alpha(textCol(), 0.7)} },
+							},
+							core.Text{
+								Content:   "••••",
+								Style:     core.Style{FontSize: 12},
+								StyleFunc: func() core.Style { return core.Style{Color: ui.Alpha(textCol(), 0.7)} },
+							},
+						},
+					}
+				}
 				_ = app.ResourceRev.Get()
 				data, errMsg, loading := app.GetCachedResource(messageID, imageKey)
 				if len(data) > 0 {
@@ -1321,10 +1351,10 @@ func systemMessageRow(
 		OnContextMenu: pillContextMenu,
 		Children: []core.Node{
 			core.Text{
-				TestID:   "msg-system-text-" + m.MessageID,
-				Content:  m.ParseContent(),
-				MaxLines: 3,
-				Style:    core.Style{FontSize: 12, LineHeight: 16, TextAlign: core.TextAlignCenter},
+				TestID:      "msg-system-text-" + m.MessageID,
+				ContentFunc: func() string { return app.MaskPrivacyMessage(m.ParseContent()) },
+				MaxLines:    3,
+				Style:       core.Style{FontSize: 12, LineHeight: 16, TextAlign: core.TextAlignCenter},
 				StyleFunc: func() core.Style {
 					return core.Style{Color: app.Theme.Muted()}
 				},
@@ -1591,6 +1621,7 @@ func messageBubble(
 		ClusterPos:       posMemo.Get,
 		HasTopGroupSpace: func() bool { return index() > 0 && posMemo.Get().IsFirstInGroup() },
 		SenderName:       senderName,
+		SenderNameFunc:   func() string { return app.MaskPrivacyName(senderName) },
 		TimeText:         m.FormattedTime(),
 		RowTestID:        "msg-row-" + m.MessageID,
 		ContentTestID:    "msg-bubble-" + m.MessageID,
@@ -1602,15 +1633,32 @@ func messageBubble(
 		BubblePadH:       padH,
 		RowGap:           8,
 		RenderAvatar: func(cx *core.Scope) core.Node {
-			return ui.Avatar{
-				TestID: "msg-avatar-" + m.MessageID,
-				Name:   senderName,
-				Size:   32,
-				Style:  core.Style{Overflow: core.Hidden},
-			}
+			return core.Dynamic(func(cx *core.Scope) core.Node {
+				return ui.Avatar{
+					TestID: "msg-avatar-" + m.MessageID,
+					Name:   app.MaskPrivacyAvatarName(senderName),
+					Size:   32,
+					Style:  core.Style{Overflow: core.Hidden},
+				}
+			})
 		},
 		RenderBody: func(cx *core.Scope, textCol func() core.Color, onAccent func() bool) core.Node {
-			return messageBubbleContent(cx, app, item, onAccent, textCol)
+			return core.Dynamic(func(cx *core.Scope) core.Node {
+				_ = app.PrivacyModeEnabled()
+				if app.PrivacyHideMessagesEnabled() {
+					masked := models.MaskPrivacyMessage(item().ParseContent())
+					if masked == "" {
+						masked = "••••••"
+					}
+					return core.Text{
+						TestID:    "msg-privacy-text-" + m.MessageID,
+						Content:   masked,
+						Style:     core.Style{FontSize: 13, LineHeight: 19},
+						StyleFunc: func() core.Style { return core.Style{Color: textCol()} },
+					}
+				}
+				return messageBubbleContent(cx, app, item, onAccent, textCol)
+			})
 		},
 		WrapContent: wrapContent,
 	})

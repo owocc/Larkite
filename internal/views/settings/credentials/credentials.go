@@ -392,7 +392,9 @@ func DeleteConfirmPage(cx *core.Scope, app *state.AppState, credID string, onBac
 						func(cx *core.Scope, item func() models.AccountSession, _ func() int) core.Node {
 							acc := item()
 							return core.Text{
-								Content:   "• " + acc.DisplayName() + " (" + acc.TokenType.DisplayName() + ")",
+								ContentFunc: func() string {
+									return "• " + app.MaskPrivacyName(acc.DisplayName()) + " (" + acc.TokenType.DisplayName() + ")"
+								},
 								Style:     core.Style{FontSize: 12, FontWeight: core.FontWeightMedium},
 								StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Text()} },
 							}

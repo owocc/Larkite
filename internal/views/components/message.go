@@ -22,10 +22,11 @@ type MessageRowProps struct {
 	HasTopGroupSpace func() bool
 
 	// Message metadata.
-	SenderName  string
-	TimeText    string
-	ReplySender string
-	ReplyText   string
+	SenderName     string
+	SenderNameFunc func() string
+	TimeText       string
+	ReplySender    string
+	ReplyText      string
 
 	// Sizing and test identifiers.
 	RowTestID     string
@@ -163,13 +164,19 @@ func renderBubbleMessageRow(
 	showGroupSender := func() bool {
 		return !p.IsSelf && isGroupChat() && clusterPos().IsFirstInGroup()
 	}
+	senderNameFunc := func() string {
+		if p.SenderNameFunc != nil {
+			return p.SenderNameFunc()
+		}
+		return p.SenderName
+	}
 	innerChildren = append(innerChildren, core.Show{
 		When: showGroupSender,
 		Then: func(cx *core.Scope) core.Node {
 			return core.Text{
-				TestID:  p.SenderTestID,
-				Content: p.SenderName,
-				Style:   core.Style{FontSize: 12, FontWeight: core.FontWeightSemibold},
+				TestID:      p.SenderTestID,
+				ContentFunc: senderNameFunc,
+				Style:       core.Style{FontSize: 12, FontWeight: core.FontWeightSemibold},
 				StyleFunc: func() core.Style {
 					return core.Style{Color: p.Theme.Accent()}
 				},
@@ -371,6 +378,12 @@ func renderFlatMessageRow(
 		timeFontSize = 10
 	}
 
+	senderNameFunc := func() string {
+		if p.SenderNameFunc != nil {
+			return p.SenderNameFunc()
+		}
+		return p.SenderName
+	}
 	contentChildren := make([]core.Node, 0, 3)
 	contentChildren = append(contentChildren, core.Show{
 		When: showHeader,
@@ -384,9 +397,9 @@ func renderFlatMessageRow(
 				},
 				Children: []core.Node{
 					core.Text{
-						TestID:  p.SenderTestID,
-						Content: p.SenderName,
-						Style:   core.Style{FontSize: senderFontSize, FontWeight: core.FontWeightSemibold},
+						TestID:      p.SenderTestID,
+						ContentFunc: senderNameFunc,
+						Style:       core.Style{FontSize: senderFontSize, FontWeight: core.FontWeightSemibold},
 						StyleFunc: func() core.Style {
 							return core.Style{Color: p.Theme.Accent()}
 						},

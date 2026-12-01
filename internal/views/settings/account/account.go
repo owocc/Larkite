@@ -112,20 +112,22 @@ func Page(cx *core.Scope, app *state.AppState, onClose func()) core.Node {
 											core.View{
 												Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10, FlexShrink: core.Shrink(1)},
 												Children: []core.Node{
-													ui.Avatar{
-														Name:  acc.DisplayName(),
-														Image: components.AvatarSource(avatarURL),
-														Size:  36,
-														Style: core.Style{Overflow: core.Hidden},
-													},
+													core.Dynamic(func(cx *core.Scope) core.Node {
+														return ui.Avatar{
+															Name:  app.MaskPrivacyAvatarName(acc.DisplayName()),
+															Image: app.PrivacyAvatarSource(avatarURL),
+															Size:  36,
+															Style: core.Style{Overflow: core.Hidden},
+														}
+													}),
 													core.View{
 														Style: core.Style{Gap: 2, FlexShrink: core.Shrink(1)},
 														Children: []core.Node{
 															core.Text{
-																Content:   acc.DisplayName(),
-																MaxLines:  1,
-																Style:     core.Style{FontSize: 13, FontWeight: core.FontWeightMedium},
-																StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Text()} },
+																ContentFunc: func() string { return app.MaskPrivacyName(acc.DisplayName()) },
+																MaxLines:    1,
+																Style:       core.Style{FontSize: 13, FontWeight: core.FontWeightMedium},
+																StyleFunc:   func() core.Style { return core.Style{Color: app.Theme.Text()} },
 															},
 															core.Text{
 																Content: func() string {

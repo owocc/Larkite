@@ -843,3 +843,123 @@ func TestMessageBubbleVideoPlayFromCache(t *testing.T) {
 		t.Fatal("expected clicking cached video trigger to mount full-window media-preview-video")
 	}
 }
+
+func TestMessageBubblePrivacyModeMasking(t *testing.T) {
+	base := time.Date(2026, 12, 1, 10, 0, 0, 0, time.Local)
+	msg := models.MessageItem{
+		MessageID:  "om_priv_1",
+		MsgType:    "text",
+		CreateTime: fmt.Sprintf("%d", base.UnixMilli()),
+		Sender:     &models.MessageSender{ID: "ou_alice", SenderName: "Alice"},
+		Body:       &models.MessageBody{Content: `{"text":"Top secret payload"}`},
+	}
+	sysMsg := models.MessageItem{
+		MessageID:  "om_priv_sys",
+		MsgType:    "system",
+		CreateTime: fmt.Sprintf("%d", base.Add(time.Minute).UnixMilli()),
+		Body:       &models.MessageBody{Content: `{"template":"Alice invited Bob"}`},
+	}
+
+	var s *state.AppState
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		s = state.NewAppState(cx)
+		s.SelectedChat.Set(&models.ChatItem{ChatID: "oc_group", ChatMode: "group", Name: "Secret Group"})
+		s.MemberNameIndex.Set(map[string]string{"ou_alice": "Alice"})
+		s.Messages.Set([]models.MessageItem{msg, sysMsg})
+		return core.View{
+			Style: core.Style{Width: core.Pt(820), Height: core.Pt(620)},
+			Children: []core.Node{
+				core.Each(s.Messages.Get, func(m models.MessageItem) string { return m.MessageID },
+					func(cx *core.Scope, item func() models.MessageItem, index func() int) core.Node {
+						return messageBubble(cx, s, item, index, func() string { return "self" })
+					},
+				),
+			},
+		}
+	}, nsgotest.Size(820, 620))
+
+	if n := app.Find("msg-sender-om_priv_1"); n == nil || n.Text != "Alice" {
+		t.Fatalf("expected unmasked sender Alice, got %+v", n)
+	}
+	if app.Exists("msg-privacy-text-om_priv_1") {
+		t.Fatal("expected msg-privacy-text-om_priv_1 to be absent before enabling hide messages")
+	}
+
+	// Enable privacy mode (names only).
+	s.SetPrivacyMode(true)
+	app.Settle()
+
+	if n := app.Find("msg-sender-om_priv_1"); n == nil || n.Text != "•••••" {
+		t.Fatalf("expected masked sender •••••, got %+v", n)
+	}
+	if app.Exists("msg-privacy-text-om_priv_1") {
+		t.Fatal("expected message body to stay unmasked when PrivacyHideMessages is false")
+	}
+
+	// Also enable hiding message text.
+	s.SetPrivacyHideMessages(true)
+	app.Settle()
+
+	if n := app.Find("msg-privacy-text-om_priv_1"); n == nil || n.Text != "••••••••••••••••••" {
+		t.Fatalf("expected masked message text, got %+v", n)
+	}
+	if n := app.Find("msg-system-text-om_priv_sys"); n == nil || n.Text != "•••••••••••••••••" {
+		t.Fatalf("expected masked system message text, got %+v", n)
+	}
+}
+
+func TestMessageBubbleHideMessageImagesIndependently(t *testing.T) {
+	base := time.Date(2026, 12, 1, 10, 5, 0, 0, time.Local)
+	imgMsg := models.MessageItem{
+		MessageID:  "om_priv_img_1",
+		MsgType:    "image",
+		CreateTime: fmt.Sprintf("%d", base.UnixMilli()),
+		Sender:     &models.MessageSender{ID: "ou_alice", SenderName: "Alice"},
+		Body:       &models.MessageBody{Content: `{"image_key":"img_secret_1"}`},
+	}
+
+	var imgBuf bytes.Buffer
+	_ = png.Encode(&imgBuf, image.NewRGBA(image.Rect(0, 0, 120, 80)))
+
+	var s *state.AppState
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		s = state.NewAppState(cx)
+		s.SetCachedResource(imgMsg.MessageID, "img_secret_1", imgBuf.Bytes())
+		s.Messages.Set([]models.MessageItem{imgMsg})
+		return core.View{
+			Style: core.Style{Width: core.Pt(820), Height: core.Pt(620)},
+			Children: []core.Node{
+				core.Each(s.Messages.Get, func(m models.MessageItem) string { return m.MessageID },
+					func(cx *core.Scope, item func() models.MessageItem, index func() int) core.Node {
+						return messageBubble(cx, s, item, index, func() string { return "self" })
+					},
+				),
+			},
+		}
+	}, nsgotest.Size(820, 620))
+
+	if app.Find("msg-image-om_priv_img_1-img_secret_1") == nil {
+		t.Fatal("expected image to render before enabling PrivacyHideMessageImages")
+	}
+	if app.Exists("msg-image-hidden-om_priv_img_1-img_secret_1") {
+		t.Fatal("expected hidden image placeholder to be absent initially")
+	}
+
+	s.SetPrivacyHideMessageImages(true)
+	app.Settle()
+
+	// Should still show the real image while PrivacyMode is off.
+	if app.Find("msg-image-om_priv_img_1-img_secret_1") == nil {
+		t.Fatal("expected real image to remain visible while PrivacyMode is off")
+	}
+
+	s.SetPrivacyMode(true)
+	app.Settle()
+
+	if app.Exists("msg-image-om_priv_img_1-img_secret_1") {
+		t.Fatal("expected real image to be hidden when PrivacyMode and PrivacyHideMessageImages are enabled")
+	}
+	if app.Find("msg-image-hidden-om_priv_img_1-img_secret_1") == nil {
+		t.Fatal("expected msg-image-hidden-om_priv_img_1-img_secret_1 placeholder to render")
+	}
+}

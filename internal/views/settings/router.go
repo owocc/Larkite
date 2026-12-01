@@ -16,6 +16,7 @@ const (
 	pagePowerSaving      pageID = "power_saving"
 	pageNetwork          pageID = "network"
 	pagePolling          pageID = "polling"
+	pagePrivacy          pageID = "privacy"
 	pageDataStorage      pageID = "data_storage"
 	pageNotifications    pageID = "notifications"
 	pageCredentials      pageID = "credentials"

@@ -59,16 +59,16 @@ func Page(cx *core.Scope, app *state.AppState, onOpenPolling func()) core.Node {
 	accountDisplayName := func(accountID string) string {
 		for _, acc := range app.Accounts.Get() {
 			if acc.ID == accountID {
-				return acc.DisplayName()
+				return app.MaskPrivacyName(acc.DisplayName())
 			}
 		}
 		if accountID == "" || accountID == "default" {
 			return "默认缓存空间"
 		}
 		if len(accountID) > 12 {
-			return "账号 " + accountID[:12] + "…"
+			return app.MaskPrivacyName("账号 " + accountID[:12] + "…")
 		}
-		return accountID
+		return app.MaskPrivacyName(accountID)
 	}
 
 	type displayUsage struct {
@@ -594,10 +594,10 @@ func Page(cx *core.Scope, app *state.AppState, onOpenPolling func()) core.Node {
 											Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6},
 											Children: []core.Node{
 												core.Text{
-													Content:   accountDisplayName(st.AccountID),
-													MaxLines:  1,
-													Style:     core.Style{FontSize: 13, FontWeight: core.FontWeightMedium},
-													StyleFunc: func() core.Style { return core.Style{Color: app.Theme.Text()} },
+													ContentFunc: func() string { return accountDisplayName(st.AccountID) },
+													MaxLines:    1,
+													Style:       core.Style{FontSize: 13, FontWeight: core.FontWeightMedium},
+													StyleFunc:   func() core.Style { return core.Style{Color: app.Theme.Text()} },
 												},
 												core.Show{
 													When: func() bool { return isActive },

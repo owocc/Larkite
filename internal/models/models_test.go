@@ -205,3 +205,28 @@ func TestBrandAndEndpointResolution(t *testing.T) {
 		}
 	}
 }
+
+func TestPrivacyMaskHelpers(t *testing.T) {
+	if got := MaskPrivacyName(""); got != "" {
+		t.Fatalf("MaskPrivacyName(\"\") = %q, want empty", got)
+	}
+	if got := MaskPrivacyName("张"); got != "•••" {
+		t.Fatalf("MaskPrivacyName(\"张\") = %q, want •••", got)
+	}
+	if got := MaskPrivacyName("Alice"); got != "•••••" {
+		t.Fatalf("MaskPrivacyName(\"Alice\") = %q, want •••••", got)
+	}
+	if got := MaskPrivacyName("Account Security Center"); got != "••••••••" {
+		t.Fatalf("MaskPrivacyName(long) = %q, want 8 bullets", got)
+	}
+
+	if got := MaskPrivacyMessage("   "); got != "" {
+		t.Fatalf("MaskPrivacyMessage(whitespace) = %q, want empty", got)
+	}
+	if got := MaskPrivacyMessage("hi"); got != "•••" {
+		t.Fatalf("MaskPrivacyMessage(\"hi\") = %q, want •••", got)
+	}
+	if got := MaskPrivacyMessage("line1\nline 2\nline3\nline4"); got != "•••••\n••••••\n•••••" {
+		t.Fatalf("MaskPrivacyMessage(multiline) = %q, want 3 masked lines", got)
+	}
+}

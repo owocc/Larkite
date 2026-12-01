@@ -147,6 +147,8 @@ func ContentPanel(cx *core.Scope, app *state.AppState, router *Router, onClose f
 										router.Push(pageNetwork, "网络与代理", "")
 									}, func() {
 										router.Push(pagePolling, "消息轮询与同步", "")
+									}, func() {
+										router.Push(pagePrivacy, "隐私模式", "")
 									})
 								},
 							},
@@ -213,6 +215,12 @@ func ContentPanel(cx *core.Scope, app *state.AppState, router *Router, onClose f
 								},
 							},
 							core.Show{
+								When: func() bool { return router.Current().Page == pagePrivacy },
+								Then: func(cx *core.Scope) core.Node {
+									return general.PrivacyPage(cx, app)
+								},
+							},
+							core.Show{
 								When: func() bool { return router.Current().Page == pageCredentials },
 								Then: func(cx *core.Scope) core.Node {
 									return credentials.ListPage(
@@ -262,10 +270,10 @@ func ContentPanel(cx *core.Scope, app *state.AppState, router *Router, onClose f
 func Menu(cx *core.Scope, app *state.AppState, router *Router, onClose func(), quickActions ...core.Node) core.Node {
 	userName := func() string {
 		if sess := app.Session.Get(); sess != nil && sess.User != nil {
-			return sess.User.DisplayName()
+			return app.MaskPrivacyName(sess.User.DisplayName())
 		}
 		if app.IsLoggedIn() {
-			return "飞书用户"
+			return app.MaskPrivacyName("飞书用户")
 		}
 		return "未登录飞书账号"
 	}
@@ -326,8 +334,8 @@ func Menu(cx *core.Scope, app *state.AppState, router *Router, onClose func(), q
 					Children: []core.Node{
 						core.Dynamic(func(cx *core.Scope) core.Node {
 							return ui.Avatar{
-								Name:  userName(),
-								Image: components.AvatarSource(userAvatar()),
+								Name:  app.MaskPrivacyAvatarName(userName()),
+								Image: app.PrivacyAvatarSource(userAvatar()),
 								Size:  48,
 								Style: core.Style{Overflow: core.Hidden},
 							}
