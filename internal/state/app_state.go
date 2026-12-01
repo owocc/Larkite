@@ -137,6 +137,11 @@ type AppState struct {
 	seenNotifiedMu    sync.Mutex
 	seenNotifiedIDs   map[string]struct{}
 
+	// Token refresh synchronization & background loop
+	tokenRefreshMu     sync.Mutex
+	tokenRefreshLoopMu sync.Mutex
+	tokenRefreshCancel context.CancelFunc
+
 	disposed    atomic.Bool
 	oauthCancel context.CancelFunc
 }
@@ -348,6 +353,7 @@ func NewAppState(cx *core.Scope) *AppState {
 	cx.Cleanup(func() {
 		s.disposed.Store(true)
 		s.StopPolling()
+		s.StopTokenRefresh()
 		if s.Notifier != nil {
 			s.Notifier.Close()
 		}
@@ -366,6 +372,7 @@ func NewAppState(cx *core.Scope) *AppState {
 	if initialSession != nil && initialSession.AccessToken != "" {
 		s.restoreChatsOrLoad()
 		s.StartPolling()
+		s.StartTokenRefresh(true)
 	}
 
 	return s
@@ -1386,6 +1393,7 @@ func (s *AppState) completeLogin(sess models.UserSession, cfg models.AppConfig, 
 
 	s.LoadChats(true)
 	s.RestartPolling()
+	s.RestartTokenRefresh(false)
 }
 
 func (s *AppState) SwitchAccount(accountID string) {
@@ -1421,6 +1429,7 @@ func (s *AppState) SwitchAccount(accountID string) {
 			}
 			s.restoreChatsOrLoad()
 			s.RestartPolling()
+			s.RestartTokenRefresh(true)
 			return
 		}
 	}
@@ -1428,6 +1437,7 @@ func (s *AppState) SwitchAccount(accountID string) {
 
 func (s *AppState) LogoutCurrentAccount() {
 	s.StopPolling()
+	s.StopTokenRefresh()
 	activeID := s.ActiveAccountID.Get()
 	var remaining []models.AccountSession
 	for _, acc := range s.Accounts.Get() {

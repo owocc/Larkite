@@ -95,6 +95,13 @@ func (c *FeishuClient) BaseURL() string {
 	return c.baseURL
 }
 
+// SetBaseURL overrides the OpenAPI base URL (primarily for testing).
+func (c *FeishuClient) SetBaseURL(baseURL string) {
+	c.mu.Lock()
+	c.baseURL = strings.TrimRight(baseURL, "/")
+	c.mu.Unlock()
+}
+
 // AuthURL returns the currently active OAuth/Accounts base URL.
 func (c *FeishuClient) AuthURL() string {
 	c.mu.RLock()
@@ -222,7 +229,7 @@ func (c *FeishuClient) FetchUserAccessToken(ctx context.Context, appID, appSecre
 	if err := c.doJSON(ctx, http.MethodPost, c.BaseURL()+"/open-apis/authen/v2/oauth/token", "", payload, &resp); err != nil {
 		return nil, err
 	}
-	if resp.Code != 0 {
+	if resp.Code != 0 || resp.Error != "" {
 		msg := resp.ErrorDescription
 		if msg == "" {
 			msg = resp.Error
@@ -231,6 +238,9 @@ func (c *FeishuClient) FetchUserAccessToken(ctx context.Context, appID, appSecre
 			msg = resp.Msg
 		}
 		return nil, &APIError{Code: resp.Code, Msg: msg}
+	}
+	if resp.FinalAccessToken() == "" {
+		return nil, errors.New("未获取到 access_token")
 	}
 	return &resp, nil
 }
@@ -247,7 +257,7 @@ func (c *FeishuClient) RefreshUserAccessToken(ctx context.Context, appID, appSec
 	if err := c.doJSON(ctx, http.MethodPost, c.BaseURL()+"/open-apis/authen/v2/oauth/token", "", payload, &resp); err != nil {
 		return nil, err
 	}
-	if resp.Code != 0 {
+	if resp.Code != 0 || resp.Error != "" {
 		msg := resp.ErrorDescription
 		if msg == "" {
 			msg = resp.Error
@@ -256,6 +266,9 @@ func (c *FeishuClient) RefreshUserAccessToken(ctx context.Context, appID, appSec
 			msg = resp.Msg
 		}
 		return nil, &APIError{Code: resp.Code, Msg: msg}
+	}
+	if resp.FinalAccessToken() == "" {
+		return nil, errors.New("刷新 Token 未获取到 access_token")
 	}
 	return &resp, nil
 }

@@ -218,6 +218,12 @@ func (s *AppState) executePollCycle(ctx context.Context, forceChatList bool) {
 		}
 	}
 
+	if errors.Is(pollErr, services.ErrUnauthorized) {
+		if refreshErr := s.RefreshActiveToken(ctx); refreshErr == nil {
+			pollErr = nil
+		}
+	}
+
 	s.pollMu.Lock()
 	if pollErr != nil {
 		s.pollConsecErrors++
